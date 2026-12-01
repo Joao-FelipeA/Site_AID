@@ -19,7 +19,7 @@ Google Sheets.
 npm install
 cp .env.example .env
 # preencha DATABASE_URL, JWT_SECRET e as credenciais do Google Sheets no .env
-npx prisma migrate dev --name init
+npx prisma migrate deploy   # aplica as migracoes (rode tambem a cada atualizacao)
 npm run prisma:seed   # cria o primeiro administrador
 npm run dev
 ```
@@ -114,6 +114,22 @@ precisam de uma conta de servico:
 - **Administradores**: todo `POST/PUT/DELETE` em `/usuarios` exige
   `e_admin = true` no token. Admins podem criar contas comuns ou admin e
   editar qualquer usuario.
+- **Noticias**: a leitura publica so enxerga noticias publicadas (rascunho
+  responde 404, como se nao existisse); criar, editar e excluir exige
+  admin. A data de publicacao e gravada na primeira publicacao. A imagem e
+  enviada antes, como corpo `application/octet-stream` (PNG, JPG ou WebP
+  de ate 5 MB, conferidos pelos bytes do arquivo), e a `chave` devolvida
+  vai em `imagemChave` ao salvar. Na edicao, omitir `imagemChave` mantem a
+  imagem e `null` a remove; envie o campo so quando a imagem mudar. A
+  imagem substituida ou removida e apagada do armazenamento.
+
+## Armazenamento de arquivos
+
+Materiais do planejamento e imagens das noticias usam o mesmo
+armazenamento: o Supabase Storage (bucket **privado**), quando
+`SUPABASE_URL` e `SUPABASE_SERVICE_KEY` estao definidos; senao, o disco
+local (`UPLOAD_DIR`). **Sem o Supabase Storage, os arquivos podem se perder
+numa publicacao**, porque muita hospedagem apaga o disco a cada deploy.
 
 ## Endpoints principais
 
@@ -144,6 +160,13 @@ precisam de uma conta de servico:
 | GET | /doacoes | admin | listar doacoes |
 | GET/PUT/DELETE | /doacoes/:uuid | admin | detalhe / editar / remover |
 | POST/DELETE | /doacoes/:uuid/materiais(/:materialUuid) | admin | gerenciar materiais |
+| GET | /noticias?pagina= | publico | noticias publicadas, 10 por pagina, sem o texto |
+| GET | /noticias/:id | publico | noticia publicada com o texto |
+| GET | /noticias/:id/imagem | publico | imagem de noticia publicada |
+| GET/POST | /admin-noticias | admin | listar todas (com rascunhos) / criar |
+| PUT/DELETE | /admin-noticias/:id | admin | editar, publicar ou despublicar / excluir |
+| POST | /admin-noticias/imagens | admin | enviar imagem; devolve `{ chave }` |
+| GET | /admin-noticias/:id/imagem | admin | imagem de qualquer noticia, inclusive rascunho |
 
 ## Scripts
 

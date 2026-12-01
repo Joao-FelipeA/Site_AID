@@ -31,8 +31,13 @@ capacidade limitada, e gestão de doações de equipamentos.
   próprio. Toda alteração sincroniza uma planilha de doações.
 - **Administradores** podem criar/editar/remover usuários, importar a
   planilha (substitui todos os alunos pelos da planilha), gerenciar
-  aulas/QR codes/finalização (normais e de robótica), e gerenciar
-  doações.
+  aulas/QR codes/finalização (normais e de robótica), gerenciar
+  doações e publicar notícias.
+- **Página inicial pública** (`/`, sem login): apresenta o projeto e lista
+  as notícias publicadas, 10 por página; cada uma abre em `/noticias/:id`.
+  O administrador escreve em Administração > Notícias: rascunho não
+  aparece no site. Cada notícia pode ter uma imagem PNG, JPG ou WebP de
+  até 5 MB, e o texto é exibido como texto puro (HTML não é interpretado).
 
 ## Arquitetura
 
@@ -92,6 +97,7 @@ de `DATABASE_URL`. Veja `backend/.env.example` para o formato de cada uma.
 | `presenca_robotica` | Registro de quem confirmou presença em qual aula de robótica |
 | `doacao` | Dados do doador |
 | `material_doado` | Cada item doado, vinculado a uma doação |
+| `noticia` | Notícias da página inicial: texto, situação (publicada ou rascunho) e a chave da imagem |
 
 ## Planilhas do Google Sheets
 
@@ -134,10 +140,14 @@ presenca por QR code daquele dia.
    frontend publicado. **Se estiver errado, o site inteiro para de falar
    com a API.** Outros enderecos vao em `CORS_ORIGINS`.
 3. Defina `TRUST_PROXY` (em hospedagem gerenciada, normalmente `1`).
-4. Para os materiais, crie um bucket **privado** no Supabase Storage e
-   defina `SUPABASE_URL`, `SUPABASE_SERVICE_KEY`, `SUPABASE_BUCKET` e
-   `MAX_UPLOAD_MB` (conforme o limite do plano).
-5. Rode `npx prisma migrate deploy` (a migracao so cria tabelas novas).
+4. Para os materiais e as imagens das noticias, crie um bucket **privado**
+   no Supabase Storage e defina `SUPABASE_URL`, `SUPABASE_SERVICE_KEY`,
+   `SUPABASE_BUCKET` e `MAX_UPLOAD_MB` (conforme o limite do plano; vale
+   para os materiais, as imagens tem limite fixo de 5 MB). **Sem o Supabase
+   Storage, os arquivos vao para o disco local do backend e podem se perder
+   numa publicacao** (muita hospedagem apaga o disco a cada deploy).
+5. Rode `npx prisma migrate deploy` no backend (as migracoes do
+   planejamento e das noticias so criam tabelas novas).
 6. Publique backend e frontend juntos.
 
 ## Testes do backend

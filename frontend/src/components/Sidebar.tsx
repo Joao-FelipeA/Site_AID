@@ -29,12 +29,13 @@ const MENU_ADMIN: Grupo[] = [
     ],
   },
   {
-    titulo: "Alunos e doações",
+    titulo: "Administração",
     entradas: [
       ["Usuários", "group", "/admin?aba=usuarios"],
       ["Presença", "qr_code_2", "/admin?aba=aulas"],
       ["Robótica", "smart_toy", "/admin?aba=robotica"],
       ["Doações", "volunteer_activism", "/admin?aba=doacoes"],
+      ["Notícias", "newspaper", "/admin?aba=noticias"],
     ],
   },
 ];

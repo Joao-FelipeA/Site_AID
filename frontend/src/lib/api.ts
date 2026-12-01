@@ -87,6 +87,14 @@ export function enviarArquivo(arquivo: File): Promise<ArquivoEnviado> {
   });
 }
 
+export function enviarImagemNoticia(arquivo: File): Promise<{ chave: string }> {
+  return apiFetch<{ chave: string }>("/admin-noticias/imagens", {
+    method: "POST",
+    headers: { "Content-Type": "application/octet-stream" },
+    body: arquivo,
+  });
+}
+
 /** Baixa (ou abre numa aba) um arquivo protegido: link comum nao levaria o token. */
 export async function baixarArquivo(caminho: string, nome: string, baixar: boolean): Promise<void> {
   // A aba precisa abrir ainda no clique, senao o navegador bloqueia como pop-up.

@@ -37,13 +37,15 @@ tanto no dev server quanto no preview - nao precisa de config extra tipo
 
 | Rota | Descricao |
 | --- | --- |
+| `/` | Pagina inicial publica: apresentacao e noticias (`?pagina=`) |
+| `/noticias/:id` | Uma noticia publicada - acesso publico |
 | `/login` | Login (RGM + senha) |
 | `/trocar-senha` | Forcado no primeiro login / senha redefinida por admin |
 | `/dashboard` | Painel do aluno: dia de aula, frequencia |
 | `/presenca-confirmar?aula=&token=` | Aberta ao escanear o QR code da aula |
 | `/presenca-confirmar-robotica?aula=&token=` | Aberta ao escanear o QR code da aula de robotica |
 | `/doacao` | Registrar doacao (doador + materiais) - acesso publico, sem login |
-| `/admin?aba=` | Administracao: usuarios, presenca (aulas), robotica, doacoes |
+| `/admin?aba=` | Administracao: usuarios, presenca (aulas), robotica, doacoes, noticias |
 | `/planejamento?aba=` | Planejamento pedagogico (so admins) |
 | `/quem-somos`, `/fale-conosco` | Paginas institucionais estaticas |
 
@@ -58,8 +60,12 @@ tanto no dev server quanto no preview - nao precisa de config extra tipo
 - `src/components/` - `Header`, `Layout`, `Modal`, `Banner`, `HudContainer`,
   `SelectDiaSemana`, `SelectHorarioRobotica`, `RouteGuards`
   (`ProtectedRoute`/`AdminRoute`)
-- `src/pages/` - uma pasta/arquivo por rota; `pages/admin/` tem as 4 abas
-  do painel (`UsuariosTab`, `AulasTab`, `AulaRoboticaTab`, `DoacoesTab`)
+- `src/pages/` - uma pasta/arquivo por rota; `pages/admin/` tem as 5 abas
+  do painel (`UsuariosTab`, `AulasTab`, `AulaRoboticaTab`, `DoacoesTab`,
+  `NoticiasTab`)
+
+Antes de subir o backend depois de uma atualizacao, rode
+`npx prisma migrate deploy` em `backend/`.
 
 ## Logo
 
