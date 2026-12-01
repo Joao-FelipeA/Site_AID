@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { Layout } from "../components/Layout";
 import { Banner } from "../components/Banner";
@@ -18,6 +18,13 @@ const enderecoDaPagina = (pagina: number) => (pagina <= 1 ? "/" : `/?pagina=${pa
 // O servidor trata numeros maiores que isso como pagina 1; o menu precisa concordar.
 const MAIOR_PAGINA = 2_147_483_647;
 
+// Quem troca de página pelos links volta ao início da lista, mas só quando as
+// notícias novas chegam (antes disso a página está curta e a rolagem não alcança).
+let voltarAoTituloAoCarregar = false;
+const pedirVoltaAoTitulo = () => {
+  voltarAoTituloAoCarregar = true;
+};
+
 const LINK_PAGINA = "btn-outline-cyan flex items-center gap-1.5 rounded-[10px] px-4 py-2 text-sm font-semibold text-ice";
 
 export function Inicio() {
@@ -25,18 +32,6 @@ export function Inicio() {
   const [params] = useSearchParams();
   const pedida = Number(params.get("pagina") ?? 1);
   const pagina = Number.isInteger(pedida) && pedida >= 1 && pedida <= MAIOR_PAGINA ? pedida : 1;
-
-  // Ao trocar de pagina o usuario volta ao inicio da lista (nao na primeira carga).
-  const primeira = useRef(true);
-  useEffect(() => {
-    if (primeira.current) {
-      primeira.current = false;
-      return;
-    }
-    const titulo = document.getElementById("titulo-noticias");
-    titulo?.scrollIntoView({ block: "start" });
-    titulo?.focus({ preventScroll: true });
-  }, [pagina]);
 
   return (
     <Layout largura="max-w-4xl">
@@ -80,6 +75,15 @@ function ListaDeNoticias({ pagina }: { pagina: number }) {
       atual = false;
     };
   }, [pagina]);
+
+  useEffect(() => {
+    if (!dados && !falhou) return;
+    if (!voltarAoTituloAoCarregar) return;
+    voltarAoTituloAoCarregar = false;
+    const titulo = document.getElementById("titulo-noticias");
+    titulo?.scrollIntoView({ block: "start" });
+    titulo?.focus({ preventScroll: true });
+  }, [dados, falhou]);
 
   // Além da última página (ou em caso de falha) ainda é preciso um caminho de volta.
   const anterior = dados ? Math.min(pagina - 1, dados.totalPaginas) : 1;
@@ -136,13 +140,13 @@ function ListaDeNoticias({ pagina }: { pagina: number }) {
       {(temMaisNovas || temMaisAntigas) && (
         <nav aria-label="Páginas de notícias" className="flex flex-wrap justify-between gap-3">
           {temMaisNovas && (
-            <Link to={enderecoDaPagina(anterior)} className={LINK_PAGINA}>
+            <Link to={enderecoDaPagina(anterior)} onClick={pedirVoltaAoTitulo} className={LINK_PAGINA}>
               <Icone nome="chevron_left" className="text-[18px]" />
               Mais novas
             </Link>
           )}
           {temMaisAntigas && (
-            <Link to={enderecoDaPagina(pagina + 1)} className={`${LINK_PAGINA} ml-auto`}>
+            <Link to={enderecoDaPagina(pagina + 1)} onClick={pedirVoltaAoTitulo} className={`${LINK_PAGINA} ml-auto`}>
               Mais antigas
               <Icone nome="chevron_right" className="text-[18px]" />
             </Link>
