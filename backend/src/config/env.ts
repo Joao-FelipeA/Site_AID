@@ -8,6 +8,28 @@ function required(name: string): string {
   return value;
 }
 
+/** Exige http(s)://: sem esquema o `new URL` aceita "localhost:5500" e a origem vira "null". */
+function origemValida(entrada: string): string {
+  let url: URL;
+  try {
+    url = new URL(entrada);
+  } catch {
+    throw new Error(`FRONTEND_URL/CORS_ORIGINS invalido: "${entrada}". Use o endereco completo, ex.: https://meusite.com`);
+  }
+  if (url.protocol !== "http:" && url.protocol !== "https:") {
+    throw new Error(`FRONTEND_URL/CORS_ORIGINS invalido: "${entrada}". Comece com http:// ou https://`);
+  }
+  return url.origin;
+}
+
+function lerTrustProxy(valor: string | undefined): number {
+  const texto = (valor ?? "0").trim() || "0";
+  if (!/^\d+$/.test(texto)) {
+    throw new Error(`TRUST_PROXY invalido: "${valor}". Use um numero inteiro, 0 ou maior (ex.: 1).`);
+  }
+  return Number(texto);
+}
+
 const frontendUrl = (process.env.FRONTEND_URL ?? "http://localhost:5500").replace(/\/$/, "");
 
 export const env = {
@@ -15,9 +37,9 @@ export const env = {
   origensPermitidas: [frontendUrl, ...(process.env.CORS_ORIGINS ?? "").split(",")]
     .map((o) => o.trim())
     .filter(Boolean)
-    .map((o) => new URL(o).origin),
+    .map(origemValida),
   /** Quantos proxies existem na frente da API (hospedagens costumam ter 1). Afeta o limite por IP. */
-  trustProxy: Number(process.env.TRUST_PROXY ?? 0),
+  trustProxy: lerTrustProxy(process.env.TRUST_PROXY),
   port: Number(process.env.PORT ?? 3000),
   databaseUrl: required("DATABASE_URL"),
   jwtSecret: required("JWT_SECRET"),

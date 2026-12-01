@@ -20,6 +20,25 @@ const loginPorIp = criarLimitador(100);
 const resetPorConta = criarLimitador(5);
 const resetPorIp = criarLimitador(40);
 
+export const limitadores = { loginPorConta, loginPorIp, resetPorConta, resetPorIp };
+
+/**
+ * Sem await no meio, entao pedidos em paralelo nao furam o limite. Conta
+ * bloqueada barra antes (sem gastar vaga do IP); IP bloqueado barra antes de
+ * criar ou gastar entrada da conta (nao enche o mapa nem queima as tentativas
+ * de quem divide o IP).
+ */
+function consumirNaOrdem(
+  porConta: typeof loginPorConta,
+  conta: string,
+  porIp: typeof loginPorIp,
+  ip: string,
+): void {
+  porConta.verificar(conta);
+  porIp.consumir(ip);
+  porConta.consumir(conta);
+}
+
 function sanitizar<T extends { senha: string }>(usuario: T) {
   const { senha: _senha, ...resto } = usuario;
   return resto;
@@ -78,9 +97,7 @@ export async function login(req: Request, res: Response): Promise<void> {
   const { rgm, senha } = loginSchema.parse(req.body);
   const ip = req.ip ?? "";
   const conta = `${ip}|${rgm}`;
-  // A conta vem primeiro: um pedido ja bloqueado por ela nao gasta a vaga do IP.
-  loginPorConta.consumir(conta);
-  loginPorIp.consumir(ip);
+  consumirNaOrdem(loginPorConta, conta, loginPorIp, ip);
   const { token, usuario } = await usuariosService.login(rgm, senha);
   loginPorConta.zerar(conta);
   loginPorIp.devolver(ip);
@@ -96,8 +113,7 @@ export async function alterarSenha(req: Request, res: Response): Promise<void> {
 
 export async function esqueciSenha(req: Request, res: Response): Promise<void> {
   const { rgm } = esqueciSenhaSchema.parse(req.body);
-  resetPorConta.consumir(`${req.ip}|${rgm}`);
-  resetPorIp.consumir(req.ip ?? "");
+  consumirNaOrdem(resetPorConta, `${req.ip}|${rgm}`, resetPorIp, req.ip ?? "");
   await usuariosService.solicitarResetSenha(rgm);
   res.json({
     mensagem: "Se esse RGM estiver cadastrado, um administrador vai receber sua solicitação de redefinição de senha.",

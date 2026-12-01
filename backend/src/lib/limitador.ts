@@ -1,5 +1,7 @@
 import { AppError } from "./appError";
 
+const MENSAGEM = "Muitas tentativas. Aguarde alguns minutos e tente de novo.";
+
 /**
  * Contador de tentativas em memoria (janela fixa). Vale por processo: some
  * quando o servidor reinicia e nao e compartilhado entre instancias.
@@ -20,9 +22,17 @@ export function criarLimitador(maximo: number, janelaMs = 15 * 60 * 1000) {
         contadores.set(chave, atual);
       }
       if (atual.total >= maximo) {
-        throw new AppError(429, "Muitas tentativas. Aguarde alguns minutos e tente de novo.");
+        throw new AppError(429, MENSAGEM);
       }
       atual.total += 1;
+    },
+    /** Barra se a chave ja estourou o limite, sem contar a tentativa nem criar entrada. */
+    verificar(chave: string): void {
+      const atual = contadores.get(chave);
+      if (atual && atual.expiraEm > Date.now() && atual.total >= maximo) throw new AppError(429, MENSAGEM);
+    },
+    tamanho(): number {
+      return contadores.size;
     },
     devolver(chave: string): void {
       const atual = contadores.get(chave);
