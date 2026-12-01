@@ -70,72 +70,77 @@ export function NoticiasTab({ mostrarMensagem }: { mostrarMensagem: MostrarMensa
 
   return (
     <div>
-      <div className="flex justify-between items-center gap-3 flex-wrap mb-4">
-        <h3 className="font-sub text-lg text-ice">Gerenciar notícias</h3>
-        <button onClick={() => setFormulario("nova")} className={BOTAO_CYAN}>
-          Nova notícia
-        </button>
-      </div>
+      {/* Com o formulário aberto, nada na lista recebe foco ou clique (o React 18 não tipa "inert"). */}
+      <div {...(formulario ? { inert: "" } : {})}>
+        <div className="flex justify-between items-center gap-3 flex-wrap mb-4">
+          <h3 className="font-sub text-lg text-ice">Gerenciar notícias</h3>
+          <button onClick={() => setFormulario("nova")} className={BOTAO_CYAN}>
+            Nova notícia
+          </button>
+        </div>
 
-      <div className="overflow-x-auto cartao">
-        <table className="w-full text-left text-sm text-gray-300">
-          <thead className="bg-black/25 text-cyan text-xs">
-            <tr>
-              <th className="px-4 py-3">Título</th>
-              <th className="px-4 py-3">Situação</th>
-              <th className="px-4 py-3 text-right">Ações</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-cyan/10">
-            {!noticias?.length ? (
+        <div className="overflow-x-auto cartao">
+          <table className="w-full text-left text-sm text-gray-300">
+            <thead className="bg-black/25 text-cyan text-xs">
               <tr>
-                <td colSpan={3} className="px-4 py-6 text-center text-gray-500">
-                  {noticias
-                    ? "Nenhuma notícia cadastrada."
-                    : falhou
-                      ? "Não foi possível carregar as notícias."
-                      : "Carregando notícias…"}
-                </td>
+                <th className="px-4 py-3">Título</th>
+                <th className="px-4 py-3">Situação</th>
+                <th className="px-4 py-3 text-right">Ações</th>
               </tr>
-            ) : (
-              noticias.map((noticia) => (
-                <tr key={noticia.id} className="hover:bg-cyan/5 transition-colors">
-                  <td className="px-4 py-3 min-w-[14rem] font-semibold text-ice [overflow-wrap:anywhere]">
-                    {noticia.titulo}
-                  </td>
-                  <td className="px-4 py-3">
-                    <span
-                      className={`text-xs px-2 py-0.5 rounded-full border ${
-                        noticia.publicada
-                          ? "bg-green-500/20 text-green-400 border-green-500/50"
-                          : "bg-gray-500/20 text-gray-400 border-gray-500/50"
-                      }`}
-                    >
-                      {noticia.publicada ? "Publicada" : "Rascunho"}
-                    </span>
-                  </td>
-                  <td className="px-4 py-3 whitespace-nowrap">
-                    <div className="flex justify-end gap-2">
-                      <button onClick={() => setFormulario(noticia)} disabled={ocupada !== null} className={BOTAO_CYAN}>
-                        Editar
-                      </button>
-                      <button onClick={() => alternarPublicacao(noticia)} disabled={ocupada !== null} className={BOTAO_CYAN}>
-                        {noticia.publicada ? "Despublicar" : "Publicar"}
-                      </button>
-                      <button onClick={() => excluir(noticia)} disabled={ocupada !== null} className={BOTAO_VERMELHO}>
-                        Excluir
-                      </button>
-                    </div>
+            </thead>
+            <tbody className="divide-y divide-cyan/10">
+              {!noticias?.length ? (
+                <tr>
+                  <td colSpan={3} className="px-4 py-6 text-center text-gray-500">
+                    {noticias
+                      ? "Nenhuma notícia cadastrada."
+                      : falhou
+                        ? "Não foi possível carregar as notícias."
+                        : "Carregando notícias…"}
                   </td>
                 </tr>
-              ))
-            )}
-          </tbody>
-        </table>
+              ) : (
+                noticias.map((noticia) => (
+                  <tr key={noticia.id} className="hover:bg-cyan/5 transition-colors">
+                    <td className="px-4 py-3 min-w-[14rem] font-semibold text-ice [overflow-wrap:anywhere]">
+                      {noticia.titulo}
+                    </td>
+                    <td className="px-4 py-3">
+                      <span
+                        className={`text-xs px-2 py-0.5 rounded-full border ${
+                          noticia.publicada
+                            ? "bg-green-500/20 text-green-400 border-green-500/50"
+                            : "bg-gray-500/20 text-gray-400 border-gray-500/50"
+                        }`}
+                      >
+                        {noticia.publicada ? "Publicada" : "Rascunho"}
+                      </span>
+                    </td>
+                    <td className="px-4 py-3 whitespace-nowrap">
+                      <div className="flex justify-end gap-2">
+                        <button onClick={() => setFormulario(noticia)} disabled={ocupada !== null} className={BOTAO_CYAN}>
+                          Editar
+                        </button>
+                        <button onClick={() => alternarPublicacao(noticia)} disabled={ocupada !== null} className={BOTAO_CYAN}>
+                          {noticia.publicada ? "Despublicar" : "Publicar"}
+                        </button>
+                        <button onClick={() => excluir(noticia)} disabled={ocupada !== null} className={BOTAO_VERMELHO}>
+                          Excluir
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                ))
+              )}
+            </tbody>
+          </table>
+        </div>
       </div>
 
       {formulario && (
         <FormularioNoticia
+          // Outro item é outro formulário: o estado de um nunca é salvo no outro.
+          key={formulario === "nova" ? "nova" : formulario.id}
           noticia={formulario === "nova" ? null : formulario}
           onFechar={() => setFormulario(null)}
           onSalva={() => {
@@ -190,7 +195,8 @@ function FormularioNoticia({
 
   function removerImagem() {
     if (campoArquivo.current) campoArquivo.current.value = "";
-    setImagem({ acao: "remover" });
+    // Sem imagem salva não há o que remover: só descarta o arquivo escolhido.
+    setImagem(noticia?.imagemChave ? { acao: "remover" } : { acao: "manter" });
   }
 
   async function verImagemAtual() {
@@ -242,7 +248,7 @@ function FormularioNoticia({
         <fieldset disabled={salvando} className="flex min-w-0 flex-col gap-3">
           <label className="text-sm text-gray-400">
             Título *
-            <input required maxLength={150} value={titulo} onChange={(e) => setTitulo(e.target.value)} className={CAMPO} />
+            <input autoFocus required maxLength={150} value={titulo} onChange={(e) => setTitulo(e.target.value)} className={CAMPO} />
           </label>
           <label className="text-sm text-gray-400">
             Resumo
