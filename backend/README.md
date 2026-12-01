@@ -121,7 +121,11 @@ precisam de uma conta de servico:
   de ate 5 MB, conferidos pelos bytes do arquivo), e a `chave` devolvida
   vai em `imagemChave` ao salvar. Na edicao, omitir `imagemChave` mantem a
   imagem e `null` a remove; envie o campo so quando a imagem mudar. A
-  imagem substituida ou removida e apagada do armazenamento.
+  imagem substituida ou removida e apagada do armazenamento. A imagem de
+  noticia publicada e guardada pelo navegador por 5 minutos
+  (`Cache-Control: public, max-age=300`): despublicar, trocar ou excluir
+  leva ate isso para deixar de aparecer em quem ja a carregou. A rota do
+  admin e as respostas de erro nunca ficam em cache.
 
 ## Armazenamento de arquivos
 

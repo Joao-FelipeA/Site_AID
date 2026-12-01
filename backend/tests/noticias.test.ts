@@ -184,8 +184,18 @@ describe("imagem da noticia", () => {
     const r = await imagemPublica(n.id);
     assert.equal(r.status, 200);
     assert.equal(r.headers.get("content-type"), "image/png");
-    assert.equal(r.headers.get("cache-control"), "no-store");
+    // O navegador guarda por 5 minutos: despublicar ou trocar a imagem leva ate isso para valer.
+    assert.equal(r.headers.get("cache-control"), "public, max-age=300");
     assert.equal((await chamar("GET", `/noticias/${n.id}`)).corpo.temImagem, true);
+  });
+
+  it("resposta de imagem inexistente ou de rascunho nunca fica em cache publico", async () => {
+    const rascunho = await criar({ titulo: "R", texto: "x", imagemChave: await enviarImagem() });
+    for (const id of [rascunho.id, 999999]) {
+      const r = await imagemPublica(id);
+      assert.equal(r.status, 404);
+      assert.doesNotMatch(r.headers.get("cache-control") ?? "", /public|max-age/);
+    }
   });
 
   it("trocar e remover apagam o arquivo antigo", async () => {

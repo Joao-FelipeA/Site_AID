@@ -11,8 +11,15 @@ import * as noticias from "./noticias.service";
 const MAIOR_INTEIRO = 2_147_483_647;
 const LIMITE_IMAGEM = 5 * 1024 * 1024;
 
-function enviarImagem(res: Response, { conteudo, tipo }: { conteudo: Buffer; tipo: string }): void {
-  res.set({ "Content-Type": tipo, "Cache-Control": "no-store" });
+/** Quanto o navegador pode reaproveitar a imagem publica: ao despublicar ou trocar, vale depois disso. */
+const CACHE_IMAGEM_PUBLICA = "public, max-age=300";
+
+function enviarImagem(
+  res: Response,
+  { conteudo, tipo }: { conteudo: Buffer; tipo: string },
+  cache = "no-store",
+): void {
+  res.set({ "Content-Type": tipo, "Cache-Control": cache });
   res.end(conteudo);
 }
 
@@ -53,7 +60,7 @@ noticiasRouter.get(
 noticiasRouter.get(
   "/:id/imagem",
   asyncHandler(async (req, res) => {
-    enviarImagem(res, await noticias.imagemPublicada(idDe(req)));
+    enviarImagem(res, await noticias.imagemPublicada(idDe(req)), CACHE_IMAGEM_PUBLICA);
   }),
 );
 
