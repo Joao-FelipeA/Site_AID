@@ -67,6 +67,11 @@ async function apiFetch<T>(caminho: string, opcoes: RequestInit = {}): Promise<T
   return corpo as T;
 }
 
+/** Imagem pública (só de notícia publicada): serve direto num <img>, sem token. */
+export function urlImagemNoticia(id: number): string {
+  return `${API_BASE_URL}/noticias/${id}/imagem`;
+}
+
 export interface ArquivoEnviado {
   chave: string;
   nome: string;

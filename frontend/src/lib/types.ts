@@ -121,6 +121,19 @@ export interface LinhaImportacaoInvalida {
   motivo: string;
 }
 
+export interface NoticiaResumo {
+  id: number;
+  titulo: string;
+  resumo: string;
+  publicadaEm: string;
+  temImagem: boolean;
+  imagemDescricao: string;
+}
+
+export interface NoticiaCompleta extends NoticiaResumo {
+  texto: string;
+}
+
 export interface ResultadoImportacao {
   totalNaPlanilha: number;
   totalApagados: number;

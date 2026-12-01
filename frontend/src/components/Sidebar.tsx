@@ -44,6 +44,7 @@ const MENU_ALUNO: Grupo[] = [{ entradas: [["Meu painel", "dashboard", "/dashboar
 const MENU_SITE: Grupo = {
   titulo: "Site",
   entradas: [
+    ["Início", "home", "/"],
     ["Registrar doação", "recycling", "/doacao"],
     ["Quem nós somos", "diversity_3", "/quem-somos"],
     ["Fale conosco", "chat", "/fale-conosco"],

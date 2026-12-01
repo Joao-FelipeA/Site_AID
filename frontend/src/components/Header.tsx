@@ -17,6 +17,7 @@ function itensNav(logado: boolean, eAdmin: boolean): ItemNav[] {
     : { chave: "login", label: "Entrar", href: "/login" };
 
   return [
+    { chave: "inicio", label: "Início", href: "/" },
     primeiro,
     { chave: "quem-somos", label: "Quem Nós Somos", href: "/quem-somos" },
     { chave: "doacao", label: "Doação", href: "/doacao" },

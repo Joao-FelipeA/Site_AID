@@ -1,0 +1,135 @@
+import { useEffect, useState } from "react";
+import { Link, useSearchParams } from "react-router-dom";
+import { Layout } from "../components/Layout";
+import { Banner } from "../components/Banner";
+import { Icone } from "../components/Icone";
+import { api, urlImagemNoticia } from "../lib/api";
+import { useAuth, paginaInicialParaUsuario } from "../lib/auth";
+import type { NoticiaResumo } from "../lib/types";
+
+interface PaginaNoticias {
+  itens: NoticiaResumo[];
+  pagina: number;
+  totalPaginas: number;
+}
+
+const enderecoDaPagina = (pagina: number) => (pagina <= 1 ? "/" : `/?pagina=${pagina}`);
+
+const LINK_PAGINA = "btn-outline-cyan flex items-center gap-1.5 rounded-[10px] px-4 py-2 text-sm font-semibold text-ice";
+
+export function Inicio() {
+  const { usuario } = useAuth();
+  const [params] = useSearchParams();
+  const pedida = Number(params.get("pagina") ?? 1);
+  const pagina = Number.isInteger(pedida) && pedida >= 1 ? pedida : 1;
+
+  return (
+    <Layout largura="max-w-4xl">
+      <section className="relative overflow-hidden rounded-2xl border border-cyan/35 p-7 md:p-9 bg-[radial-gradient(520px_240px_at_100%_0%,rgba(12,94,206,0.38),transparent_70%),linear-gradient(135deg,rgba(18,77,62,0.95),rgba(1,39,30,0.96))]">
+        <h1 className="font-headline text-3xl md:text-4xl font-semibold max-w-[20ch]">Tecnologia para quem mais precisa</h1>
+        <p className="mt-4 max-w-[62ch] leading-relaxed text-gray-300">
+          O <strong className="text-ice">Projeto AID</strong> é uma iniciativa de extensão que recebe doações de
+          eletrônicos, monta computadores funcionais e os doa gratuitamente para pessoas e famílias sem acesso ao
+          mundo digital.
+        </p>
+        <div className="mt-6 flex flex-wrap gap-3">
+          <Link to="/doacao" className="btn-neon-fill rounded-[10px] px-5 py-2.5 font-semibold">
+            <span>Quero doar</span>
+          </Link>
+          <Link
+            to={usuario ? paginaInicialParaUsuario(usuario) : "/login"}
+            className="btn-outline-cyan rounded-[10px] px-5 py-2.5 font-semibold text-ice"
+          >
+            {usuario ? "Meu painel" : "Entrar"}
+          </Link>
+        </div>
+      </section>
+
+      {/* A chave reinicia o carregamento ao trocar de página. */}
+      <ListaDeNoticias key={pagina} pagina={pagina} />
+    </Layout>
+  );
+}
+
+function ListaDeNoticias({ pagina }: { pagina: number }) {
+  const [dados, setDados] = useState<PaginaNoticias | null>(null);
+  const [falhou, setFalhou] = useState(false);
+
+  useEffect(() => {
+    let atual = true;
+    api
+      .get<PaginaNoticias>(`/noticias?pagina=${pagina}`)
+      .then((resposta) => atual && setDados(resposta))
+      .catch(() => atual && setFalhou(true));
+    return () => {
+      atual = false;
+    };
+  }, [pagina]);
+
+  // Além da última página (ou em caso de falha) ainda é preciso um caminho de volta.
+  const anterior = dados ? Math.min(pagina - 1, dados.totalPaginas) : 1;
+  const temMaisNovas = pagina > 1 && (dados !== null || falhou);
+  const temMaisAntigas = dados !== null && pagina < dados.totalPaginas;
+
+  return (
+    <section aria-labelledby="titulo-noticias" className="flex flex-col gap-3 mb-10">
+      <h2 id="titulo-noticias" className="mt-4 font-sub text-xl text-ice">
+        Notícias do AID
+      </h2>
+
+      {falhou ? (
+        <Banner texto="Não foi possível carregar as notícias." />
+      ) : !dados ? (
+        <p role="status" className="text-gray-400">Carregando notícias…</p>
+      ) : dados.itens.length === 0 ? (
+        <p className="cartao p-5 text-gray-400">
+          {pagina > 1 ? "Não há notícias nesta página." : "Nenhuma notícia publicada ainda."}
+        </p>
+      ) : (
+        <ul className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          {dados.itens.map((noticia) => (
+            <li key={noticia.id} className="min-w-0">
+              <Link
+                to={`/noticias/${noticia.id}`}
+                className="cartao flex h-full flex-col overflow-hidden transition-colors hover:!border-cyan"
+              >
+                {noticia.temImagem && (
+                  <img
+                    src={urlImagemNoticia(noticia.id)}
+                    alt={noticia.imagemDescricao}
+                    loading="lazy"
+                    className="aspect-video w-full object-cover"
+                  />
+                )}
+                <div className="flex flex-col gap-2 p-4 [overflow-wrap:anywhere]">
+                  <h3 className="font-headline text-lg font-semibold leading-snug text-ice">{noticia.titulo}</h3>
+                  <time dateTime={noticia.publicadaEm} className="text-sm text-gray-500">
+                    {new Date(noticia.publicadaEm).toLocaleDateString("pt-BR")}
+                  </time>
+                  {noticia.resumo && <span className="text-sm text-gray-400">{noticia.resumo}</span>}
+                </div>
+              </Link>
+            </li>
+          ))}
+        </ul>
+      )}
+
+      {(temMaisNovas || temMaisAntigas) && (
+        <nav aria-label="Páginas de notícias" className="flex flex-wrap justify-between gap-3">
+          {temMaisNovas && (
+            <Link to={enderecoDaPagina(anterior)} className={LINK_PAGINA}>
+              <Icone nome="chevron_left" className="text-[18px]" />
+              Mais novas
+            </Link>
+          )}
+          {temMaisAntigas && (
+            <Link to={enderecoDaPagina(pagina + 1)} className={`${LINK_PAGINA} ml-auto`}>
+              Mais antigas
+              <Icone nome="chevron_right" className="text-[18px]" />
+            </Link>
+          )}
+        </nav>
+      )}
+    </section>
+  );
+}

@@ -1,5 +1,7 @@
 import { Navigate, Route, Routes } from "react-router-dom";
 import { ProtectedRoute, AdminRoute } from "./components/RouteGuards";
+import { Inicio } from "./pages/Inicio";
+import { Noticia } from "./pages/Noticia";
 import { Login } from "./pages/Login";
 import { TrocarSenha } from "./pages/TrocarSenha";
 import { Dashboard } from "./pages/Dashboard";
@@ -14,7 +16,8 @@ import { PlanejamentoPage } from "./pages/planejamento/PlanejamentoPage";
 export function App() {
   return (
     <Routes>
-      <Route path="/" element={<Navigate to="/login" replace />} />
+      <Route path="/" element={<Inicio />} />
+      <Route path="/noticias/:id" element={<Noticia />} />
       <Route path="/login" element={<Login />} />
       <Route path="/doacao" element={<Doacao />} />
       <Route path="/quem-somos" element={<QuemSomos />} />
