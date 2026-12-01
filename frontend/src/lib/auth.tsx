@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useState, type ReactNode } from "react";
 import { getToken, getUsuarioArmazenado, limparSessao, setSessao } from "./api";
+import { tokenExpirado } from "./token";
 import type { Usuario } from "./types";
 
 interface AuthContextValue {
@@ -12,9 +13,17 @@ interface AuthContextValue {
 
 const AuthContext = createContext<AuthContextValue | null>(null);
 
+/** Sessao guardada no navegador; se o token ja venceu, apaga e comeca deslogado. */
+function lerSessao(): { token: string | null; usuario: Usuario | null } {
+  const token = getToken();
+  if (token && tokenExpirado(token)) limparSessao();
+  return { token: getToken(), usuario: getUsuarioArmazenado() };
+}
+
 export function AuthProvider({ children }: { children: ReactNode }) {
-  const [usuario, setUsuario] = useState<Usuario | null>(() => getUsuarioArmazenado());
-  const [token, setToken] = useState<string | null>(() => getToken());
+  const [sessaoInicial] = useState(lerSessao);
+  const [usuario, setUsuario] = useState<Usuario | null>(sessaoInicial.usuario);
+  const [token, setToken] = useState<string | null>(sessaoInicial.token);
 
   const login = useCallback((novoToken: string, novoUsuario: Usuario) => {
     setSessao(novoToken, novoUsuario);
