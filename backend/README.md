@@ -109,7 +109,7 @@ precisam de uma conta de servico:
   sistema) e cria o doador junto com a lista de materiais doados (cada
   material com UUID proprio na tabela `MaterialDoado`). Gerenciar doacoes
   ja registradas (listar, editar, remover, adicionar/remover material)
-  exige login. Toda alteracao sincroniza a planilha de doacoes (Nome,
+  exige conta de admin. Toda alteracao sincroniza a planilha de doacoes (Nome,
   Contato, materiais concatenados).
 - **Administradores**: todo `POST/PUT/DELETE` em `/usuarios` exige
   `e_admin = true` no token. Admins podem criar contas comuns ou admin e
@@ -127,23 +127,23 @@ precisam de uma conta de servico:
 | PUT | /usuarios/:uuid/dias-aula | admin | trocar o dia de aula do aluno (recebe as 2 opcoes) |
 | PUT | /usuarios/:uuid/robotica | admin | trocar interesse/horario de robotica do aluno |
 | POST | /usuarios/importar | admin | substitui todos os alunos pelos da planilha publica (`spreadsheetIdOuUrl`) |
-| GET/POST | /aulas | autenticado / admin | listar / criar aula |
-| GET/PUT/DELETE | /aulas/:uuid | autenticado / admin | detalhe / editar / remover |
+| GET/POST | /aulas | admin | listar / criar aula |
+| GET/PUT/DELETE | /aulas/:uuid | admin | detalhe / editar / remover |
 | GET | /aulas/:uuid/qrcode | admin | gerar QR code da aula |
 | POST | /aulas/:uuid/presenca | autenticado | aluno marca presenca via QR |
 | PUT | /aulas/:uuid/presenca-admin | admin | marca/desmarca presenca de um aluno sem QR (antes ou depois de finalizada) |
 | POST | /aulas/:uuid/finalizar | admin | fecha a aula e sincroniza frequencia |
 | POST | /aulas/sincronizar-frequencia | admin | forca resincronizar a planilha de frequencia sem finalizar aula |
-| GET/POST | /aulas-robotica | autenticado / admin | listar / criar aula de robotica (data precisa ser sexta) |
-| GET/PUT/DELETE | /aulas-robotica/:uuid | autenticado / admin | detalhe / editar / remover |
+| GET/POST | /aulas-robotica | admin | listar / criar aula de robotica (data precisa ser sexta) |
+| GET/PUT/DELETE | /aulas-robotica/:uuid | admin | detalhe / editar / remover |
 | GET | /aulas-robotica/:uuid/qrcode | admin | gerar QR code da aula de robotica |
 | POST | /aulas-robotica/:uuid/presenca | autenticado | aluno marca presenca via QR |
 | PUT | /aulas-robotica/:uuid/presenca-admin | admin | marca/desmarca presenca de um aluno sem QR (antes ou depois de finalizada) |
 | POST | /aulas-robotica/:uuid/finalizar | admin | fecha a aula de robotica |
 | POST | /doacoes | publico | criar doacao + materiais (sem login) |
-| GET | /doacoes | autenticado | listar doacoes |
-| GET/PUT/DELETE | /doacoes/:uuid | autenticado | detalhe / editar / remover |
-| POST/DELETE | /doacoes/:uuid/materiais(/:materialUuid) | autenticado | gerenciar materiais |
+| GET | /doacoes | admin | listar doacoes |
+| GET/PUT/DELETE | /doacoes/:uuid | admin | detalhe / editar / remover |
+| POST/DELETE | /doacoes/:uuid/materiais(/:materialUuid) | admin | gerenciar materiais |
 
 ## Scripts
 

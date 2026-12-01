@@ -1,8 +1,9 @@
 # Projeto AID - Frontend
 
-SPA em React + TypeScript + Vite + React Router, visual "cyber-HUD" (tema
-custom via Tailwind v4). Consome a API do [backend](../backend) via
-fetch + JWT.
+SPA em React + TypeScript + Vite + React Router. Identidade em verde,
+agua-marinha e azul (tema em `src/index.css`, Tailwind v4): quem esta
+logado navega pelo menu lateral. Consome a API do [backend](../backend)
+via fetch + JWT.
 
 ## Rodando localmente
 
@@ -42,7 +43,8 @@ tanto no dev server quanto no preview - nao precisa de config extra tipo
 | `/presenca-confirmar?aula=&token=` | Aberta ao escanear o QR code da aula |
 | `/presenca-confirmar-robotica?aula=&token=` | Aberta ao escanear o QR code da aula de robotica |
 | `/doacao` | Registrar doacao (doador + materiais) - acesso publico, sem login |
-| `/admin` | Painel admin: usuarios, aulas, robotica, doacoes |
+| `/admin?aba=` | Administracao: usuarios, presenca (aulas), robotica, doacoes |
+| `/planejamento?aba=` | Planejamento pedagogico (so admins) |
 | `/quem-somos`, `/fale-conosco` | Paginas institucionais estaticas |
 
 ## Estrutura
@@ -61,5 +63,5 @@ tanto no dev server quanto no preview - nao precisa de config extra tipo
 
 ## Logo
 
-`public/assets/logo-aid.png` substitui o badge de texto "AID" no
-cabeçalho (`Header.tsx`).
+`public/assets/logo-aid-degrade.png` e a marca usada no menu lateral e no
+cabecalho publico (`Marca.tsx`); `logo-aid.png` continua como icone da aba.

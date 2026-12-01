@@ -6,8 +6,9 @@ import * as aulasController from "./aulas.controller";
 export const aulasRouter = Router();
 aulasRouter.use(autenticar);
 
-aulasRouter.get("/", asyncHandler(aulasController.listar));
-aulasRouter.get("/:uuid", asyncHandler(aulasController.obterPorId));
+// Leitura tambem e so de admin: devolve o token do QR code e os dados dos alunos.
+aulasRouter.get("/", exigirAdmin, asyncHandler(aulasController.listar));
+aulasRouter.get("/:uuid", exigirAdmin, asyncHandler(aulasController.obterPorId));
 aulasRouter.post("/", exigirAdmin, asyncHandler(aulasController.criar));
 aulasRouter.put("/:uuid", exigirAdmin, asyncHandler(aulasController.atualizar));
 aulasRouter.delete("/:uuid", exigirAdmin, asyncHandler(aulasController.remover));

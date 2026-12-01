@@ -9,6 +9,7 @@ import { Doacao } from "./pages/Doacao";
 import { QuemSomos } from "./pages/QuemSomos";
 import { FaleConosco } from "./pages/FaleConosco";
 import { AdminDashboard } from "./pages/admin/AdminDashboard";
+import { PlanejamentoPage } from "./pages/planejamento/PlanejamentoPage";
 
 export function App() {
   return (
@@ -30,6 +31,7 @@ export function App() {
 
         <Route element={<AdminRoute />}>
           <Route path="/admin" element={<AdminDashboard />} />
+          <Route path="/planejamento" element={<PlanejamentoPage />} />
         </Route>
       </Route>
 

@@ -52,12 +52,57 @@ async function apiFetch<T>(caminho: string, opcoes: RequestInit = {}): Promise<T
 
   const corpo = await resposta.json().catch(() => null);
 
+  // Sessao expirada ou conta removida: volta pro login. (No login e na troca
+  // de senha o 401 significa senha errada e e tratado pela tela.)
+  if (resposta.status === 401 && token && !caminho.startsWith("/auth/") && caminho !== "/usuarios/me/senha") {
+    limparSessao();
+    window.location.assign("/login");
+  }
+
   if (!resposta.ok) {
     const mensagem = corpo?.erro ?? `Erro ${resposta.status}`;
     throw new ApiError(resposta.status, mensagem, corpo?.detalhes);
   }
 
   return corpo as T;
+}
+
+export interface ArquivoEnviado {
+  chave: string;
+  nome: string;
+  tamanho: number;
+}
+
+/** Envia o arquivo cru (nunca como JSON, mesmo que seja um .json). */
+export function enviarArquivo(arquivo: File): Promise<ArquivoEnviado> {
+  return apiFetch<ArquivoEnviado>("/planejamento/arquivos", {
+    method: "POST",
+    headers: { "Content-Type": "application/octet-stream", "X-Filename": encodeURIComponent(arquivo.name) },
+    body: arquivo,
+  });
+}
+
+/** Baixa (ou abre numa aba) um arquivo protegido: link comum nao levaria o token. */
+export async function baixarArquivo(caminho: string, nome: string, baixar: boolean): Promise<void> {
+  // A aba precisa abrir ainda no clique, senao o navegador bloqueia como pop-up.
+  const aba = baixar ? null : window.open("", "_blank");
+  const sufixo = baixar ? (caminho.includes("?") ? "&" : "?") + "baixar=1" : "";
+  const resposta = await fetch(API_BASE_URL + caminho + sufixo, { headers: { Authorization: `Bearer ${getToken()}` } });
+  if (!resposta.ok) {
+    aba?.close();
+    const corpo = await resposta.json().catch(() => null);
+    throw new ApiError(resposta.status, corpo?.erro ?? `Erro ${resposta.status}`);
+  }
+  const url = URL.createObjectURL(await resposta.blob());
+  if (aba) {
+    aba.location.href = url;
+  } else {
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = nome;
+    link.click();
+  }
+  setTimeout(() => URL.revokeObjectURL(url), 60_000);
 }
 
 export const api = {

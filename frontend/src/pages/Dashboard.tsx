@@ -1,24 +1,16 @@
+import { CabecalhoPagina } from "../components/CabecalhoPagina";
+import { Icone } from "../components/Icone";
 import { useEffect, useState } from "react";
-import { useNavigate } from "react-router-dom";
 import { Layout } from "../components/Layout";
-import { HudContainer } from "../components/HudContainer";
 import { Banner } from "../components/Banner";
 import { api, ApiError } from "../lib/api";
-import { useAuth } from "../lib/auth";
 import { labelDiaSemana, labelOrigemDiaAula } from "../lib/diasSemana";
 import { labelHorarioRobotica, labelOrigemRobotica } from "../lib/horarioRobotica";
 import type { Usuario } from "../lib/types";
 
 export function Dashboard() {
-  const { logout } = useAuth();
-  const navigate = useNavigate();
   const [perfil, setPerfil] = useState<Usuario | null>(null);
   const [erro, setErro] = useState<string | null>(null);
-
-  function sair() {
-    logout();
-    navigate("/login");
-  }
 
   useEffect(() => {
     api
@@ -28,84 +20,57 @@ export function Dashboard() {
   }, []);
 
   return (
-    <Layout>
+    <Layout largura="max-w-3xl">
+      <CabecalhoPagina
+        titulo={perfil ? `Olá, ${perfil.nome.split(" ")[0]}` : "Meu painel"}
+        descricao="Seu dia de aula e sua frequência no projeto."
+      />
       <Banner texto={erro} tipo="erro" />
 
-      <HudContainer>
-        <div className="flex flex-col items-center mb-4 w-full">
-          <div className="mb-1.5 text-cyan drop-shadow-[0_0_12px_rgba(0,212,255,0.6)]">
-            <span className="material-symbols-outlined text-[48px]">check_circle</span>
-          </div>
-          <h2 className="font-body text-2xl font-semibold text-white tracking-wide mb-1">Dashboard</h2>
-          <p className="font-body text-[0.9rem] text-gray-400 mt-2 mb-4">
-            BEM VINDO, <strong className="text-cyan">{perfil?.nome.toUpperCase() ?? "..."}</strong>!
+      <section className="relative overflow-hidden rounded-2xl border border-cyan/35 p-6 flex flex-wrap items-center justify-between gap-5 bg-[radial-gradient(520px_220px_at_100%_0%,rgba(12,94,206,0.38),transparent_70%),linear-gradient(135deg,rgba(18,77,62,0.95),rgba(1,39,30,0.96))]">
+        <div>
+          <p className="flex items-center gap-2 font-sub text-cyan">
+            <Icone nome="calendar_month" className="text-[18px]" />
+            Seu dia de aula
           </p>
-
-          <div className="bg-[#050D15]/50 border border-cyan/30 rounded-lg p-6 w-full text-center">
-            <p className="text-green-400 font-mono text-sm mb-2">AUTENTICAÇÃO: OK</p>
-            <p className="text-gray-300 font-mono text-xs">
-              Frequência acumulada: <strong className="text-white">{perfil?.frequencia ?? 0}</strong> aula(s)
+          <p className="mt-2 font-headline text-3xl font-semibold">
+            {!perfil ? "Carregando…" : perfil.diaAula ? labelDiaSemana(perfil.diaAula) : "Ainda sem dia atribuído"}
+          </p>
+          {perfil?.diaAula && perfil.origemDiaAula && (
+            <p className="mt-2 inline-block rounded-full border border-amber-300/40 bg-amber-300/10 px-3 py-0.5 text-sm text-amber-200">
+              {labelOrigemDiaAula(perfil.origemDiaAula)}
             </p>
-          </div>
+          )}
+        </div>
+        <div className="rounded-xl border border-cyan/20 bg-black/30 px-6 py-4 text-center">
+          <p className="font-headline text-4xl font-bold">{perfil?.frequencia ?? 0}</p>
+          <p className="mt-1 text-sm text-gray-400">aulas com presença</p>
+        </div>
+      </section>
 
-          <div className="w-full mt-4">
-            <p className="font-body text-[0.6rem] text-gray-400 uppercase tracking-[0.15em] font-semibold mb-2 text-left">
-              Seu dia de aula
+      {perfil?.interesseRobotica && (
+        <div className="cartao p-5 flex items-center gap-4">
+          <span className="grid place-items-center w-12 h-12 shrink-0 rounded-xl bg-violet-400/10 text-violet-300">
+            <Icone nome="smart_toy" className="text-[26px]" />
+          </span>
+          <div>
+            <p className="font-sub text-ice">Robótica</p>
+            <p className="text-gray-300">
+              {perfil.horarioRobotica
+                ? `Sexta-feira, ${labelHorarioRobotica(perfil.horarioRobotica)}`
+                : "Nenhum horário de robótica atribuído ainda."}
             </p>
-            {perfil && (
-              <div className="flex flex-col gap-2 w-full">
-                {perfil.diaAula ? (
-                  <div className="flex items-center justify-between bg-[#050D15]/50 border border-cyan/20 rounded-md px-3 py-2">
-                    <span className="text-sm text-white font-medium">{labelDiaSemana(perfil.diaAula)}</span>
-                    {perfil.origemDiaAula && (
-                      <span className="text-[10px] text-yellow-400 border border-yellow-500/40 bg-yellow-500/10 px-2 py-0.5 rounded-full">
-                        {labelOrigemDiaAula(perfil.origemDiaAula)}
-                      </span>
-                    )}
-                  </div>
-                ) : (
-                  <p className="text-gray-500 text-xs text-center py-2">Nenhum dia de aula atribuído ainda.</p>
-                )}
-              </div>
+            {perfil.horarioRobotica && perfil.origemHorarioRobotica === "REALOCADO" && (
+              <p className="text-sm text-amber-200">{labelOrigemRobotica(perfil.origemHorarioRobotica)}</p>
             )}
           </div>
-
-          {perfil?.interesseRobotica && (
-            <div className="w-full mt-4">
-              <p className="font-body text-[0.6rem] text-gray-400 uppercase tracking-[0.15em] font-semibold mb-2 text-left">
-                Robótica
-              </p>
-              <div className="flex flex-col gap-2 w-full">
-                {perfil.horarioRobotica ? (
-                  <div className="flex items-center justify-between bg-[#050D15]/50 border border-purple-400/30 rounded-md px-3 py-2">
-                    <span className="text-sm text-white font-medium">
-                      Sexta-feira, {labelHorarioRobotica(perfil.horarioRobotica)}
-                    </span>
-                    {perfil.origemHorarioRobotica === "REALOCADO" && (
-                      <span className="text-[10px] text-yellow-400 border border-yellow-500/40 bg-yellow-500/10 px-2 py-0.5 rounded-full">
-                        {labelOrigemRobotica(perfil.origemHorarioRobotica)}
-                      </span>
-                    )}
-                  </div>
-                ) : (
-                  <p className="text-gray-500 text-xs text-center py-2">Nenhum horário de robótica atribuído ainda.</p>
-                )}
-              </div>
-            </div>
-          )}
-
-          <div className="mt-6 w-full">
-            <button
-              onClick={sair}
-              className="w-full btn-outline-cyan rounded-md py-[8px] flex justify-center items-center"
-            >
-              <span className="font-headline font-bold text-[0.8rem] tracking-[0.1em] uppercase text-red-400">
-                Sair do Sistema
-              </span>
-            </button>
-          </div>
         </div>
-      </HudContainer>
+      )}
+
+      <p className="flex items-center gap-3 rounded-xl border border-dashed border-cyan/25 p-4 text-sm text-gray-400">
+        <Icone nome="qr_code_scanner" className="text-[24px] text-cyan" />
+        Para marcar presença, escaneie o QR code mostrado na aula.
+      </p>
     </Layout>
   );
 }

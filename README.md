@@ -105,3 +105,44 @@ de `DATABASE_URL`. Veja `backend/.env.example` para o formato de cada uma.
   opcional — o app funciona sem isso, só não sincroniza essas planilhas).
 
 Detalhes em [backend/README.md](backend/README.md#google-sheets).
+
+## Planejamento pedagogico (so administradores)
+
+Area `/planejamento`: painel, calendario com compromissos, semestres com
+calendario automatico, aulas (com sequencias), modulos e conteudos,
+atividades, materiais, historico, relatorios (PDF pela impressao do
+navegador), pesquisa, turmas, datas sem aula e exportacao em JSON. Na aula
+planejada, "Abrir presenca desta data" cria (ou reaproveita) a aula de
+presenca por QR code daquele dia.
+
+## Seguranca
+
+- Doacoes (exceto o registro publico) e a leitura de aulas sao so de admin.
+- A conta e conferida no banco a cada requisicao.
+- Quem ainda usa a senha padrao so consegue ver o perfil e trocar a senha.
+  A nova senha precisa de 8+ caracteres e nao pode ser a padrao.
+- Limite de tentativas no login e no "esqueci a senha" (em memoria, por
+  processo: zera quando o servidor reinicia).
+- A API so aceita chamadas do navegador vindas de `FRONTEND_URL` e
+  `CORS_ORIGINS`.
+- A importacao e recusada se a planilha nao tiver nenhum aluno valido.
+
+## Antes de publicar esta versao
+
+1. Faca backup do banco e teste a migracao numa copia.
+2. No backend, confira `FRONTEND_URL`: precisa ser o endereco exato do
+   frontend publicado. **Se estiver errado, o site inteiro para de falar
+   com a API.** Outros enderecos vao em `CORS_ORIGINS`.
+3. Defina `TRUST_PROXY` (em hospedagem gerenciada, normalmente `1`).
+4. Para os materiais, crie um bucket **privado** no Supabase Storage e
+   defina `SUPABASE_URL`, `SUPABASE_SERVICE_KEY`, `SUPABASE_BUCKET` e
+   `MAX_UPLOAD_MB` (conforme o limite do plano).
+5. Rode `npx prisma migrate deploy` (a migracao so cria tabelas novas).
+6. Publique backend e frontend juntos.
+
+## Testes do backend
+
+`npm test` em `backend/`. Os testes **apagam o banco**: so rodam com
+`DATABASE_URL` local cujo nome termina em `_test` (ja migrado). Defina
+tambem `JWT_SECRET`, `FRONTEND_URL=http://localhost:5500` e, se quiser,
+`UPLOAD_DIR` para uma pasta temporaria.

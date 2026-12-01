@@ -1,7 +1,11 @@
+import { CabecalhoPagina } from "../components/CabecalhoPagina";
+import { Icone } from "../components/Icone";
 import { useState, type FormEvent } from "react";
 import { Layout } from "../components/Layout";
 import { Banner } from "../components/Banner";
 import { api, ApiError } from "../lib/api";
+
+const CAMPO = "w-full rounded-[10px] border border-cyan/30 bg-black/35 px-3.5 py-2.5 text-ice placeholder:text-gray-600 focus:border-cyan focus:outline-none";
 
 export function Doacao() {
   const [nome, setNome] = useState("");
@@ -43,109 +47,55 @@ export function Doacao() {
   }
 
   return (
-    <Layout largura="max-w-4xl">
-      <div className="w-full flex flex-col gap-8 mb-12">
-        <Banner texto={mensagem?.texto ?? null} tipo={mensagem?.tipo} />
+    <Layout largura="max-w-3xl">
+      <CabecalhoPagina
+        titulo="Registrar doação"
+        descricao={
+          <>
+            Aceitamos computadores, notebooks, monitores, teclados, mouses e outros eletrônicos em{" "}
+            <strong className="text-ice">qualquer estado de conservação</strong>.
+          </>
+        }
+      />
+      <Banner texto={mensagem?.texto ?? null} tipo={mensagem?.tipo} />
 
-        <div className="relative overflow-hidden rounded-xl border border-yellow-500/30 bg-panel/80 p-8 shadow-[0_0_20px_rgba(234,179,8,0.05)] text-center">
-          <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-64 h-64 bg-yellow-500/10 blur-[80px] rounded-full pointer-events-none" />
-          <div className="text-4xl mb-3 drop-shadow-[0_0_10px_rgba(234,179,8,0.5)]">♻️</div>
-          <h2 className="text-3xl md:text-4xl text-yellow-500 font-headline font-bold mb-4 tracking-wider uppercase">
-            Registrar doação
-          </h2>
-          <p className="text-gray-300 text-sm md:text-base max-w-2xl mx-auto leading-relaxed font-light">
-            Aceitamos doações de computadores, notebooks, monitores, teclados, mouses e outros eletrônicos em{" "}
-            <strong className="text-white font-medium">qualquer estado de conservação</strong>.
-          </p>
+      <form onSubmit={registrar} className="cartao p-6 flex flex-col gap-5 mb-10">
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+          <label className="flex flex-col gap-1.5">
+            <span className="text-sm font-semibold text-gray-300">Nome completo *</span>
+            <input type="text" required maxLength={100} placeholder="Nome do doador" value={nome}
+              onChange={(e) => setNome(e.target.value)} className={CAMPO} />
+          </label>
+          <label className="flex flex-col gap-1.5">
+            <span className="text-sm font-semibold text-gray-300">Telefone ou WhatsApp *</span>
+            <input type="text" required maxLength={20} placeholder="(83) 9 XXXX-XXXX" value={contato}
+              onChange={(e) => setContato(e.target.value)} className={CAMPO} />
+          </label>
         </div>
 
-        <div className="mt-2">
-          <div className="flex items-center gap-3 mb-6">
-            <h3 className="font-headline text-lg text-yellow-500 uppercase tracking-widest font-semibold flex-shrink-0">
-              Dados do doador
-            </h3>
-            <div className="h-[1px] w-full bg-gradient-to-r from-yellow-500/50 to-transparent" />
-          </div>
-
-          <form
-            onSubmit={registrar}
-            className="bg-panel/50 border border-yellow-500/20 p-6 rounded-xl flex flex-col gap-5 shadow-[0_0_15px_rgba(234,179,8,0.05)]"
-          >
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-              <div>
-                <label className="block text-xs uppercase tracking-widest text-gray-400 mb-1">
-                  Nome completo *
-                </label>
-                <input
-                  type="text"
-                  required
-                  maxLength={100}
-                  placeholder="Nome do doador"
-                  value={nome}
-                  onChange={(e) => setNome(e.target.value)}
-                  className="w-full bg-black/50 border border-yellow-500/30 text-yellow-500 px-4 py-3 rounded-lg focus:outline-none focus:border-yellow-500 focus:ring-1 focus:ring-yellow-500 text-sm transition-all focus:bg-black/80"
-                />
-              </div>
-              <div>
-                <label className="block text-xs uppercase tracking-widest text-gray-400 mb-1">
-                  Telefone / WhatsApp *
-                </label>
-                <input
-                  type="text"
-                  required
-                  maxLength={20}
-                  placeholder="(83) 9 XXXX-XXXX"
-                  value={contato}
-                  onChange={(e) => setContato(e.target.value)}
-                  className="w-full bg-black/50 border border-yellow-500/30 text-yellow-500 px-4 py-3 rounded-lg focus:outline-none focus:border-yellow-500 focus:ring-1 focus:ring-yellow-500 text-sm transition-all focus:bg-black/80 font-mono"
-                />
-              </div>
+        <fieldset className="flex flex-col gap-2">
+          <legend className="mb-2 text-sm font-semibold text-gray-300">Materiais doados *</legend>
+          {materiais.map((material, indice) => (
+            <div key={indice} className="flex gap-2 items-center">
+              <input type="text" maxLength={200} aria-label={`Material ${indice + 1}`} placeholder="Ex: Notebook Dell Inspiron"
+                value={material} onChange={(e) => alterarMaterial(indice, e.target.value)} className={CAMPO} />
+              <button type="button" aria-label={`Remover material ${indice + 1}`} onClick={() => removerMaterial(indice)}
+                className="rounded-[10px] border border-red-500/30 px-3 py-2.5 text-red-300 hover:bg-red-500/15">
+                ✕
+              </button>
             </div>
+          ))}
+          <button type="button" onClick={() => setMateriais((atual) => [...atual, ""])}
+            className="btn-outline-cyan self-start flex items-center gap-1.5 rounded-[10px] px-3 py-2 text-sm font-semibold">
+            <Icone nome="add" className="text-[18px]" />
+            Adicionar material
+          </button>
+        </fieldset>
 
-            <div>
-              <div className="flex justify-between items-center mb-1">
-                <label className="block text-xs uppercase tracking-widest text-gray-400">Materiais doados *</label>
-                <button
-                  type="button"
-                  onClick={() => setMateriais((atual) => [...atual, ""])}
-                  className="text-xs text-yellow-500 border border-yellow-500/40 rounded px-2 py-1 hover:bg-yellow-500/10 transition-colors"
-                >
-                  + Adicionar material
-                </button>
-              </div>
-              <div className="flex flex-col gap-2">
-                {materiais.map((material, indice) => (
-                  <div key={indice} className="flex gap-2 items-center">
-                    <input
-                      type="text"
-                      maxLength={200}
-                      placeholder="Ex: Notebook Dell Inspiron"
-                      value={material}
-                      onChange={(e) => alterarMaterial(indice, e.target.value)}
-                      className="flex-1 bg-black/50 border border-yellow-500/30 text-yellow-500 px-4 py-2.5 rounded-lg focus:outline-none focus:border-yellow-500 focus:ring-1 focus:ring-yellow-500 text-sm transition-all focus:bg-black/80"
-                    />
-                    <button
-                      type="button"
-                      onClick={() => removerMaterial(indice)}
-                      className="text-red-400 hover:text-red-300 text-xs border border-red-500/30 rounded px-2 py-2.5 transition-colors"
-                    >
-                      ✕
-                    </button>
-                  </div>
-                ))}
-              </div>
-            </div>
-
-            <button
-              type="submit"
-              disabled={carregando}
-              className="mt-2 w-full bg-yellow-500/20 border border-yellow-500 text-yellow-500 hover:bg-yellow-500 hover:text-black py-4 rounded-lg uppercase tracking-widest text-sm font-bold transition-all shadow-[0_0_10px_rgba(234,179,8,0.2)] disabled:opacity-60"
-            >
-              Registrar Doação
-            </button>
-          </form>
-        </div>
-      </div>
+        <button type="submit" disabled={carregando} className="btn-neon-fill w-full rounded-[10px] py-3 font-semibold">
+          <span>{carregando ? "Registrando…" : "Registrar doação"}</span>
+        </button>
+      </form>
     </Layout>
   );
 }

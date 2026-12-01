@@ -6,8 +6,9 @@ import * as aulasRoboticaController from "./aulasRobotica.controller";
 export const aulasRoboticaRouter = Router();
 aulasRoboticaRouter.use(autenticar);
 
-aulasRoboticaRouter.get("/", asyncHandler(aulasRoboticaController.listar));
-aulasRoboticaRouter.get("/:uuid", asyncHandler(aulasRoboticaController.obterPorId));
+// Leitura tambem e so de admin: devolve o token do QR code e os dados dos alunos.
+aulasRoboticaRouter.get("/", exigirAdmin, asyncHandler(aulasRoboticaController.listar));
+aulasRoboticaRouter.get("/:uuid", exigirAdmin, asyncHandler(aulasRoboticaController.obterPorId));
 aulasRoboticaRouter.post("/", exigirAdmin, asyncHandler(aulasRoboticaController.criar));
 aulasRoboticaRouter.put("/:uuid", exigirAdmin, asyncHandler(aulasRoboticaController.atualizar));
 aulasRoboticaRouter.delete("/:uuid", exigirAdmin, asyncHandler(aulasRoboticaController.remover));

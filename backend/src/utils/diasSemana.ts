@@ -1,4 +1,5 @@
 import { DiaSemana } from "@prisma/client";
+import { AppError } from "../lib/appError";
 
 // Sexta-feira nao entra mais aqui: virou dia exclusivo da robotica, entao
 // nao faz parte do pool de dias pra matricula/realocacao de aula normal
@@ -56,7 +57,7 @@ const JS_WEEKDAY_PARA_DIA_SEMANA: Record<number, DiaSemana | null> = {
 export function diaSemanaDaData(data: Date): DiaSemana {
   const dia = JS_WEEKDAY_PARA_DIA_SEMANA[data.getDay()];
   if (!dia) {
-    throw new Error("Data_aula deve cair em um dia util (Segunda a Sexta).");
+    throw new AppError(400, "A data da aula deve cair em um dia util (Segunda a Sexta).");
   }
   return dia;
 }
