@@ -86,7 +86,14 @@ export async function enviarArquivo(nome: string, conteudo: string, token?: stri
   });
 }
 
-async function chamarBruto(metodo: string, caminho: string, body: string, headers: Record<string, string>) {
+export async function enviarBytes(caminho: string, bytes: Buffer, token?: string) {
+  return chamarBruto("POST", caminho, bytes, {
+    "Content-Type": "application/octet-stream",
+    ...(token ? { Authorization: `Bearer ${token}` } : {}),
+  });
+}
+
+async function chamarBruto(metodo: string, caminho: string, body: string | Buffer, headers: Record<string, string>) {
   const resposta = await fetch(base + caminho, { method: metodo, headers, body });
   const corpo: any = await resposta.json().catch(() => null);
   return { status: resposta.status, corpo };

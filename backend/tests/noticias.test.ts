@@ -1,6 +1,7 @@
 import { describe, it, before } from "node:test";
 import assert from "node:assert/strict";
-import { chamar, criarConta, usarServidor } from "./helpers";
+import { chamar, criarConta, enviarBytes, usarServidor } from "./helpers";
+import { lerArquivo, salvarArquivo } from "../src/modules/planejamento/armazenamento";
 import { prisma } from "../src/lib/prisma";
 
 usarServidor();
@@ -131,5 +132,112 @@ describe("noticias", () => {
     const n = await criar({ titulo: "a".repeat(150), texto: "a".repeat(10_000) });
     const r = await chamar("PUT", `${A}/${n.id}`, { token: admin, corpo: { titulo: "  " } });
     assert.equal(r.status, 400);
+  });
+});
+
+const PNG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0]);
+const ENVIO = `${A}/imagens`;
+
+async function enviarImagem(bytes: Buffer = PNG): Promise<string> {
+  const r = await enviarBytes(ENVIO, bytes, admin);
+  assert.equal(r.status, 201, JSON.stringify(r.corpo));
+  return r.corpo.chave;
+}
+const editar = (id: number, corpo: Record<string, unknown>) =>
+  chamar("PUT", `${A}/${id}`, { token: admin, corpo });
+const imagemPublica = (id: number) => chamar("GET", `/noticias/${id}/imagem`);
+
+describe("imagem da noticia", () => {
+  it("so admin envia", async () => {
+    assert.equal((await enviarBytes(ENVIO, PNG, aluno)).status, 403);
+    assert.equal((await enviarBytes(ENVIO, PNG)).status, 401);
+    assert.match(await enviarImagem(), /^noticia-.*\.png$/);
+  });
+
+  it("o tipo vem dos bytes iniciais", async () => {
+    const jpg = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0, 0]);
+    const webp = Buffer.from("RIFF0000WEBPVP8 ", "latin1");
+    assert.match(await enviarImagem(jpg), /\.jpg$/);
+    assert.match(await enviarImagem(webp), /\.webp$/);
+  });
+
+  it("recusa o que nao e imagem e o que passa de 5 MB", async () => {
+    assert.equal((await enviarBytes(ENVIO, Buffer.from("<script>alert(1)</script>"), admin)).status, 400);
+    assert.equal((await enviarBytes(ENVIO, Buffer.alloc(0), admin)).status, 400);
+    const grande = Buffer.alloc(5 * 1024 * 1024 + 1);
+    PNG.copy(grande);
+    assert.equal((await enviarBytes(ENVIO, grande, admin)).status, 413);
+  });
+
+  it("imagem de rascunho so para o admin", async () => {
+    const n = await criar({ titulo: "I", texto: "x", imagemChave: await enviarImagem() });
+    assert.equal((await imagemPublica(n.id)).status, 404);
+    const r = await chamar("GET", `${A}/${n.id}/imagem`, { token: admin });
+    assert.equal(r.status, 200);
+    assert.equal(r.headers.get("cache-control"), "no-store");
+    assert.equal((await chamar("GET", `${A}/${n.id}/imagem`, { token: aluno })).status, 403);
+    assert.equal((await chamar("GET", `${A}/${n.id}/imagem`)).status, 401);
+  });
+
+  it("imagem de publicada e publica", async () => {
+    const n = await criar({ titulo: "I", texto: "x", publicada: true, imagemChave: await enviarImagem() });
+    const r = await imagemPublica(n.id);
+    assert.equal(r.status, 200);
+    assert.equal(r.headers.get("content-type"), "image/png");
+    assert.equal(r.headers.get("cache-control"), "no-store");
+    assert.equal((await chamar("GET", `/noticias/${n.id}`)).corpo.temImagem, true);
+  });
+
+  it("trocar e remover apagam o arquivo antigo", async () => {
+    const antiga = await enviarImagem();
+    const n = await criar({ titulo: "I", texto: "x", publicada: true, imagemChave: antiga });
+    // Editar sem falar da imagem, ou repetir a mesma chave, nao apaga o arquivo.
+    assert.equal((await editar(n.id, { titulo: "J" })).status, 200);
+    assert.equal((await editar(n.id, { imagemChave: antiga })).status, 200);
+    assert.deepEqual(await lerArquivo(antiga), PNG);
+    const nova = await enviarImagem();
+    assert.equal((await editar(n.id, { imagemChave: nova })).status, 200);
+    await assert.rejects(lerArquivo(antiga));
+    assert.equal((await editar(n.id, { imagemChave: null })).corpo.imagemChave, null);
+    await assert.rejects(lerArquivo(nova));
+    assert.equal((await imagemPublica(n.id)).status, 404);
+  });
+
+  it("excluir a noticia apaga o arquivo", async () => {
+    const chave = await enviarImagem();
+    const n = await criar({ titulo: "I", texto: "x", imagemChave: chave });
+    assert.equal((await chamar("DELETE", `${A}/${n.id}`, { token: admin })).status, 200);
+    await assert.rejects(lerArquivo(chave));
+  });
+
+  it("nao aceita chave de material nem caminho", async () => {
+    const n = await criar({ titulo: "I", texto: "x" });
+    for (const imagemChave of ["3f2b8c1e-9d4a-4e6b-8f1a-2c3d4e5f6a7b.png", "../../.env"]) {
+      const novo = await chamar("POST", A, { token: admin, corpo: { titulo: "I", texto: "x", imagemChave } });
+      assert.equal(novo.status, 400, imagemChave);
+      assert.equal((await editar(n.id, { imagemChave })).status, 400, imagemChave);
+    }
+  });
+
+  it("nao serve nem apaga arquivo que nao e imagem de noticia, mesmo gravado no banco", async () => {
+    const chave = "3f2b8c1e-9d4a-4e6b-8f1a-2c3d4e5f6a7b.png";
+    await salvarArquivo(chave, PNG);
+    const n = await prisma.noticia.create({
+      data: { titulo: "I", texto: "x", publicada: true, imagemChave: chave },
+    });
+    assert.equal((await imagemPublica(n.id)).status, 404);
+    assert.equal((await chamar("GET", `${A}/${n.id}/imagem`, { token: admin })).status, 404);
+    assert.equal((await chamar("DELETE", `${A}/${n.id}`, { token: admin })).status, 200);
+    assert.deepEqual(await lerArquivo(chave), PNG);
+  });
+
+  it("a mesma chave nao serve duas noticias", async () => {
+    const chave = await enviarImagem();
+    await criar({ titulo: "I", texto: "x", imagemChave: chave });
+    const r = await chamar("POST", A, { token: admin, corpo: { titulo: "I", texto: "x", imagemChave: chave } });
+    assert.equal(r.status, 409);
+    const outra = await criar({ titulo: "I", texto: "x" });
+    assert.equal((await editar(outra.id, { imagemChave: chave })).status, 409);
+    assert.deepEqual(await lerArquivo(chave), PNG);
   });
 });

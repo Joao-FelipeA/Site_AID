@@ -1,11 +1,20 @@
-import { Request, Router } from "express";
+import express, { Request, Response, Router } from "express";
+import { randomUUID } from "crypto";
 import { AppError } from "../../lib/appError";
 import { asyncHandler } from "../../lib/asyncHandler";
 import { autenticar, exigirAdmin } from "../../middlewares/auth";
+import { salvarArquivo } from "../planejamento/armazenamento";
+import { tipoDaImagem } from "./imagem";
 import { edicaoNoticiaSchema, novaNoticiaSchema } from "./noticias.schema";
 import * as noticias from "./noticias.service";
 
 const MAIOR_INTEIRO = 2_147_483_647;
+const LIMITE_IMAGEM = 5 * 1024 * 1024;
+
+function enviarImagem(res: Response, { conteudo, tipo }: { conteudo: Buffer; tipo: string }): void {
+  res.set({ "Content-Type": tipo, "Cache-Control": "no-store" });
+  res.end(conteudo);
+}
 
 function inteiroValido(n: number): boolean {
   return Number.isInteger(n) && n >= 1 && n <= MAIOR_INTEIRO;
@@ -41,9 +50,35 @@ noticiasRouter.get(
   }),
 );
 
+noticiasRouter.get(
+  "/:id/imagem",
+  asyncHandler(async (req, res) => {
+    enviarImagem(res, await noticias.imagemPublicada(idDe(req)));
+  }),
+);
+
 // ---------- administracao ----------
 export const adminNoticiasRouter = Router();
 adminNoticiasRouter.use(autenticar, exigirAdmin);
+
+adminNoticiasRouter.post(
+  "/imagens",
+  express.raw({ type: "application/octet-stream", limit: LIMITE_IMAGEM }),
+  asyncHandler(async (req, res) => {
+    const extensao = Buffer.isBuffer(req.body) ? tipoDaImagem(req.body) : null;
+    if (!extensao) throw new AppError(400, "Envie uma imagem PNG, JPG ou WebP.");
+    const chave = `noticia-${randomUUID()}.${extensao}`;
+    await salvarArquivo(chave, req.body);
+    res.status(201).json({ chave });
+  }),
+);
+
+adminNoticiasRouter.get(
+  "/:id/imagem",
+  asyncHandler(async (req, res) => {
+    enviarImagem(res, await noticias.imagemDaNoticia(idDe(req)));
+  }),
+);
 
 adminNoticiasRouter.get(
   "/",
