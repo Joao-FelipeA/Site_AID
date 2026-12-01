@@ -170,6 +170,24 @@ model MaterialDoado {
   @@map("material_doado")
 }
 
+// Noticias do AID: o publico ve so as publicadas. "publicadaEm" guarda a
+// primeira publicacao e nao muda se a noticia for despublicada e republicada.
+model Noticia {
+  id              Int       @id @default(autoincrement())
+  titulo          String
+  resumo          String    @default("")
+  texto           String
+  publicada       Boolean   @default(false)
+  publicadaEm     DateTime? @map("publicada_em")
+  imagemChave     String?   @unique @map("imagem_chave")
+  imagemDescricao String    @default("") @map("imagem_descricao")
+  criadaEm        DateTime  @default(now()) @map("criada_em")
+  atualizadaEm    DateTime  @updatedAt @map("atualizada_em")
+
+  @@index([publicada, publicadaEm])
+  @@map("noticia")
+}
+
 // ---------------------------------------------------------------------------
 // Planejamento pedagogico (so admins). As datas de calendario sao texto
 // "AAAA-MM-DD" de proposito: sao dias, sem hora nem fuso.
