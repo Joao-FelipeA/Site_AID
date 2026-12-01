@@ -133,6 +133,25 @@ describe("noticias", () => {
     const r = await chamar("PUT", `${A}/${n.id}`, { token: admin, corpo: { titulo: "  " } });
     assert.equal(r.status, 400);
   });
+
+  it("caractere nulo no texto e recusado com 400, nao 500", async () => {
+    for (const campo of ["titulo", "resumo", "texto", "imagemDescricao"]) {
+      const corpo = { titulo: "t", texto: "x", [campo]: "a\u0000b" };
+      const r = await chamar("POST", A, { token: admin, corpo });
+      assert.equal(r.status, 400, campo);
+    }
+    const n = await criar({ titulo: "t", texto: "x" });
+    assert.equal((await chamar("PUT", `${A}/${n.id}`, { token: admin, corpo: { texto: "\u0000" } })).status, 400);
+  });
+
+  it("mesma data de publicacao: a de id maior vem primeiro", async () => {
+    await prisma.noticia.deleteMany();
+    const data = new Date(Date.UTC(2026, 5, 1));
+    const a = await prisma.noticia.create({ data: { titulo: "A", texto: "x", publicada: true, publicadaEm: data } });
+    const b = await prisma.noticia.create({ data: { titulo: "B", texto: "x", publicada: true, publicadaEm: data } });
+    const { itens } = (await chamar("GET", "/noticias")).corpo;
+    assert.deepEqual(itens.map((i: any) => i.id), [b.id, a.id]);
+  });
 });
 
 const PNG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0]);
@@ -167,6 +186,12 @@ describe("imagem da noticia", () => {
     const grande = Buffer.alloc(5 * 1024 * 1024 + 1);
     PNG.copy(grande);
     assert.equal((await enviarBytes(ENVIO, grande, admin)).status, 413);
+  });
+
+  it("aceita uma imagem de exatamente 5 MB", async () => {
+    const limite = Buffer.alloc(5 * 1024 * 1024);
+    PNG.copy(limite);
+    assert.match(await enviarImagem(limite), /^noticia-.*\.png$/);
   });
 
   it("imagem de rascunho so para o admin", async () => {
