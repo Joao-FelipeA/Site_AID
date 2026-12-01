@@ -139,6 +139,11 @@ presenca por QR code daquele dia.
 2. No backend, confira `FRONTEND_URL`: precisa ser o endereco exato do
    frontend publicado. **Se estiver errado, o site inteiro para de falar
    com a API.** Outros enderecos vao em `CORS_ORIGINS`.
+   **Todo endereco por onde o frontend e aberto precisa estar em
+   `FRONTEND_URL` ou em `CORS_ORIGINS`** (o da `vercel.app` e os dominios
+   proprios, com e sem `www`); o endereco que faltar perde a API inteira.
+   Escreva cada um completo, com `https://`, separados por virgula: uma
+   entrada mal formada em `CORS_ORIGINS` impede o servidor de iniciar.
 3. Defina `TRUST_PROXY` (em hospedagem gerenciada, normalmente `1`).
 4. Para os materiais e as imagens das noticias, crie um bucket **privado**
    no Supabase Storage e defina `SUPABASE_URL`, `SUPABASE_SERVICE_KEY`,
@@ -146,9 +151,13 @@ presenca por QR code daquele dia.
    para os materiais, as imagens tem limite fixo de 5 MB). **Sem o Supabase
    Storage, os arquivos vao para o disco local do backend e podem se perder
    numa publicacao** (muita hospedagem apaga o disco a cada deploy).
-5. Rode `npx prisma migrate deploy` no backend (as migracoes do
-   planejamento e das noticias so criam tabelas novas).
-6. Publique backend e frontend juntos.
+5. Antes da publicacao, teste com o bucket real do Supabase: **enviar, ver,
+   substituir e excluir** uma imagem de noticia e um material (os testes
+   automaticos nao passam pelo Supabase).
+6. Rode `npx prisma migrate deploy` no backend. Esse comando ja inclui a
+   migracao das noticias, alem da do planejamento (as duas so criam tabelas
+   novas).
+7. Publique backend e frontend juntos.
 
 ## Testes do backend
 
