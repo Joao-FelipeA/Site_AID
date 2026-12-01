@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { Layout } from "../components/Layout";
 import { Banner } from "../components/Banner";
@@ -15,17 +15,32 @@ interface PaginaNoticias {
 
 const enderecoDaPagina = (pagina: number) => (pagina <= 1 ? "/" : `/?pagina=${pagina}`);
 
+// O servidor trata numeros maiores que isso como pagina 1; o menu precisa concordar.
+const MAIOR_PAGINA = 2_147_483_647;
+
 const LINK_PAGINA = "btn-outline-cyan flex items-center gap-1.5 rounded-[10px] px-4 py-2 text-sm font-semibold text-ice";
 
 export function Inicio() {
   const { usuario } = useAuth();
   const [params] = useSearchParams();
   const pedida = Number(params.get("pagina") ?? 1);
-  const pagina = Number.isInteger(pedida) && pedida >= 1 ? pedida : 1;
+  const pagina = Number.isInteger(pedida) && pedida >= 1 && pedida <= MAIOR_PAGINA ? pedida : 1;
+
+  // Ao trocar de pagina o usuario volta ao inicio da lista (nao na primeira carga).
+  const primeira = useRef(true);
+  useEffect(() => {
+    if (primeira.current) {
+      primeira.current = false;
+      return;
+    }
+    const titulo = document.getElementById("titulo-noticias");
+    titulo?.scrollIntoView({ block: "start" });
+    titulo?.focus({ preventScroll: true });
+  }, [pagina]);
 
   return (
     <Layout largura="max-w-4xl">
-      <section className="relative overflow-hidden rounded-2xl border border-cyan/35 p-7 md:p-9 bg-[radial-gradient(520px_240px_at_100%_0%,rgba(12,94,206,0.38),transparent_70%),linear-gradient(135deg,rgba(18,77,62,0.95),rgba(1,39,30,0.96))]">
+      <section className="anim-escalonado relative overflow-hidden rounded-2xl border border-cyan/35 p-7 md:p-9 bg-[radial-gradient(520px_240px_at_100%_0%,rgba(12,94,206,0.38),transparent_70%),linear-gradient(135deg,rgba(18,77,62,0.95),rgba(1,39,30,0.96))]">
         <h1 className="font-headline text-3xl md:text-4xl font-semibold max-w-[20ch]">Tecnologia para quem mais precisa</h1>
         <p className="mt-4 max-w-[62ch] leading-relaxed text-gray-300">
           O <strong className="text-ice">Projeto AID</strong> é uma iniciativa de extensão que recebe doações de
@@ -73,14 +88,18 @@ function ListaDeNoticias({ pagina }: { pagina: number }) {
 
   return (
     <section aria-labelledby="titulo-noticias" className="flex flex-col gap-3 mb-10">
-      <h2 id="titulo-noticias" className="mt-4 font-sub text-xl text-ice">
+      <h2 id="titulo-noticias" tabIndex={-1} className="mt-4 scroll-mt-20 font-sub text-xl text-ice outline-none">
         Notícias do AID
       </h2>
 
       {falhou ? (
         <Banner texto="Não foi possível carregar as notícias." />
       ) : !dados ? (
-        <p role="status" className="text-gray-400">Carregando notícias…</p>
+        <div role="status" className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <span className="sr-only">Carregando notícias…</span>
+          <div className="esqueleto h-64" />
+          <div className="esqueleto h-64 hidden sm:block" />
+        </div>
       ) : dados.itens.length === 0 ? (
         <p className="cartao p-5 text-gray-400">
           {pagina > 1 ? "Não há notícias nesta página." : "Nenhuma notícia publicada ainda."}
@@ -91,14 +110,14 @@ function ListaDeNoticias({ pagina }: { pagina: number }) {
             <li key={noticia.id} className="min-w-0">
               <Link
                 to={`/noticias/${noticia.id}`}
-                className="cartao flex h-full flex-col overflow-hidden transition-colors hover:!border-cyan"
+                className="group cartao flex h-full flex-col overflow-hidden transition-[transform,border-color] duration-200 hover:-translate-y-0.5 hover:!border-cyan"
               >
                 {noticia.temImagem && (
                   <img
                     src={urlImagemNoticia(noticia.id)}
                     alt={noticia.imagemDescricao}
                     loading="lazy"
-                    className="aspect-video w-full object-cover"
+                    className="aspect-video w-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
                   />
                 )}
                 <div className="flex flex-col gap-2 p-4 [overflow-wrap:anywhere]">

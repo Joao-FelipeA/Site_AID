@@ -68,10 +68,20 @@ export function PlanejamentoPage() {
         </div>
         {estado ? (
           <PlanejamentoContexto.Provider value={{ estado, executar }}>
-            <Conteudo key={aba} />
+            <div key={aba} className="anim-entrar">
+              <Conteudo />
+            </div>
           </PlanejamentoContexto.Provider>
         ) : (
-          <p className="text-center text-gray-500">Carregando…</p>
+          <div role="status" className="flex flex-col gap-3">
+            <span className="sr-only">Carregando…</span>
+            <div className="esqueleto h-24" />
+            <div className="grid gap-3 sm:grid-cols-3">
+              <div className="esqueleto h-28" />
+              <div className="esqueleto h-28" />
+              <div className="esqueleto h-28" />
+            </div>
+          </div>
         )}
       </div>
     </Layout>

@@ -1,5 +1,6 @@
 // Painel: abre pela próxima aula, que é o que a equipe precisa preparar.
-import { useState } from "react";
+import { useState, type CSSProperties } from "react";
+import { useAnimado } from "../../lib/useAnimado";
 import { Link } from "react-router-dom";
 import { Icone } from "../../components/Icone";
 import {
@@ -69,6 +70,16 @@ function ProximaAula({ aula, onAbrir, onNova }: { aula?: Aula; onAbrir: (id: num
   );
 }
 
+function Anel({ percentual }: { percentual: number }) {
+  const p = useAnimado(percentual);
+  return (
+    <div role="img" aria-label={`${percentual}% concluído`} className="anel grid place-items-center w-24 h-24 shrink-0 rounded-full"
+      style={{ "--p": p, background: "conic-gradient(#14bd95 calc(var(--p) * 1%), rgba(255,255,255,0.08) 0)" } as CSSProperties}>
+      <span className="grid place-items-center w-[76px] h-[76px] rounded-full bg-panel font-headline text-xl font-bold">{percentual}%</span>
+    </div>
+  );
+}
+
 function ModuloAtual({ moduloId }: { moduloId?: number | null }) {
   const { estado } = usePlanejamento();
   const progresso = usarProgresso();
@@ -90,10 +101,7 @@ function ModuloAtual({ moduloId }: { moduloId?: number | null }) {
         Módulo atual
       </Titulo>
       <div className="flex items-center gap-4">
-        <div role="img" aria-label={`${p.percentual}% concluído`} className="grid place-items-center w-24 h-24 shrink-0 rounded-full"
-          style={{ background: `conic-gradient(#14bd95 ${p.percentual}%, rgba(255,255,255,0.08) 0)` }}>
-          <span className="grid place-items-center w-[76px] h-[76px] rounded-full bg-panel font-headline text-xl font-bold">{p.percentual}%</span>
-        </div>
+        <Anel percentual={p.percentual} />
         <div>
           <p className="font-semibold text-ice">{modulo.nome}</p>
           <p className="text-sm text-gray-400">{p.feitos} de {p.total} conteúdos trabalhados</p>
