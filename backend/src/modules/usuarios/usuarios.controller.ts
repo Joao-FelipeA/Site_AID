@@ -12,6 +12,7 @@ import {
 } from "./usuarios.schema";
 import * as usuariosService from "./usuarios.service";
 import { criarLimitador } from "../../lib/limitador";
+import { calcularFaltas } from "./faltas";
 
 // Por IP + RGM (adivinhacao de uma conta) e por IP (varias contas). O limite
 // por IP e folgado porque um laboratorio inteiro pode sair pelo mesmo IP.
@@ -46,18 +47,21 @@ function sanitizar<T extends { senha: string }>(usuario: T) {
 
 export async function listar(_req: Request, res: Response): Promise<void> {
   const usuarios = await usuariosService.listarUsuarios();
-  res.json(usuarios.map(sanitizar));
+  const faltas = await calcularFaltas(usuarios);
+  res.json(usuarios.map((u) => ({ ...sanitizar(u), faltas: faltas.get(u.uuid) })));
 }
 
 export async function obterPorId(req: Request, res: Response): Promise<void> {
   const usuario = await usuariosService.obterUsuarioPorId(req.params.uuid);
-  res.json(sanitizar(usuario));
+  const faltas = await calcularFaltas([usuario]);
+  res.json({ ...sanitizar(usuario), faltas: faltas.get(usuario.uuid) });
 }
 
 export async function obterPerfil(req: Request, res: Response): Promise<void> {
   if (!req.usuario) throw new AppError(401, "Nao autenticado.");
   const usuario = await usuariosService.obterUsuarioPorId(req.usuario.sub);
-  res.json(sanitizar(usuario));
+  const faltas = await calcularFaltas([usuario]);
+  res.json({ ...sanitizar(usuario), faltas: faltas.get(usuario.uuid) });
 }
 
 export async function criar(req: Request, res: Response): Promise<void> {

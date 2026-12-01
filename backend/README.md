@@ -127,6 +127,13 @@ precisam de uma conta de servico:
   leva ate isso para deixar de aparecer em quem ja a carregou. A rota do
   admin e as respostas de erro nunca ficam em cache.
 
+- **Faltas**: falta = aula (ou horario de robotica) finalizada do aluno, a partir
+  do dia em que a conta dele existe, sem registro de presenca. `GET /usuarios/me`
+  e a lista do admin trazem `faltas` com a contagem de aulas e de robotica
+  (separadas), o `limite` (`FALTAS_LIMITE`, padrao 3) e o `nivel`: `ok`,
+  `atencao` (falta uma para o limite), `limite` ou `excedido`. O aluno so ve a
+  propria.
+
 ## Armazenamento de arquivos
 
 Materiais do planejamento e imagens das noticias usam o mesmo

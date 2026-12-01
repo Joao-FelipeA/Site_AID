@@ -6,6 +6,16 @@ export type HorarioRobotica = "H13" | "H14" | "H15" | "H16";
 
 export type OrigemHorarioRobotica = "PEDIDO" | "REALOCADO";
 
+export type NivelFaltas = "ok" | "atencao" | "limite" | "excedido";
+
+export interface ResumoFaltas {
+  aulas: number;
+  robotica: number;
+  limite: number;
+  nivel: NivelFaltas;
+  nivelRobotica: NivelFaltas;
+}
+
 export interface Usuario {
   uuid: string;
   nome: string;
@@ -26,6 +36,8 @@ export interface Usuario {
   eAdmin: boolean;
   dtaCriacao: string;
   dtaAtualizacao: string;
+  /** Vem de /usuarios/me e da lista do admin. */
+  faltas?: ResumoFaltas;
 }
 
 export interface Aula {
