@@ -17,7 +17,7 @@ export function FaleConosco() {
           <a href="tel:+5583986559853" className="text-cyan hover:underline">(83) 98655-9853</a>
         </Contato>
         <Contato icone="location_on" rotulo="Endereço">UNIPÊ, João Pessoa - PB</Contato>
-        <Contato icone="schedule" rotulo="Horário de atendimento">Segunda a Sexta, 14:30h às 17h</Contato>
+        <Contato icone="schedule" rotulo="Horário de atendimento">Segunda a Sexta, 14h às 18h</Contato>
       </ul>
     </Layout>
   );
