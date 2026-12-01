@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "../lib/auth";
 import { Icone } from "./Icone";
+import { Marca } from "./Marca";
 
 const NOVOS: [rotulo: string, icone: string, aba: string, novo: string][] = [
   ["Aula", "co_present", "aulas", "aula"],
@@ -48,6 +49,10 @@ export function Topbar({ onAbrirMenu }: { onAbrirMenu: () => void }) {
       >
         <Icone nome="menu" />
       </button>
+      {/* O menu lateral (com o logo) só existe em telas grandes. */}
+      <span className="lg:hidden">
+        <Marca compacta />
+      </span>
 
       {usuario?.eAdmin ? (
         <>

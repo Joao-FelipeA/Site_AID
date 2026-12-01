@@ -3,6 +3,7 @@ import { useNavigate, useSearchParams } from "react-router-dom";
 import { Layout } from "../components/Layout";
 import { HudContainer } from "../components/HudContainer";
 import { Banner } from "../components/Banner";
+import { Dica } from "../components/Dica";
 import { api, ApiError } from "../lib/api";
 import { useAuth, paginaInicialParaUsuario } from "../lib/auth";
 import { destinoSeguro } from "../lib/redirecionar";
@@ -132,12 +133,7 @@ export function Login() {
                 <span className="font-body text-xs text-gray-300 font-semibold">
                   RGM
                 </span>
-                <span
-                  className="material-symbols-outlined text-[12px] text-gray-500 cursor-help hover:text-cyan transition-colors"
-                  title="Seu numero de RGM"
-                >
-                  help_outline
-                </span>
+                <Dica rotulo="RGM" texto="Seu número de RGM, o mesmo da matrícula." />
               </div>
               <div className="relative w-full rounded-md input-glow-border bg-sunken flex items-center px-3 py-2.5">
                 <input
@@ -156,12 +152,7 @@ export function Login() {
                 <span className="font-body text-xs text-gray-300 font-semibold">
                   Senha
                 </span>
-                <span
-                  className="material-symbols-outlined text-[12px] text-gray-500 cursor-help hover:text-cyan transition-colors"
-                  title="3 primeiras letras do nome + @ + 4 últimos dígitos do RGM"
-                >
-                  help_outline
-                </span>
+                <Dica rotulo="senha" texto="No primeiro acesso: as 3 primeiras letras do seu nome, o símbolo @ e os 4 últimos dígitos do RGM. Depois, o sistema pede que você crie uma senha nova." />
               </div>
               <div className="relative w-full rounded-md input-glow-border bg-sunken flex items-center px-3 py-2.5">
                 <input
