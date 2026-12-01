@@ -146,6 +146,13 @@ export async function alterarSenhaPropria(uuid: string, senhaAtual: string, nova
     throw new AppError(401, "Senha atual incorreta.");
   }
 
+  if (novaSenha === senhaAtual) {
+    throw new AppError(400, "A nova senha precisa ser diferente da atual.");
+  }
+  if (novaSenha.toLowerCase() === gerarSenhaPadrao(usuario.nome, usuario.rgm).toLowerCase()) {
+    throw new AppError(400, "A nova senha nao pode ser a senha padrao.");
+  }
+
   const senhaHash = await hashSenha(novaSenha);
   return prisma.usuario.update({
     where: { uuid },
@@ -296,7 +303,11 @@ export interface ResultadoImportacao {
  * robotica. Contas de administrador nao sao afetadas.
  */
 export async function importarUsuariosDaPlanilha(spreadsheetIdOuUrl: string): Promise<ResultadoImportacao> {
-  const todasLinhas = await baixarPlanilhaPublicaComoCsv(spreadsheetIdOuUrl);
+  return importarLinhas(await baixarPlanilhaPublicaComoCsv(spreadsheetIdOuUrl));
+}
+
+/** Mesma importacao, a partir das linhas ja lidas (a 1a e o cabecalho). */
+export async function importarLinhas(todasLinhas: string[][]): Promise<ResultadoImportacao> {
   const linhas = todasLinhas.slice(1); // pula o cabecalho
 
   const novos: {
@@ -356,6 +367,12 @@ export async function importarUsuariosDaPlanilha(spreadsheetIdOuUrl: string): Pr
       linhasInvalidas.push({ linha: numeroLinha, motivo: (erro as Error).message });
     }
   });
+
+  // A importacao apaga todos os alunos: sem ninguem pra colocar no lugar,
+  // quase certamente e a planilha errada.
+  if (novos.length === 0) {
+    throw new AppError(400, "A planilha nao tem nenhum aluno valido. Nada foi apagado.");
+  }
 
   const { resultados } = alocarDias(
     novos.map((n) => ({ chave: n.rgm, diaPedido1: n.diaPedido1, diaPedido2: n.diaPedido2 })),

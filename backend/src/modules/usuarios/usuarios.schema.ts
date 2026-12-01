@@ -68,19 +68,19 @@ export const substituirRoboticaSchema = z
 export type SubstituirRoboticaInput = z.infer<typeof substituirRoboticaSchema>;
 
 export const loginSchema = z.object({
-  rgm: z.string().trim().min(1, "RGM e obrigatorio."),
+  rgm: z.string().trim().min(1, "RGM e obrigatorio.").max(40, "RGM invalido."),
   senha: z.string().min(1, "Senha e obrigatoria."),
 });
 export type LoginInput = z.infer<typeof loginSchema>;
 
 export const alterarSenhaSchema = z.object({
   senhaAtual: z.string().min(1, "Senha atual e obrigatoria."),
-  novaSenha: z.string().min(4, "Nova senha deve ter pelo menos 4 caracteres."),
+  novaSenha: z.string().min(8, "Nova senha deve ter pelo menos 8 caracteres."),
 });
 export type AlterarSenhaInput = z.infer<typeof alterarSenhaSchema>;
 
 export const esqueciSenhaSchema = z.object({
-  rgm: z.string().trim().min(1, "RGM e obrigatorio."),
+  rgm: z.string().trim().min(1, "RGM e obrigatorio.").max(40, "RGM invalido."),
 });
 export type EsqueciSenhaInput = z.infer<typeof esqueciSenhaSchema>;
 

@@ -4,11 +4,20 @@ import { authRouter, usuariosRouter } from "./modules/usuarios/usuarios.routes";
 import { aulasRouter } from "./modules/aulas/aulas.routes";
 import { aulasRoboticaRouter } from "./modules/aulasRobotica/aulasRobotica.routes";
 import { doacoesRouter } from "./modules/doacoes/doacoes.routes";
+import { env } from "./config/env";
+import { planejamentoRouter } from "./modules/planejamento/planejamento.routes";
+import { adminNoticiasRouter, noticiasRouter } from "./modules/noticias/noticias.routes";
 import { errorHandler } from "./middlewares/errorHandler";
 
 export const app = express();
 
-app.use(cors());
+app.disable("x-powered-by");
+app.set("trust proxy", env.trustProxy);
+app.use(cors({ origin: env.origensPermitidas }));
+app.use((_req, res, next) => {
+  res.set({ "X-Content-Type-Options": "nosniff", "X-Frame-Options": "DENY", "Referrer-Policy": "no-referrer" });
+  next();
+});
 app.use(express.json());
 
 app.get("/health", (_req: Request, res: Response) => {
@@ -20,5 +29,8 @@ app.use("/usuarios", usuariosRouter);
 app.use("/aulas", aulasRouter);
 app.use("/aulas-robotica", aulasRoboticaRouter);
 app.use("/doacoes", doacoesRouter);
+app.use("/planejamento", planejamentoRouter);
+app.use("/noticias", noticiasRouter);
+app.use("/admin-noticias", adminNoticiasRouter);
 
 app.use(errorHandler);

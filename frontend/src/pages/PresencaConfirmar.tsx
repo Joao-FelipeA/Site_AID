@@ -49,10 +49,10 @@ export function PresencaConfirmar({ caminhoBase = "/aulas" }: Props) {
 
       <HudContainer>
         <div className="flex flex-col items-center mb-6 w-full px-2">
-          <div className="mb-2 text-cyan drop-shadow-[0_0_12px_rgba(0,212,255,0.6)]">
+          <div className="mb-2 text-cyan ">
             <span className="material-symbols-outlined text-[54px]">qr_code_scanner</span>
           </div>
-          <h2 className="font-body text-2xl font-semibold text-white tracking-wide mb-1 text-center">
+          <h2 className="font-headline text-2xl font-semibold text-white mb-1 text-center">
             Validar Presença
           </h2>
           <p className="font-body text-[0.8rem] text-gray-400 mt-1 mb-5 text-center px-4 leading-relaxed">
@@ -60,17 +60,17 @@ export function PresencaConfirmar({ caminhoBase = "/aulas" }: Props) {
             hoje.
           </p>
 
-          <div className="w-full bg-[#050D15]/80 border border-cyan/20 p-5 rounded-md flex flex-col items-center text-center">
+          <div className="w-full bg-sunken/50 border border-cyan/20 p-5 rounded-md flex flex-col items-center text-center">
             {confirmada ? (
               <>
                 <div className="bg-green-500/10 border border-green-500/30 w-full p-4 rounded-md mb-1 flex flex-col items-center">
                   <span className="material-symbols-outlined text-green-400 text-[32px] mb-2">check_circle</span>
-                  <p className="text-green-400 text-sm font-medium tracking-wide">Frequência Confirmada</p>
+                  <p className="text-green-400 text-sm font-medium ">Frequência Confirmada</p>
                   <p className="text-gray-400 text-xs mt-1">Sua presença foi registrada com sucesso.</p>
                 </div>
                 <Link
                   to="/dashboard"
-                  className="w-full mt-2 border border-cyan/50 text-cyan hover:bg-cyan/10 transition-colors rounded py-2.5 text-xs font-bold tracking-widest uppercase block text-center"
+                  className="w-full mt-2 border border-cyan/50 text-cyan hover:bg-cyan/10 transition-colors rounded py-2.5 text-xs font-bold block text-center"
                 >
                   Ir para Dashboard
                 </Link>
@@ -83,16 +83,16 @@ export function PresencaConfirmar({ caminhoBase = "/aulas" }: Props) {
                 <button
                   onClick={confirmar}
                   disabled={carregando}
-                  className="w-full border border-[#39ff14]/60 bg-[#021004]/80 hover:bg-[#07240c] transition-colors rounded-sm py-3 flex items-center justify-center gap-3 disabled:opacity-60"
+                  className="w-full border border-cyan/60 bg-cyan/10 hover:bg-cyan/20 transition-colors rounded-sm py-3 flex items-center justify-center gap-3 disabled:opacity-60"
                 >
-                  <span className="material-symbols-outlined text-[#39ff14] text-[20px]">how_to_reg</span>
-                  <span className="font-headline font-bold text-[0.85rem] tracking-[0.15em] uppercase text-[#39ff14]">
+                  <span className="material-symbols-outlined text-cyan text-[20px]">how_to_reg</span>
+                  <span className="font-headline font-bold text-[0.85rem] text-cyan">
                     Confirmar Presença
                   </span>
                 </button>
                 <Link
                   to="/dashboard"
-                  className="w-full mt-3 text-gray-500 hover:text-white transition-colors text-[0.7rem] uppercase tracking-wider block text-center"
+                  className="w-full mt-3 text-gray-500 hover:text-white transition-colors text-[0.8rem] block text-center"
                 >
                   Cancelar
                 </Link>

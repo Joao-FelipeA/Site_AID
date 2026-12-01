@@ -5,6 +5,7 @@ import { HudContainer } from "../components/HudContainer";
 import { Banner } from "../components/Banner";
 import { api, ApiError } from "../lib/api";
 import { useAuth, paginaInicialParaUsuario } from "../lib/auth";
+import { destinoSeguro } from "../lib/redirecionar";
 import type { Usuario } from "../lib/types";
 
 export function TrocarSenha() {
@@ -31,7 +32,7 @@ export function TrocarSenha() {
     try {
       const usuarioAtualizado = await api.put<Usuario>("/usuarios/me/senha", { senhaAtual, novaSenha });
       atualizarUsuario(usuarioAtualizado);
-      navigate(params.get("redirect") || paginaInicialParaUsuario(usuarioAtualizado));
+      navigate(destinoSeguro(params.get("redirect"), paginaInicialParaUsuario(usuarioAtualizado)));
     } catch (e) {
       setErro(e instanceof ApiError ? e.message : "Falha ao trocar a senha.");
       setCarregando(false);
@@ -44,10 +45,10 @@ export function TrocarSenha() {
 
       <HudContainer>
         <div className="flex flex-col items-center mb-4">
-          <div className="mb-1.5 text-yellow-400 drop-shadow-[0_0_12px_rgba(234,179,8,0.6)]">
+          <div className="mb-1.5 text-cyan ">
             <span className="material-symbols-outlined text-[36px]">lock_reset</span>
           </div>
-          <h2 className="font-body text-xl font-semibold text-white tracking-wide mb-1 text-center">
+          <h2 className="font-headline text-xl font-semibold text-white mb-1 text-center">
             Troque sua senha
           </h2>
           <p className="font-body text-[0.8rem] text-gray-400 max-w-[90%] leading-relaxed font-light text-center">
@@ -57,15 +58,15 @@ export function TrocarSenha() {
 
         <form onSubmit={salvar} className="w-full flex flex-col gap-4">
           <Campo label="Senha Atual" valor={senhaAtual} onChange={setSenhaAtual} />
-          <Campo label="Nova Senha" valor={novaSenha} onChange={setNovaSenha} minLength={4} />
-          <Campo label="Confirmar Nova Senha" valor={confirmarSenha} onChange={setConfirmarSenha} minLength={4} />
+          <Campo label="Nova Senha" valor={novaSenha} onChange={setNovaSenha} minLength={8} />
+          <Campo label="Confirmar Nova Senha" valor={confirmarSenha} onChange={setConfirmarSenha} minLength={8} />
 
           <button
             type="submit"
             disabled={carregando}
             className="w-full mt-2 btn-neon-fill rounded-md py-[8px] flex justify-center items-center"
           >
-            <span className="font-headline font-bold text-[0.95rem] tracking-[0.15em] uppercase text-[#040810]">
+            <span className="font-headline font-bold text-[0.95rem] text-white">
               Salvar Nova Senha
             </span>
           </button>
@@ -89,11 +90,11 @@ function Campo({
   return (
     <div className="flex flex-col gap-1.5">
       <div className="flex justify-between items-center px-1">
-        <span className="font-body text-[0.6rem] text-gray-300 uppercase tracking-[0.15em] font-semibold">
+        <span className="font-body text-xs text-gray-300 font-semibold">
           {label}
         </span>
       </div>
-      <div className="relative w-full rounded-md input-glow-border bg-[#050D15] flex items-center px-3 py-2.5">
+      <div className="relative w-full rounded-md input-glow-border bg-sunken flex items-center px-3 py-2.5">
         <input
           type="password"
           required

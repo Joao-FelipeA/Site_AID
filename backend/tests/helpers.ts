@@ -1,0 +1,100 @@
+import { after, before } from "node:test";
+import type { AddressInfo } from "net";
+import type { Server } from "http";
+import { app } from "../src/app";
+import { prisma } from "../src/lib/prisma";
+import { assinarToken } from "../src/lib/jwt";
+import { hashSenha } from "../src/lib/senha";
+
+// Os testes APAGAM o banco: so rodam num banco local cujo nome termina em _test.
+const url = new URL(process.env.DATABASE_URL ?? "postgresql://invalido/invalido");
+if (!["localhost", "127.0.0.1"].includes(url.hostname) || !url.pathname.endsWith("_test")) {
+  throw new Error("Testes exigem DATABASE_URL local apontando para um banco *_test.");
+}
+
+let servidor: Server;
+let base = "";
+
+export function usarServidor(): void {
+  before(async () => {
+    await limparBanco();
+    servidor = app.listen(0, "127.0.0.1");
+    await new Promise((ok) => servidor.once("listening", ok));
+    base = `http://127.0.0.1:${(servidor.address() as AddressInfo).port}`;
+  });
+  after(async () => {
+    servidor.close();
+    await prisma.$disconnect();
+  });
+}
+
+export async function limparBanco(): Promise<void> {
+  const tabelas = await prisma.$queryRaw<{ tablename: string }[]>`
+    SELECT tablename::text FROM pg_tables WHERE schemaname = 'public' AND tablename <> '_prisma_migrations'`;
+  if (tabelas.length === 0) return;
+  await prisma.$executeRawUnsafe(`TRUNCATE ${tabelas.map((t) => `"${t.tablename}"`).join(",")} CASCADE`);
+}
+
+let sequencia = 0;
+
+export async function criarConta(
+  dados: { eAdmin?: boolean; senhaAlterada?: boolean; senha?: string; nome?: string } = {},
+) {
+  sequencia += 1;
+  const rgm = `${Date.now()}${sequencia}`;
+  const usuario = await prisma.usuario.create({
+    data: {
+      nome: dados.nome ?? "Pessoa Teste",
+      rgm,
+      senha: await hashSenha(dados.senha ?? "senha-de-teste-1"),
+      eAdmin: dados.eAdmin ?? false,
+      senhaAlterada: dados.senhaAlterada ?? true,
+    },
+  });
+  return { usuario, rgm, token: assinarToken({ sub: usuario.uuid, eAdmin: usuario.eAdmin }) };
+}
+
+export async function chamar(
+  metodo: string,
+  caminho: string,
+  opcoes: { token?: string; corpo?: unknown; headers?: Record<string, string> } = {},
+) {
+  const resposta = await fetch(base + caminho, {
+    method: metodo,
+    headers: {
+      "Content-Type": "application/json",
+      ...(opcoes.token ? { Authorization: `Bearer ${opcoes.token}` } : {}),
+      ...opcoes.headers,
+    },
+    body: opcoes.corpo === undefined ? undefined : JSON.stringify(opcoes.corpo),
+  });
+  const texto = await resposta.text();
+  let corpo: any = texto;
+  try {
+    corpo = JSON.parse(texto);
+  } catch {
+    /* resposta sem JSON */
+  }
+  return { status: resposta.status, corpo, headers: resposta.headers };
+}
+
+export async function enviarArquivo(nome: string, conteudo: string, token?: string) {
+  return chamarBruto("POST", "/planejamento/arquivos", conteudo, {
+    "Content-Type": "application/octet-stream",
+    "X-Filename": encodeURIComponent(nome),
+    ...(token ? { Authorization: `Bearer ${token}` } : {}),
+  });
+}
+
+export async function enviarBytes(caminho: string, bytes: Buffer, token?: string) {
+  return chamarBruto("POST", caminho, bytes, {
+    "Content-Type": "application/octet-stream",
+    ...(token ? { Authorization: `Bearer ${token}` } : {}),
+  });
+}
+
+async function chamarBruto(metodo: string, caminho: string, body: string | Buffer, headers: Record<string, string>) {
+  const resposta = await fetch(base + caminho, { method: metodo, headers, body });
+  const corpo: any = await resposta.json().catch(() => null);
+  return { status: resposta.status, corpo };
+}

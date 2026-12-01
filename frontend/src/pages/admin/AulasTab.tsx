@@ -80,26 +80,26 @@ export function AulasTab({ usuarios, mostrarMensagem }: Props) {
   return (
     <div>
       <div className="flex justify-between items-center mb-4">
-        <h3 className="text-lg text-cyan font-headline uppercase tracking-widest">Gerenciar Aulas</h3>
+        <h3 className="font-sub text-lg text-ice">Gerenciar Aulas</h3>
         <div className="flex gap-2">
           <button
             onClick={sincronizarFrequencia}
-            className="bg-cyan/10 border border-cyan text-cyan hover:bg-cyan hover:text-black px-4 py-2 text-xs uppercase tracking-widest transition-colors rounded-sm"
+            className="bg-cyan/10 border border-cyan text-cyan hover:bg-cyan hover:text-black px-4 py-2 text-xs transition-colors rounded-[9px]"
           >
-            🔄 Sincronizar Planilha
+            Sincronizar Planilha
           </button>
           <button
             onClick={() => setModal({ tipo: "nova" })}
-            className="bg-neon/10 border border-neon text-neon hover:bg-neon hover:text-black px-4 py-2 text-xs uppercase tracking-widest transition-colors rounded-sm"
+            className="bg-neon/10 border border-neon text-neon hover:bg-neon hover:text-black px-4 py-2 text-xs transition-colors rounded-[9px]"
           >
-            ➕ Nova Aula
+            Nova Aula
           </button>
         </div>
       </div>
 
-      <div className="overflow-x-auto border border-cyan/20 rounded-md bg-panel/50">
+      <div className="overflow-x-auto cartao">
         <table className="w-full text-left text-sm text-gray-300">
-          <thead className="bg-black/40 text-cyan uppercase text-xs tracking-widest">
+          <thead className="bg-black/25 text-cyan text-xs ">
             <tr>
               <th className="px-4 py-3">Data</th>
               <th className="px-4 py-3">Dia</th>
@@ -125,11 +125,11 @@ export function AulasTab({ usuarios, mostrarMensagem }: Props) {
                   <td className="px-4 py-2">{aula.qtdPresenca}</td>
                   <td className="px-4 py-2">
                     {aula.finalizada ? (
-                      <span className="text-[10px] uppercase px-2 py-0.5 rounded-full bg-gray-500/20 text-gray-400 border border-gray-500/50">
+                      <span className="text-xs px-2 py-0.5 rounded-full bg-gray-500/20 text-gray-400 border border-gray-500/50">
                         Finalizada
                       </span>
                     ) : (
-                      <span className="text-[10px] uppercase px-2 py-0.5 rounded-full bg-green-500/20 text-green-400 border border-green-500/50">
+                      <span className="text-xs px-2 py-0.5 rounded-full bg-green-500/20 text-green-400 border border-green-500/50">
                         Aberta
                       </span>
                     )}
@@ -137,27 +137,27 @@ export function AulasTab({ usuarios, mostrarMensagem }: Props) {
                   <td className="px-4 py-2 text-right whitespace-nowrap">
                     <button
                       onClick={() => verQrCode(aula)}
-                      className="bg-cyan/20 text-cyan text-xs uppercase px-2 py-1.5 border border-cyan hover:bg-cyan hover:text-black transition-colors rounded"
+                      className="bg-cyan/20 text-cyan text-xs px-2 py-1.5 border border-cyan hover:bg-cyan hover:text-black transition-colors rounded"
                     >
                       QR
                     </button>{" "}
                     <button
                       onClick={() => setModal({ tipo: "presencas", aula })}
-                      className="bg-yellow-500/10 text-yellow-400 text-xs uppercase px-2 py-1.5 border border-yellow-500/50 hover:bg-yellow-500 hover:text-black transition-colors rounded"
+                      className="bg-cyan/10 text-ice text-xs px-2 py-1.5 border border-cyan/40 hover:bg-cyan hover:text-black transition-colors rounded"
                     >
                       Presenças
                     </button>{" "}
                     {!aula.finalizada && (
                       <button
                         onClick={() => finalizarAula(aula)}
-                        className="bg-neon/10 text-neon text-xs uppercase px-2 py-1.5 border border-neon/60 hover:bg-neon hover:text-black transition-colors rounded"
+                        className="bg-neon/10 text-neon text-xs px-2 py-1.5 border border-neon/60 hover:bg-neon hover:text-black transition-colors rounded"
                       >
                         Finalizar
                       </button>
                     )}{" "}
                     <button
                       onClick={() => removerAula(aula)}
-                      className="bg-red-900/30 text-red-400 text-xs uppercase px-2 py-1.5 border border-red-700 hover:bg-red-700 hover:text-white transition-colors rounded"
+                      className="bg-red-900/30 text-red-400 text-xs px-2 py-1.5 border border-red-700 hover:bg-red-700 hover:text-white transition-colors rounded"
                     >
                       Remover
                     </button>
@@ -181,14 +181,14 @@ export function AulasTab({ usuarios, mostrarMensagem }: Props) {
       {modal.tipo === "qrcode" && (
         <Modal aberto onFechar={() => setModal({ tipo: "fechado" })} titulo="QR Code da Aula">
           <div className="flex flex-col items-center gap-4">
-            <div className="bg-white p-4 rounded-2xl shadow-[0_0_40px_rgba(0,212,255,0.4)]">
+            <div className="bg-white p-4 rounded-2xl ">
               <img src={modal.qrCodeDataUrl} alt="QR Code" className="w-64 h-64 object-contain" />
             </div>
             <p className="text-xs text-gray-400 break-all text-center">{modal.url}</p>
             <button
               type="button"
               onClick={() => setModal({ tipo: "fechado" })}
-              className="w-full bg-gray-800 text-gray-300 border border-gray-600 hover:bg-gray-700 uppercase text-xs tracking-widest py-2 transition-colors rounded"
+              className="w-full bg-gray-800 text-gray-300 border border-gray-600 hover:bg-gray-700 text-xs py-2 transition-colors rounded"
             >
               Fechar
             </button>
@@ -213,8 +213,8 @@ export function AulasTab({ usuarios, mostrarMensagem }: Props) {
           )}
           <div className="grid grid-cols-2 gap-4">
             <div>
-              <p className="text-green-400 text-xs uppercase tracking-widest mb-2">
-                ✅ Presentes ({modal.resultado.presentes.length})
+              <p className="text-green-400 text-xs mb-2">
+                Presentes ({modal.resultado.presentes.length})
               </p>
               <ul className="text-sm text-gray-300 list-disc list-inside space-y-0.5">
                 {modal.resultado.presentes.length === 0 ? (
@@ -225,7 +225,7 @@ export function AulasTab({ usuarios, mostrarMensagem }: Props) {
               </ul>
             </div>
             <div>
-              <p className="text-red-400 text-xs uppercase tracking-widest mb-2">
+              <p className="text-red-400 text-xs mb-2">
                 🚫 Ausentes ({modal.resultado.ausentes.length})
               </p>
               <ul className="text-sm text-gray-300 list-disc list-inside space-y-0.5">
@@ -240,7 +240,7 @@ export function AulasTab({ usuarios, mostrarMensagem }: Props) {
           <button
             type="button"
             onClick={() => setModal({ tipo: "fechado" })}
-            className="w-full mt-4 bg-gray-800 text-gray-300 border border-gray-600 hover:bg-gray-700 uppercase text-xs tracking-widest py-2 transition-colors rounded"
+            className="w-full mt-4 bg-gray-800 text-gray-300 border border-gray-600 hover:bg-gray-700 text-xs py-2 transition-colors rounded"
           >
             Fechar
           </button>
@@ -321,7 +321,7 @@ function PresencasModal({
   }
 
   return (
-    <Modal aberto onFechar={onFechar} titulo={`Presenças — ${formatarData(aula.dataAula)}`} corTitulo="text-yellow-400">
+    <Modal aberto onFechar={onFechar} titulo={`Presenças — ${formatarData(aula.dataAula)}`} corTitulo="text-cyan">
       {carregando ? (
         <p className="text-gray-400 text-sm">Carregando...</p>
       ) : roster.length === 0 ? (
@@ -331,15 +331,15 @@ function PresencasModal({
           <div className="flex gap-2 mb-3">
             <button
               onClick={() => marcarTodos(true)}
-              className="flex-1 bg-green-500/10 text-green-400 text-xs uppercase px-2 py-1.5 border border-green-500/50 hover:bg-green-500 hover:text-black transition-colors rounded"
+              className="flex-1 bg-green-500/10 text-green-400 text-xs px-2 py-1.5 border border-green-500/50 hover:bg-green-500 hover:text-black transition-colors rounded"
             >
-              ✅ Marcar todos presentes
+              Marcar todos presentes
             </button>
             <button
               onClick={() => marcarTodos(false)}
-              className="flex-1 bg-red-900/30 text-red-400 text-xs uppercase px-2 py-1.5 border border-red-700 hover:bg-red-700 hover:text-white transition-colors rounded"
+              className="flex-1 bg-red-900/30 text-red-400 text-xs px-2 py-1.5 border border-red-700 hover:bg-red-700 hover:text-white transition-colors rounded"
             >
-              ❌ Marcar todos ausentes
+              Marcar todos ausentes
             </button>
           </div>
           <div className="max-h-96 overflow-y-auto border border-yellow-500/20 rounded divide-y divide-yellow-500/10">
@@ -348,7 +348,7 @@ function PresencasModal({
               return (
                 <label
                   key={usuario.uuid}
-                  className="flex items-center justify-between gap-3 px-3 py-2 hover:bg-yellow-500/5 cursor-pointer"
+                  className="flex items-center justify-between gap-3 px-3 py-2 hover:bg-cyan/25 cursor-pointer"
                 >
                   <span className="text-sm text-gray-200">
                     {usuario.nome} <span className="text-gray-500 text-xs">({usuario.rgm})</span>
@@ -358,7 +358,7 @@ function PresencasModal({
                     checked={presente}
                     disabled={alterando === usuario.uuid}
                     onChange={(e) => alternar(usuario, e.target.checked)}
-                    className="rounded border-yellow-500/40 bg-black w-4 h-4 accent-green-500"
+                    className="rounded border-yellow-500/40 bg-sunken w-4 h-4 accent-green-500"
                   />
                 </label>
               );
@@ -369,7 +369,7 @@ function PresencasModal({
       <button
         type="button"
         onClick={onFechar}
-        className="w-full mt-4 bg-gray-800 text-gray-300 border border-gray-600 hover:bg-gray-700 uppercase text-xs tracking-widest py-2 transition-colors rounded"
+        className="w-full mt-4 bg-gray-800 text-gray-300 border border-gray-600 hover:bg-gray-700 text-xs py-2 transition-colors rounded"
       >
         Fechar
       </button>
@@ -411,7 +411,7 @@ function NovaAulaModal({
       {erro && <div className="text-red-400 text-xs mb-2">{erro}</div>}
       <form onSubmit={criar} className="flex flex-col gap-3">
         <div>
-          <label className="block text-xs text-gray-400 uppercase tracking-widest mb-1">
+          <label className="block text-xs text-gray-400 mb-1">
             Data da aula (dia útil, Seg–Sex) *
           </label>
           <input
@@ -419,20 +419,20 @@ function NovaAulaModal({
             required
             value={data}
             onChange={(e) => setData(e.target.value)}
-            className="bg-black border border-neon/40 text-neon text-sm rounded block w-full p-2"
+            className="bg-sunken border border-neon/40 text-neon text-sm rounded block w-full p-2"
           />
         </div>
         <div className="flex gap-2 mt-2">
           <button
             type="submit"
-            className="flex-1 bg-neon/20 text-neon border border-neon hover:bg-neon hover:text-black uppercase text-xs tracking-widest py-2 transition-colors rounded"
+            className="flex-1 bg-neon/20 text-neon border border-neon hover:bg-neon hover:text-black text-xs py-2 transition-colors rounded"
           >
-            ✅ Criar
+            Criar
           </button>
           <button
             type="button"
             onClick={onFechar}
-            className="flex-1 bg-gray-800 text-gray-400 border border-gray-600 hover:bg-gray-700 uppercase text-xs tracking-widest py-2 transition-colors rounded"
+            className="flex-1 bg-gray-800 text-gray-400 border border-gray-600 hover:bg-gray-700 text-xs py-2 transition-colors rounded"
           >
             Cancelar
           </button>

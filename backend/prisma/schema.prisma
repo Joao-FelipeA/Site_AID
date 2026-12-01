@@ -94,7 +94,8 @@ model Aula {
   dtaCriacao     DateTime  @default(now()) @map("dta_criacao")
   dtaAtualizacao DateTime  @updatedAt @map("dta_atualizacao")
 
-  presencas Presenca[]
+  presencas       Presenca[]
+  aulasPlanejadas PlanAula[]
 
   @@map("aula")
 }
@@ -167,4 +168,222 @@ model MaterialDoado {
   dtaCriacao    DateTime @default(now()) @map("dta_criacao")
 
   @@map("material_doado")
+}
+
+// Noticias do AID: o publico ve so as publicadas. "publicadaEm" guarda a
+// primeira publicacao e nao muda se a noticia for despublicada e republicada.
+model Noticia {
+  id              Int       @id @default(autoincrement())
+  titulo          String
+  resumo          String    @default("")
+  texto           String
+  publicada       Boolean   @default(false)
+  publicadaEm     DateTime? @map("publicada_em")
+  imagemChave     String?   @unique @map("imagem_chave")
+  imagemDescricao String    @default("") @map("imagem_descricao")
+  criadaEm        DateTime  @default(now()) @map("criada_em")
+  atualizadaEm    DateTime  @updatedAt @map("atualizada_em")
+
+  @@index([publicada, publicadaEm])
+  @@map("noticia")
+}
+
+// ---------------------------------------------------------------------------
+// Planejamento pedagogico (so admins). As datas de calendario sao texto
+// "AAAA-MM-DD" de proposito: sao dias, sem hora nem fuso.
+// ---------------------------------------------------------------------------
+
+// Turma do planejamento (dia e horario). Nao altera a matricula dos alunos.
+model PlanHorario {
+  id        Int     @id @default(autoincrement())
+  diaSemana Int     @map("dia_semana") // 0 = domingo ... 6 = sabado
+  inicio    String?
+  fim       String?
+  rotulo    String  @default("")
+
+  @@map("plan_horario")
+}
+
+model PlanModulo {
+  id        Int    @id @default(autoincrement())
+  nome      String
+  descricao String @default("")
+  objetivos String @default("")
+  status    String @default("planejamento")
+  cor       String @default("#14bd95")
+  ordem     Int    @default(0)
+
+  conteudos  PlanConteudo[]
+  itens      PlanItem[]
+  aulas      PlanAula[]
+  atividades PlanAtividade[]
+  materiais  PlanMaterial[]
+
+  @@map("plan_modulo")
+}
+
+model PlanConteudo {
+  id         Int        @id @default(autoincrement())
+  moduloId   Int        @map("modulo_id")
+  modulo     PlanModulo @relation(fields: [moduloId], references: [id], onDelete: Cascade)
+  titulo     String
+  trabalhado Boolean    @default(false)
+  ordem      Int        @default(0)
+
+  aulas PlanAula[]
+
+  @@map("plan_conteudo")
+}
+
+model PlanSemestre {
+  id          Int     @id @default(autoincrement())
+  ano         Int
+  periodo     Int
+  nome        String
+  inicio      String?
+  fim         String?
+  observacoes String  @default("")
+
+  cursos PlanCurso[]
+
+  @@unique([ano, periodo])
+  @@map("plan_semestre")
+}
+
+model PlanCurso {
+  id         Int          @id @default(autoincrement())
+  semestreId Int          @map("semestre_id")
+  semestre   PlanSemestre @relation(fields: [semestreId], references: [id], onDelete: Cascade)
+  nome       String
+  horarioIds Int[]        @map("horario_ids")
+  inicio     String?
+  ordem      Int          @default(0)
+
+  itens PlanItem[]
+  aulas PlanAula[]
+
+  @@map("plan_curso")
+}
+
+model PlanItem {
+  id        Int         @id @default(autoincrement())
+  cursoId   Int         @map("curso_id")
+  curso     PlanCurso   @relation(fields: [cursoId], references: [id], onDelete: Cascade)
+  ordem     Int         @default(0)
+  titulo    String
+  tipo      String      @default("aula")
+  ativo     Boolean     @default(true)
+  moduloId  Int?        @map("modulo_id")
+  modulo    PlanModulo? @relation(fields: [moduloId], references: [id], onDelete: SetNull)
+  tema      String      @default("")
+  objetivos String      @default("")
+  roteiro   String      @default("")
+  link      String      @default("")
+
+  aulas PlanAula[]
+
+  @@map("plan_item")
+}
+
+// Aula planejada. Pode ser ligada a uma "Aula" (presenca por QR code).
+model PlanAula {
+  id               Int         @id @default(autoincrement())
+  titulo           String
+  data             String
+  inicio           String?
+  fim              String?
+  moduloId         Int?        @map("modulo_id")
+  modulo           PlanModulo? @relation(fields: [moduloId], references: [id], onDelete: SetNull)
+  tema             String      @default("")
+  objetivos        String      @default("")
+  roteiro          String      @default("")
+  observacoes      String      @default("")
+  registroExecucao String      @default("") @map("registro_execucao")
+  status           String      @default("planejada")
+  serieId          String?     @map("serie_id")
+  cursoId          Int?        @map("curso_id")
+  curso            PlanCurso?  @relation(fields: [cursoId], references: [id], onDelete: SetNull)
+  itemId           Int?        @map("item_id")
+  item             PlanItem?   @relation(fields: [itemId], references: [id], onDelete: SetNull)
+  horarioId        Int?        @map("horario_id")
+  fixada           Boolean     @default(false)
+  aulaPresencaUuid String?     @map("aula_presenca_uuid")
+  aulaPresenca     Aula?       @relation(fields: [aulaPresencaUuid], references: [uuid], onDelete: SetNull)
+
+  conteudos  PlanConteudo[]
+  atividades PlanAtividade[]
+  materiais  PlanMaterial[]
+
+  @@index([data])
+  @@index([cursoId])
+  @@map("plan_aula")
+}
+
+model PlanAtividade {
+  id               Int         @id @default(autoincrement())
+  aulaId           Int?        @map("aula_id")
+  aula             PlanAula?   @relation(fields: [aulaId], references: [id], onDelete: SetNull)
+  moduloId         Int?        @map("modulo_id")
+  modulo           PlanModulo? @relation(fields: [moduloId], references: [id], onDelete: SetNull)
+  nome             String
+  descricao        String      @default("")
+  objetivo         String      @default("")
+  materiais        String      @default("")
+  passos           String      @default("")
+  duracaoMin       Int?        @map("duracao_min")
+  observacoes      String      @default("")
+  registroExecucao String      @default("") @map("registro_execucao")
+  status           String      @default("a_planejar")
+  concluidaEm      DateTime?   @map("concluida_em")
+
+  @@map("plan_atividade")
+}
+
+model PlanMaterial {
+  id           Int         @id @default(autoincrement())
+  nome         String
+  descricao    String      @default("")
+  tipo         String      @default("outro")
+  moduloId     Int?        @map("modulo_id")
+  modulo       PlanModulo? @relation(fields: [moduloId], references: [id], onDelete: SetNull)
+  aulaId       Int?        @map("aula_id")
+  aula         PlanAula?   @relation(fields: [aulaId], references: [id], onDelete: SetNull)
+  tags         String      @default("")
+  arquivoNome  String?     @map("arquivo_nome")
+  arquivoChave String?     @unique @map("arquivo_chave")
+  tamanho      Int?
+  criadoEm     DateTime    @default(now()) @map("criado_em")
+
+  @@map("plan_material")
+}
+
+model PlanCompromisso {
+  id        Int     @id @default(autoincrement())
+  titulo    String
+  data      String
+  inicio    String?
+  fim       String?
+  tipo      String  @default("outro")
+  descricao String  @default("")
+  concluido Boolean @default(false)
+
+  @@map("plan_compromisso")
+}
+
+model PlanDataBloqueada {
+  data   String @id
+  motivo String @default("")
+
+  @@map("plan_data_bloqueada")
+}
+
+// Historico de alteracoes. Sem chave estrangeira: sobrevive a exclusoes.
+model PlanRegistro {
+  id       Int      @id @default(autoincrement())
+  entidade String
+  aulaId   Int?     @map("aula_id")
+  mensagem String
+  criadoEm DateTime @default(now()) @map("criado_em")
+
+  @@map("plan_registro")
 }

@@ -1,13 +1,39 @@
 @import "tailwindcss";
 
+/*
+ * Identidade visual do AID: verde profundo, água-marinha e azul.
+ * "cyan" e "neon" são os nomes que as telas já usavam; apontam para os
+ * destaques da identidade. A escala "gray" é esverdeada de propósito.
+ */
 @theme {
-  --color-background: #040b12;
-  --color-panel: #08131d;
-  --color-cyan: #00d4ff;
-  --color-neon: #39ff14;
-  --font-headline: "Space Grotesk", sans-serif;
-  --font-body: "Manrope", sans-serif;
-  --font-mono: "Space Mono", monospace;
+  --color-background: #01271e;
+  --color-panel: #032a21;
+  --color-sunken: #00160f;
+  --color-cyan: #14bd95;
+  --color-neon: #3fd9b0;
+  --color-blue: #0c5ece;
+  --color-ice: #e3f6ff;
+
+  --color-gray-100: #eef9fa;
+  --color-gray-200: #d6ebe6;
+  --color-gray-300: #c0d8d2;
+  --color-gray-400: #a9c2bc;
+  --color-gray-500: #86a199;
+  --color-gray-600: #5f7a72;
+  --color-gray-700: #1c4a3d;
+  --color-gray-800: #0c372c;
+
+  --font-headline: "Outfit", "Segoe UI", sans-serif;
+  --font-sub: "Bree Serif", Georgia, serif;
+  --font-body: "Hanken Grotesk", "Segoe UI", system-ui, sans-serif;
+  --font-mono: "Hanken Grotesk", "Segoe UI", system-ui, sans-serif;
+}
+
+:root {
+  --linha: rgba(20, 189, 149, 0.16);
+  --linha-forte: rgba(20, 189, 149, 0.34);
+  --degrade: linear-gradient(135deg, #14bd95 0%, #169aaa 45%, #0c5ece 100%);
+  color-scheme: dark;
 }
 
 .material-symbols-outlined {
@@ -17,169 +43,146 @@
 html,
 body,
 #root {
-  height: 100%;
+  min-height: 100%;
 }
 
 body {
-  background-color: #040810;
-  background-image:
-    radial-gradient(circle at top left, rgba(0, 212, 255, 0.15) 0%, transparent 40%),
-    radial-gradient(circle at bottom right, rgba(57, 255, 20, 0.1) 0%, transparent 45%),
-    radial-gradient(circle at center, rgba(0, 212, 255, 0.03) 0%, transparent 100%);
-  background-size: cover;
-  background-repeat: no-repeat;
+  color: #e3f6ff;
+  font-family: var(--font-body);
+  background:
+    radial-gradient(1200px 700px at 85% -10%, rgba(12, 94, 206, 0.16), transparent 60%),
+    radial-gradient(900px 600px at 0% 0%, rgba(18, 77, 62, 0.85), transparent 65%),
+    linear-gradient(180deg, #01271e 0%, #00170f 55%, #000 100%);
   background-attachment: fixed;
+  -webkit-font-smoothing: antialiased;
 }
 
+/* Trilhas de circuito, discretas: o único enfeite do fundo. */
 body::before {
   content: "";
   position: fixed;
-  top: 0;
-  left: 0;
-  width: 100vw;
-  height: 100vh;
-  background-image:
-    linear-gradient(rgba(0, 212, 255, 0.03) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(0, 212, 255, 0.03) 1px, transparent 1px);
-  background-size: 30px 30px;
-  background-position: center bottom;
-  z-index: -2;
+  inset: 0;
+  z-index: -1;
   pointer-events: none;
-  animation: grid-move 20s linear infinite;
+  opacity: 0.06;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='240' height='240' viewBox='0 0 240 240' fill='none' stroke='%2314bd95' stroke-width='1.2'%3E%3Cpath d='M0 40h50l20 20h60l15-15h95'/%3E%3Cpath d='M30 240v-60l20-20h40l20-20v-40'/%3E%3Cpath d='M240 150h-60l-15 15h-45l-10 10v65'/%3E%3Cpath d='M180 0v30l-20 20'/%3E%3Ccircle cx='50' cy='40' r='3.5'/%3E%3Ccircle cx='130' cy='60' r='3.5'/%3E%3Ccircle cx='110' cy='100' r='3.5'/%3E%3Ccircle cx='180' cy='150' r='3.5'/%3E%3Ccircle cx='160' cy='50' r='3.5'/%3E%3C/svg%3E");
+  background-size: 240px 240px;
 }
 
-@keyframes grid-move {
-  0% {
-    transform: translateY(0);
-  }
-  100% {
-    transform: translateY(30px);
-  }
+h1,
+h2,
+h3 {
+  text-wrap: balance;
 }
 
-body::after {
-  content: "";
-  position: fixed;
-  top: 0;
-  left: 0;
-  width: 100%;
-  height: 100%;
-  background:
-    linear-gradient(rgba(18, 16, 16, 0) 50%, rgba(0, 0, 0, 0.15) 50%),
-    linear-gradient(90deg, rgba(255, 0, 0, 0.03), rgba(0, 255, 0, 0.01), rgba(0, 0, 255, 0.03));
-  background-size: 100% 3px, 3px 100%;
-  z-index: 9999;
-  pointer-events: none;
-  opacity: 0.2;
+:focus-visible {
+  outline: 2px solid var(--color-cyan);
+  outline-offset: 2px;
 }
 
+select option {
+  background: #022219;
+  color: #e3f6ff;
+}
+
+input[type="date"]::-webkit-calendar-picker-indicator,
+input[type="time"]::-webkit-calendar-picker-indicator {
+  cursor: pointer;
+  opacity: 0.75;
+}
+
+/* Cartão de destaque das telas de entrada e presença. */
 .hud-container {
   position: relative;
-  background: rgba(8, 19, 29, 0.85);
-  backdrop-filter: blur(12px);
-  border-radius: 12px;
-  box-shadow:
-    inset 0 0 20px rgba(0, 212, 255, 0.05),
-    0 8px 32px rgba(0, 0, 0, 0.5);
-  padding: 1.2rem 1.5rem;
+  background: rgba(3, 42, 33, 0.86);
+  border: 1px solid var(--linha);
+  border-radius: 16px;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35);
+  backdrop-filter: blur(8px);
+  padding: 1.5rem;
   text-align: center;
 }
-
-.hud-container::before {
+/* "pinos" de circuito no topo */
+.hud-container::after {
   content: "";
   position: absolute;
-  inset: 0;
-  pointer-events: none;
-  border-radius: 12px;
-  padding: 2px;
-  background: linear-gradient(
-    135deg,
-    #00d4ff 0%,
-    #00d4ff 30%,
-    transparent 30%,
-    transparent 70%,
-    #39ff14 70%,
-    #39ff14 100%
-  );
-  -webkit-mask:
-    linear-gradient(#fff 0 0) content-box,
-    linear-gradient(#fff 0 0);
-  -webkit-mask-composite: xor;
-  mask:
-    linear-gradient(#fff 0 0) content-box,
-    linear-gradient(#fff 0 0);
-  mask-composite: exclude;
-  box-shadow:
-    0 0 15px rgba(0, 212, 255, 0.3),
-    inset 0 0 15px rgba(0, 212, 255, 0.3);
-}
-
-.corner-accent-tl {
-  position: absolute;
   top: -1px;
-  left: -1px;
-  width: 24px;
-  height: 24px;
-  border-top: 3px solid #00d4ff;
-  border-left: 3px solid #00d4ff;
-  border-top-left-radius: 12px;
-  box-shadow: -2px -2px 10px rgba(0, 212, 255, 0.4);
+  right: 24px;
+  width: 46px;
+  height: 4px;
+  background: repeating-linear-gradient(90deg, var(--color-cyan) 0 6px, transparent 6px 10px);
+  opacity: 0.55;
+  border-radius: 0 0 2px 2px;
 }
 
-.corner-accent-br {
-  position: absolute;
-  bottom: -1px;
-  right: -1px;
-  width: 24px;
-  height: 24px;
-  border-bottom: 3px solid #39ff14;
-  border-right: 3px solid #39ff14;
-  border-bottom-right-radius: 12px;
-  box-shadow: 2px 2px 10px rgba(57, 255, 20, 0.4);
+.cartao {
+  background: rgba(2, 44, 34, 0.72);
+  border: 1px solid var(--linha);
+  border-radius: 14px;
+  backdrop-filter: blur(6px);
 }
 
 .input-glow-border {
-  border: 1px solid rgba(0, 212, 255, 0.2);
-  transition: all 0.2s ease;
+  border: 1px solid var(--linha-forte);
+  transition: border-color 0.15s;
 }
 .input-glow-border:focus-within {
-  border-color: #00d4ff;
-  box-shadow:
-    0 0 10px rgba(0, 212, 255, 0.3),
-    inset 0 0 5px rgba(0, 212, 255, 0.1);
+  border-color: var(--color-cyan);
 }
 
 .btn-neon-fill {
-  background: #39ff14;
-  color: #03080e;
-  box-shadow: 0 0 15px rgba(57, 255, 20, 0.3);
-  transition: all 0.2s;
+  background: var(--degrade);
+  box-shadow: 0 6px 18px rgba(20, 189, 149, 0.25);
+  transition: filter 0.15s, box-shadow 0.15s;
+}
+.btn-neon-fill > span {
+  color: #fff;
 }
 .btn-neon-fill:hover {
-  box-shadow: 0 0 25px rgba(57, 255, 20, 0.6);
-  transform: translateY(-1px);
+  filter: brightness(1.07);
+  box-shadow: 0 8px 24px rgba(20, 189, 149, 0.4);
 }
 .btn-neon-fill:disabled {
-  opacity: 0.6;
+  opacity: 0.55;
   cursor: not-allowed;
 }
 
 .btn-outline-cyan {
-  border: 1px solid rgba(0, 212, 255, 0.4);
-  background: rgba(0, 212, 255, 0.05);
-  transition: all 0.2s;
+  border: 1px solid var(--linha-forte);
+  background: rgba(20, 189, 149, 0.1);
+  transition: border-color 0.15s, background 0.15s;
 }
 .btn-outline-cyan:hover {
-  border-color: #00d4ff;
-  background: rgba(0, 212, 255, 0.1);
-  box-shadow: 0 0 15px rgba(0, 212, 255, 0.2);
+  border-color: var(--color-cyan);
+  background: rgba(20, 189, 149, 0.18);
 }
 
 input:-webkit-autofill,
 input:-webkit-autofill:hover,
 input:-webkit-autofill:focus,
 input:-webkit-autofill:active {
-  -webkit-box-shadow: 0 0 0 30px #050d15 inset !important;
-  -webkit-text-fill-color: #9ca3af !important;
+  -webkit-box-shadow: 0 0 0 30px #00160f inset !important;
+  -webkit-text-fill-color: #e3f6ff !important;
   transition: background-color 5000s ease-in-out 0s;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    transition: none !important;
+    animation: none !important;
+  }
+}
+
+/* Relatorios: "Exportar PDF" usa a impressao do navegador, em fundo claro. */
+@media print {
+  body { background: #fff !important; }
+  body::before { display: none; }
+  #root div, #root main, #root p, #root span, #root h1, #root h2, #root h3 { background-color: transparent; color: #000 !important; box-shadow: none; }
+  #root [style*="width"] { background: #444 !important; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+}
+
+/* Rolagem fina no menu lateral e em listas. */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(20, 189, 149, 0.3) transparent;
 }

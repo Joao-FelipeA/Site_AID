@@ -19,10 +19,25 @@ export function errorHandler(err: unknown, _req: Request, res: Response, _next: 
       res.status(409).json({ erro: "Registro duplicado.", campos: err.meta?.target });
       return;
     }
+    if (err.code === "P2003") {
+      res.status(400).json({ erro: "Referencia a um registro que nao existe." });
+      return;
+    }
     if (err.code === "P2025") {
       res.status(404).json({ erro: "Registro nao encontrado." });
       return;
     }
+  }
+
+  // Erros do leitor de corpo do Express (JSON malformado, grande demais).
+  const status = (err as { status?: number }).status;
+  if (status === 413) {
+    res.status(413).json({ erro: "Conteudo grande demais." });
+    return;
+  }
+  if (status === 400) {
+    res.status(400).json({ erro: "Requisicao invalida." });
+    return;
   }
 
   console.error(err);

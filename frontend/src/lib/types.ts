@@ -121,6 +121,33 @@ export interface LinhaImportacaoInvalida {
   motivo: string;
 }
 
+export interface NoticiaResumo {
+  id: number;
+  titulo: string;
+  resumo: string;
+  publicadaEm: string;
+  temImagem: boolean;
+  imagemDescricao: string;
+}
+
+export interface NoticiaCompleta extends NoticiaResumo {
+  texto: string;
+}
+
+/** Como a administração recebe: inclui rascunhos e a chave da imagem. */
+export interface NoticiaAdmin {
+  id: number;
+  titulo: string;
+  resumo: string;
+  texto: string;
+  publicada: boolean;
+  publicadaEm: string | null;
+  imagemChave: string | null;
+  imagemDescricao: string;
+  criadaEm: string;
+  atualizadaEm: string;
+}
+
 export interface ResultadoImportacao {
   totalNaPlanilha: number;
   totalApagados: number;

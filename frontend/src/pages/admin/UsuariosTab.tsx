@@ -100,26 +100,26 @@ export function UsuariosTab({ usuarios, recarregar, mostrarMensagem }: Props) {
   return (
     <div>
       <div className="flex flex-wrap justify-between items-center gap-2 mb-4">
-        <h3 className="text-lg text-cyan font-headline uppercase tracking-widest">Gerenciar Usuários</h3>
+        <h3 className="font-sub text-lg text-ice">Gerenciar Usuários</h3>
         <div className="flex gap-2">
           <button
             onClick={() => setModal({ tipo: "importar" })}
-            className="bg-cyan/10 border border-cyan text-cyan hover:bg-cyan hover:text-black px-4 py-2 text-xs uppercase tracking-widest transition-colors rounded-sm"
+            className="bg-cyan/10 border border-cyan text-cyan hover:bg-cyan hover:text-black px-4 py-2 text-xs transition-colors rounded-[9px]"
           >
-            📥 Importar Planilha
+            Importar Planilha
           </button>
           <button
             onClick={() => setModal({ tipo: "novo" })}
-            className="bg-neon/10 border border-neon text-neon hover:bg-neon hover:text-black px-4 py-2 text-xs uppercase tracking-widest transition-colors rounded-sm"
+            className="bg-neon/10 border border-neon text-neon hover:bg-neon hover:text-black px-4 py-2 text-xs transition-colors rounded-[9px]"
           >
-            ➕ Novo Usuário
+            Novo Usuário
           </button>
         </div>
       </div>
 
-      <div className="overflow-x-auto border border-cyan/20 rounded-md bg-panel/50">
+      <div className="overflow-x-auto cartao">
         <table className="w-full text-left text-sm text-gray-300">
-          <thead className="bg-black/40 text-cyan uppercase text-xs tracking-widest">
+          <thead className="bg-black/25 text-cyan text-xs ">
             <tr>
               <th className="px-4 py-3">Nome</th>
               <th className="px-4 py-3">RGM</th>
@@ -156,7 +156,7 @@ export function UsuariosTab({ usuarios, recarregar, mostrarMensagem }: Props) {
                     {usuario.nome}
                     {usuario.resetSenhaSolicitado && (
                       <span
-                        className="ml-2 text-[10px] uppercase px-2 py-0.5 rounded-full bg-yellow-500/20 text-yellow-400 border border-yellow-500/50"
+                        className="ml-2 text-xs px-2 py-0.5 rounded-full bg-yellow-500/20 text-yellow-400 border border-yellow-500/50"
                         title={
                           usuario.resetSenhaSolicitadoEm
                             ? `Pediu redefinição de senha em ${formatarData(usuario.resetSenhaSolicitadoEm)}`
@@ -171,7 +171,7 @@ export function UsuariosTab({ usuarios, recarregar, mostrarMensagem }: Props) {
                   <td className="px-4 py-2">
                     {usuario.diaAula ? (
                       <span
-                        className="inline-block whitespace-nowrap text-[10px] bg-cyan/10 border border-cyan/40 text-cyan px-1.5 py-0.5 rounded"
+                        className="inline-block whitespace-nowrap text-xs bg-cyan/10 border border-cyan/40 text-cyan px-1.5 py-0.5 rounded"
                         title={usuario.origemDiaAula ? labelOrigemDiaAula(usuario.origemDiaAula) : undefined}
                       >
                         {labelDiaSemana(usuario.diaAula)}
@@ -184,13 +184,13 @@ export function UsuariosTab({ usuarios, recarregar, mostrarMensagem }: Props) {
                     {usuario.interesseRobotica ? (
                       usuario.horarioRobotica ? (
                         <span
-                          className="inline-block whitespace-nowrap text-[10px] bg-purple-500/10 border border-purple-400/40 text-purple-300 px-1.5 py-0.5 rounded"
+                          className="inline-block whitespace-nowrap text-xs bg-purple-500/10 border border-purple-400/40 text-purple-300 px-1.5 py-0.5 rounded"
                           title={usuario.origemHorarioRobotica ? labelOrigemRobotica(usuario.origemHorarioRobotica) : undefined}
                         >
                           Sex {labelHorarioRobotica(usuario.horarioRobotica)}
                         </span>
                       ) : (
-                        <span className="text-[10px] text-yellow-400">sem vaga</span>
+                        <span className="text-xs text-yellow-400">sem vaga</span>
                       )
                     ) : (
                       <span className="text-gray-600 text-xs">—</span>
@@ -199,11 +199,11 @@ export function UsuariosTab({ usuarios, recarregar, mostrarMensagem }: Props) {
                   <td className="px-4 py-2">{usuario.frequencia}</td>
                   <td className="px-4 py-2">
                     {usuario.eAdmin ? (
-                      <span className="text-[10px] uppercase px-2 py-0.5 rounded-full bg-neon/20 text-neon border border-neon/50">
+                      <span className="text-xs px-2 py-0.5 rounded-full bg-neon/20 text-neon border border-neon/50">
                         Admin
                       </span>
                     ) : (
-                      <span className="text-[10px] uppercase px-2 py-0.5 rounded-full bg-cyan/10 text-cyan border border-cyan/40">
+                      <span className="text-xs px-2 py-0.5 rounded-full bg-cyan/10 text-cyan border border-cyan/40">
                         Aluno
                       </span>
                     )}
@@ -211,31 +211,31 @@ export function UsuariosTab({ usuarios, recarregar, mostrarMensagem }: Props) {
                   <td className="px-4 py-2 text-right whitespace-nowrap">
                     <button
                       onClick={() => setModal({ tipo: "editar", usuario })}
-                      className="bg-cyan/20 text-cyan text-xs uppercase px-2 py-1.5 border border-cyan hover:bg-cyan hover:text-black transition-colors rounded"
+                      className="bg-cyan/20 text-cyan text-xs px-2 py-1.5 border border-cyan hover:bg-cyan hover:text-black transition-colors rounded"
                     >
                       Editar
                     </button>{" "}
                     <button
                       onClick={() => setModal({ tipo: "trocar-dias", usuario })}
-                      className="bg-yellow-500/10 text-yellow-400 text-xs uppercase px-2 py-1.5 border border-yellow-500/50 hover:bg-yellow-500 hover:text-black transition-colors rounded"
+                      className="bg-cyan/10 text-ice text-xs px-2 py-1.5 border border-cyan/40 hover:bg-cyan hover:text-black transition-colors rounded"
                     >
                       Dias
                     </button>{" "}
                     <button
                       onClick={() => setModal({ tipo: "robotica", usuario })}
-                      className="bg-purple-500/10 text-purple-300 text-xs uppercase px-2 py-1.5 border border-purple-400/50 hover:bg-purple-400 hover:text-black transition-colors rounded"
+                      className="bg-cyan/10 text-ice text-xs px-2 py-1.5 border border-cyan/40 hover:bg-cyan hover:text-black transition-colors rounded"
                     >
                       Robótica
                     </button>{" "}
                     <button
                       onClick={() => resetarSenha(usuario)}
-                      className="bg-purple-500/10 text-purple-300 text-xs uppercase px-2 py-1.5 border border-purple-400/50 hover:bg-purple-400 hover:text-black transition-colors rounded"
+                      className="bg-cyan/10 text-ice text-xs px-2 py-1.5 border border-cyan/40 hover:bg-cyan hover:text-black transition-colors rounded"
                     >
                       Resetar Senha
                     </button>{" "}
                     <button
                       onClick={() => removerUsuario(usuario)}
-                      className="bg-red-900/30 text-red-400 text-xs uppercase px-2 py-1.5 border border-red-700 hover:bg-red-700 hover:text-white transition-colors rounded"
+                      className="bg-red-900/30 text-red-400 text-xs px-2 py-1.5 border border-red-700 hover:bg-red-700 hover:text-white transition-colors rounded"
                     >
                       Remover
                     </button>
@@ -407,11 +407,11 @@ function NovoUsuarioModal({
         />
         <div className="grid grid-cols-2 gap-3">
           <div>
-            <label className="block text-xs text-gray-400 uppercase tracking-widest mb-1">1ª opção de dia</label>
+            <label className="block text-xs text-gray-400 mb-1">1ª opção de dia</label>
             <SelectDiaSemana value={dia1} onChange={setDia1} placeholder="-- não definir --" />
           </div>
           <div>
-            <label className="block text-xs text-gray-400 uppercase tracking-widest mb-1">2ª opção de dia</label>
+            <label className="block text-xs text-gray-400 mb-1">2ª opção de dia</label>
             <SelectDiaSemana value={dia2} onChange={setDia2} placeholder="-- não definir --" />
           </div>
         </div>
@@ -420,18 +420,18 @@ function NovoUsuarioModal({
             type="checkbox"
             checked={interesseRobotica}
             onChange={(e) => setInteresseRobotica(e.target.checked)}
-            className="rounded border-purple-400/40 bg-black"
+            className="rounded border-purple-400/40 bg-sunken"
           />
           Tem interesse em participar da robótica
         </label>
         {interesseRobotica && (
           <div>
-            <label className="block text-xs text-gray-400 uppercase tracking-widest mb-1">Horário de robótica pedido</label>
+            <label className="block text-xs text-gray-400 mb-1">Horário de robótica pedido</label>
             <SelectHorarioRobotica
               value={horarioRobotica}
               onChange={setHorarioRobotica}
               placeholder="-- selecione --"
-              className="bg-black border border-purple-400/40 text-purple-300 text-sm rounded block w-full p-2"
+              className="bg-sunken border border-purple-400/40 text-purple-300 text-sm rounded block w-full p-2"
             />
           </div>
         )}
@@ -440,21 +440,21 @@ function NovoUsuarioModal({
             type="checkbox"
             checked={eAdmin}
             onChange={(e) => setEAdmin(e.target.checked)}
-            className="rounded border-cyan/40 bg-black"
+            className="rounded border-cyan/40 bg-sunken"
           />
           É administrador
         </label>
         <div className="flex gap-2 mt-2">
           <button
             type="submit"
-            className="flex-1 bg-neon/20 text-neon border border-neon hover:bg-neon hover:text-black uppercase text-xs tracking-widest py-2 transition-colors rounded"
+            className="flex-1 bg-neon/20 text-neon border border-neon hover:bg-neon hover:text-black text-xs py-2 transition-colors rounded"
           >
-            ✅ Cadastrar
+            Cadastrar
           </button>
           <button
             type="button"
             onClick={limparEFechar}
-            className="flex-1 bg-gray-800 text-gray-400 border border-gray-600 hover:bg-gray-700 uppercase text-xs tracking-widest py-2 transition-colors rounded"
+            className="flex-1 bg-gray-800 text-gray-400 border border-gray-600 hover:bg-gray-700 text-xs py-2 transition-colors rounded"
           >
             Cancelar
           </button>
@@ -508,21 +508,21 @@ function EditarUsuarioModal({
             type="checkbox"
             checked={eAdmin}
             onChange={(e) => setEAdmin(e.target.checked)}
-            className="rounded border-cyan/40 bg-black"
+            className="rounded border-cyan/40 bg-sunken"
           />
           É administrador
         </label>
         <div className="flex gap-2 mt-2">
           <button
             type="submit"
-            className="flex-1 bg-cyan/20 text-cyan border border-cyan hover:bg-cyan hover:text-black uppercase text-xs tracking-widest py-2 transition-colors rounded"
+            className="flex-1 bg-cyan/20 text-cyan border border-cyan hover:bg-cyan hover:text-black text-xs py-2 transition-colors rounded"
           >
             💾 Salvar
           </button>
           <button
             type="button"
             onClick={onFechar}
-            className="flex-1 bg-gray-800 text-gray-400 border border-gray-600 hover:bg-gray-700 uppercase text-xs tracking-widest py-2 transition-colors rounded"
+            className="flex-1 bg-gray-800 text-gray-400 border border-gray-600 hover:bg-gray-700 text-xs py-2 transition-colors rounded"
           >
             Cancelar
           </button>
@@ -568,7 +568,7 @@ function TrocarDiasModal({
   }
 
   return (
-    <Modal aberto onFechar={onFechar} titulo={`Trocar Dia de Aula — ${usuario.nome}`} corTitulo="text-yellow-400">
+    <Modal aberto onFechar={onFechar} titulo={`Trocar Dia de Aula — ${usuario.nome}`} corTitulo="text-cyan">
       {erro && <div className="text-red-400 text-xs mb-2">{erro}</div>}
       <p className="text-xs text-gray-400 mb-3">
         O aluno fica matriculado em 1 dia só: tenta a 1ª opção, depois a 2ª, e se as duas estiverem cheias
@@ -577,35 +577,35 @@ function TrocarDiasModal({
       <form onSubmit={salvar} className="flex flex-col gap-3">
         <div className="grid grid-cols-2 gap-3">
           <div>
-            <label className="block text-xs text-gray-400 uppercase tracking-widest mb-1">1ª opção *</label>
+            <label className="block text-xs text-gray-400 mb-1">1ª opção *</label>
             <SelectDiaSemana
               value={dia1}
               onChange={setDia1}
               required
-              className="bg-black border border-yellow-500/40 text-yellow-400 text-sm rounded block w-full p-2"
+              className="bg-sunken border border-yellow-500/40 text-yellow-400 text-sm rounded block w-full p-2"
             />
           </div>
           <div>
-            <label className="block text-xs text-gray-400 uppercase tracking-widest mb-1">2ª opção *</label>
+            <label className="block text-xs text-gray-400 mb-1">2ª opção *</label>
             <SelectDiaSemana
               value={dia2}
               onChange={setDia2}
               required
-              className="bg-black border border-yellow-500/40 text-yellow-400 text-sm rounded block w-full p-2"
+              className="bg-sunken border border-yellow-500/40 text-yellow-400 text-sm rounded block w-full p-2"
             />
           </div>
         </div>
         <div className="flex gap-2 mt-2">
           <button
             type="submit"
-            className="flex-1 bg-yellow-500/20 text-yellow-400 border border-yellow-500 hover:bg-yellow-500 hover:text-black uppercase text-xs tracking-widest py-2 transition-colors rounded"
+            className="flex-1 bg-cyan/10 text-ice border border-cyan/40 hover:bg-cyan hover:text-black text-xs py-2 transition-colors rounded"
           >
             💾 Salvar
           </button>
           <button
             type="button"
             onClick={onFechar}
-            className="flex-1 bg-gray-800 text-gray-400 border border-gray-600 hover:bg-gray-700 uppercase text-xs tracking-widest py-2 transition-colors rounded"
+            className="flex-1 bg-gray-800 text-gray-400 border border-gray-600 hover:bg-gray-700 text-xs py-2 transition-colors rounded"
           >
             Cancelar
           </button>
@@ -663,32 +663,32 @@ function RoboticaModal({
             type="checkbox"
             checked={interesse}
             onChange={(e) => setInteresse(e.target.checked)}
-            className="rounded border-purple-400/40 bg-black"
+            className="rounded border-purple-400/40 bg-sunken"
           />
           Tem interesse em participar da robótica
         </label>
         {interesse && (
           <div>
-            <label className="block text-xs text-gray-400 uppercase tracking-widest mb-1">Horário pedido *</label>
+            <label className="block text-xs text-gray-400 mb-1">Horário pedido *</label>
             <SelectHorarioRobotica
               value={horario}
               onChange={setHorario}
               placeholder="-- selecione --"
-              className="bg-black border border-purple-400/40 text-purple-300 text-sm rounded block w-full p-2"
+              className="bg-sunken border border-purple-400/40 text-purple-300 text-sm rounded block w-full p-2"
             />
           </div>
         )}
         <div className="flex gap-2 mt-2">
           <button
             type="submit"
-            className="flex-1 bg-purple-500/20 text-purple-300 border border-purple-400 hover:bg-purple-400 hover:text-black uppercase text-xs tracking-widest py-2 transition-colors rounded"
+            className="flex-1 bg-cyan/10 text-ice border border-cyan/40 hover:bg-cyan hover:text-black text-xs py-2 transition-colors rounded"
           >
             💾 Salvar
           </button>
           <button
             type="button"
             onClick={onFechar}
-            className="flex-1 bg-gray-800 text-gray-400 border border-gray-600 hover:bg-gray-700 uppercase text-xs tracking-widest py-2 transition-colors rounded"
+            className="flex-1 bg-gray-800 text-gray-400 border border-gray-600 hover:bg-gray-700 text-xs py-2 transition-colors rounded"
           >
             Cancelar
           </button>
@@ -748,7 +748,7 @@ function ImportarPlanilhaModal({
       </div>
       <form onSubmit={importar} className="flex flex-col gap-3">
         <div>
-          <label className="block text-xs text-gray-400 uppercase tracking-widest mb-1">
+          <label className="block text-xs text-gray-400 mb-1">
             ID ou link da planilha *
           </label>
           <input
@@ -757,9 +757,9 @@ function ImportarPlanilhaModal({
             placeholder="https://docs.google.com/spreadsheets/d/..."
             value={spreadsheetIdOuUrl}
             onChange={(e) => setSpreadsheetIdOuUrl(e.target.value)}
-            className="bg-black border border-cyan/40 text-cyan text-sm rounded block w-full p-2"
+            className="bg-sunken border border-cyan/40 text-cyan text-sm rounded block w-full p-2"
           />
-          <p className="text-[10px] text-gray-500 mt-1">
+          <p className="text-xs text-gray-500 mt-1">
             A planilha precisa estar pública: Compartilhar → Acesso geral → "Qualquer pessoa com o link"
             (Leitor).
           </p>
@@ -768,14 +768,14 @@ function ImportarPlanilhaModal({
           <button
             type="submit"
             disabled={carregando}
-            className="flex-1 bg-cyan/20 text-cyan border border-cyan hover:bg-cyan hover:text-black uppercase text-xs tracking-widest py-2 transition-colors rounded disabled:opacity-60"
+            className="flex-1 bg-cyan/20 text-cyan border border-cyan hover:bg-cyan hover:text-black text-xs py-2 transition-colors rounded disabled:opacity-60"
           >
-            {carregando ? "Importando..." : "📥 Importar e Substituir"}
+            {carregando ? "Importando..." : "Importar e Substituir"}
           </button>
           <button
             type="button"
             onClick={limparEFechar}
-            className="flex-1 bg-gray-800 text-gray-400 border border-gray-600 hover:bg-gray-700 uppercase text-xs tracking-widest py-2 transition-colors rounded"
+            className="flex-1 bg-gray-800 text-gray-400 border border-gray-600 hover:bg-gray-700 text-xs py-2 transition-colors rounded"
           >
             Cancelar
           </button>
@@ -797,22 +797,22 @@ function RelatorioImportacaoModal({
   return (
     <Modal aberto onFechar={onFechar} titulo="Relatório de Importação">
       <div className="grid grid-cols-3 gap-2 text-center mb-4">
-        <div className="bg-black/40 border border-cyan/20 rounded p-2">
+        <div className="bg-black/25 border border-cyan/20 rounded p-2">
           <div className="text-lg text-cyan font-mono">{resultado.totalNaPlanilha}</div>
-          <div className="text-[10px] text-gray-400 uppercase">Na planilha</div>
+          <div className="text-xs text-gray-400 ">Na planilha</div>
         </div>
-        <div className="bg-black/40 border border-red-500/30 rounded p-2">
+        <div className="bg-black/25 border border-red-500/30 rounded p-2">
           <div className="text-lg text-red-400 font-mono">{resultado.totalApagados}</div>
-          <div className="text-[10px] text-gray-400 uppercase">Apagados</div>
+          <div className="text-xs text-gray-400 ">Apagados</div>
         </div>
-        <div className="bg-black/40 border border-neon/30 rounded p-2">
+        <div className="bg-black/25 border border-neon/30 rounded p-2">
           <div className="text-lg text-neon font-mono">{resultado.totalImportadosAgora}</div>
-          <div className="text-[10px] text-gray-400 uppercase">Importados agora</div>
+          <div className="text-xs text-gray-400 ">Importados agora</div>
         </div>
       </div>
       <div className="overflow-x-auto border border-cyan/20 rounded mb-4">
         <table className="w-full text-left text-xs text-gray-300">
-          <thead className="bg-black/40 text-cyan uppercase text-[10px]">
+          <thead className="bg-black/25 text-cyan text-xs">
             <tr>
               <th className="px-2 py-1.5">Nome</th>
               <th className="px-2 py-1.5">RGM</th>
@@ -868,7 +868,7 @@ function RelatorioImportacaoModal({
       </div>
       {resultado.linhasInvalidas.length > 0 && (
         <div className="text-red-400 text-xs">
-          <p className="font-bold uppercase tracking-widest mb-1">Linhas inválidas:</p>
+          <p className="font-bold mb-1">Linhas inválidas:</p>
           <ul className="list-disc list-inside">
             {resultado.linhasInvalidas.map((li) => (
               <li key={li.linha}>
@@ -881,7 +881,7 @@ function RelatorioImportacaoModal({
       <button
         type="button"
         onClick={onFechar}
-        className="w-full mt-4 bg-gray-800 text-gray-300 border border-gray-600 hover:bg-gray-700 uppercase text-xs tracking-widest py-2 transition-colors rounded"
+        className="w-full mt-4 bg-gray-800 text-gray-300 border border-gray-600 hover:bg-gray-700 text-xs py-2 transition-colors rounded"
       >
         Fechar
       </button>
@@ -908,14 +908,14 @@ function Campo({
 }) {
   return (
     <div>
-      <label className="block text-xs text-gray-400 uppercase tracking-widest mb-1">{label}</label>
+      <label className="block text-xs text-gray-400 mb-1">{label}</label>
       <input
         type={type}
         required={required}
         placeholder={placeholder}
         value={value}
         onChange={(e) => onChange(e.target.value)}
-        className="bg-black border border-cyan/40 text-cyan text-sm rounded block w-full p-2"
+        className="bg-sunken border border-cyan/40 text-cyan text-sm rounded block w-full p-2"
       />
     </div>
   );

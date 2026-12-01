@@ -1,13 +1,40 @@
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
+import { useAuth } from "../lib/auth";
 import { Header } from "./Header";
+import { Sidebar } from "./Sidebar";
+import { Topbar } from "./Topbar";
 
-export function Layout({ children, largura = "max-w-[420px]" }: { children: ReactNode; largura?: string }) {
+/**
+ * Quem está logado navega pelo menu lateral; visitantes (e quem ainda
+ * precisa trocar a senha) veem o cabeçalho simples.
+ */
+export function Layout({ children, largura = "max-w-[440px]" }: { children: ReactNode; largura?: string }) {
+  const { usuario } = useAuth();
+  const [menuAberto, setMenuAberto] = useState(false);
+  const comMenu = Boolean(usuario?.senhaAlterada);
+
+  const conteudo = (
+    <main className="flex-grow flex flex-col items-center px-4 md:px-7 py-6 w-full">
+      <div className={`w-full ${largura} flex flex-col gap-4`}>{children}</div>
+    </main>
+  );
+
+  if (!comMenu) {
+    return (
+      <div className="flex flex-col min-h-screen">
+        <Header />
+        {conteudo}
+      </div>
+    );
+  }
+
   return (
-    <div className="flex flex-col min-h-screen relative z-0 overflow-x-hidden bg-background text-white font-body">
-      <Header />
-      <main className="flex-grow flex flex-col items-center pt-4 pb-1 px-4 w-full relative z-10">
-        <div className={`w-full ${largura} flex flex-col gap-4`}>{children}</div>
-      </main>
+    <div className="min-h-screen">
+      <Sidebar aberto={menuAberto} onFechar={() => setMenuAberto(false)} />
+      <div className="flex flex-col min-h-screen min-w-0 lg:ml-64 print:ml-0">
+        <Topbar onAbrirMenu={() => setMenuAberto(true)} />
+        {conteudo}
+      </div>
     </div>
   );
 }

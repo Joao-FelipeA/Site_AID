@@ -57,12 +57,12 @@ export function DoacoesTab({ mostrarMensagem }: Props) {
   return (
     <div>
       <div className="flex justify-between items-center mb-4">
-        <h3 className="text-lg text-cyan font-headline uppercase tracking-widest">Gerenciar Doações</h3>
+        <h3 className="font-sub text-lg text-ice">Gerenciar Doações</h3>
         <Link
           to="/doacao"
-          className="bg-yellow-500/10 border border-yellow-500 text-yellow-500 hover:bg-yellow-500 hover:text-black px-4 py-2 text-xs uppercase tracking-widest transition-colors rounded-sm"
+          className="bg-cyan/10 border border-cyan/40 text-ice hover:bg-cyan hover:text-black px-4 py-2 text-xs transition-colors rounded-[9px]"
         >
-          ➕ Registrar Doação
+          Registrar Doação
         </Link>
       </div>
 
@@ -84,13 +84,13 @@ export function DoacoesTab({ mostrarMensagem }: Props) {
                 <div className="flex gap-2">
                   <button
                     onClick={() => adicionarMaterial(doacao)}
-                    className="bg-cyan/10 text-cyan text-xs uppercase px-2 py-1.5 border border-cyan/50 hover:bg-cyan hover:text-black transition-colors rounded"
+                    className="bg-cyan/10 text-cyan text-xs px-2 py-1.5 border border-cyan/50 hover:bg-cyan hover:text-black transition-colors rounded"
                   >
                     + Material
                   </button>
                   <button
                     onClick={() => removerDoacao(doacao)}
-                    className="bg-red-900/30 text-red-400 text-xs uppercase px-2 py-1.5 border border-red-700 hover:bg-red-700 hover:text-white transition-colors rounded"
+                    className="bg-red-900/30 text-red-400 text-xs px-2 py-1.5 border border-red-700 hover:bg-red-700 hover:text-white transition-colors rounded"
                   >
                     Remover
                   </button>
@@ -103,7 +103,7 @@ export function DoacoesTab({ mostrarMensagem }: Props) {
                   doacao.materiais.map((material) => (
                     <span
                       key={material.uuid}
-                      className="inline-flex items-center gap-1 text-xs bg-black/40 border border-cyan/20 rounded-full px-2 py-1"
+                      className="inline-flex items-center gap-1 text-xs bg-black/25 border border-cyan/20 rounded-full px-2 py-1"
                     >
                       {material.materialDoado}
                       <button

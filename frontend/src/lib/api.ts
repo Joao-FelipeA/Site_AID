@@ -35,6 +35,17 @@ export function limparSessao(): void {
   localStorage.removeItem(USUARIO_KEY);
 }
 
+/** Mesmo texto de backend/src/middlewares/auth.ts. */
+const ERRO_TROCA_DE_SENHA = "Troque a senha padrao antes de continuar.";
+
+/** Recarrega em `pagina`, guardando a tela atual pra voltar depois. Nao faz nada se ja estiver la. */
+function redirecionarPara(pagina: "/login" | "/trocar-senha"): void {
+  const { pathname, search } = window.location;
+  // Nunca usa a tela de login como destino de volta (/trocar-senha?redirect=/login).
+  if (pathname === pagina || pathname === "/login") return;
+  window.location.assign(`${pagina}?redirect=${encodeURIComponent(pathname + search)}`);
+}
+
 async function apiFetch<T>(caminho: string, opcoes: RequestInit = {}): Promise<T> {
   const headers: Record<string, string> = {
     "Content-Type": "application/json",
@@ -52,12 +63,79 @@ async function apiFetch<T>(caminho: string, opcoes: RequestInit = {}): Promise<T
 
   const corpo = await resposta.json().catch(() => null);
 
+  // Sessao expirada ou conta removida: volta pro login. (No login e na troca
+  // de senha o 401 significa senha errada e e tratado pela tela.)
+  if (resposta.status === 401 && token && !caminho.startsWith("/auth/") && caminho !== "/usuarios/me/senha") {
+    limparSessao();
+    redirecionarPara("/login");
+  }
+
+  // Um admin redefiniu a senha com a sessao aberta: o usuario guardado ainda
+  // diz que ela foi trocada, entao atualiza e manda trocar.
+  if (resposta.status === 403 && token && corpo?.erro === ERRO_TROCA_DE_SENHA) {
+    // So atualiza se a sessao guardada ainda e a desta requisicao (pode ter havido login/logout no meio).
+    const usuario = getUsuarioArmazenado();
+    if (usuario && getToken() === token) setSessao(token, { ...usuario, senhaAlterada: false });
+    redirecionarPara("/trocar-senha");
+  }
+
   if (!resposta.ok) {
     const mensagem = corpo?.erro ?? `Erro ${resposta.status}`;
     throw new ApiError(resposta.status, mensagem, corpo?.detalhes);
   }
 
   return corpo as T;
+}
+
+/** Imagem pública (só de notícia publicada): serve direto num <img>, sem token. */
+export function urlImagemNoticia(id: number): string {
+  return `${API_BASE_URL}/noticias/${id}/imagem`;
+}
+
+export interface ArquivoEnviado {
+  chave: string;
+  nome: string;
+  tamanho: number;
+}
+
+/** Envia o arquivo cru (nunca como JSON, mesmo que seja um .json). */
+export function enviarArquivo(arquivo: File): Promise<ArquivoEnviado> {
+  return apiFetch<ArquivoEnviado>("/planejamento/arquivos", {
+    method: "POST",
+    headers: { "Content-Type": "application/octet-stream", "X-Filename": encodeURIComponent(arquivo.name) },
+    body: arquivo,
+  });
+}
+
+export function enviarImagemNoticia(arquivo: File): Promise<{ chave: string }> {
+  return apiFetch<{ chave: string }>("/admin-noticias/imagens", {
+    method: "POST",
+    headers: { "Content-Type": "application/octet-stream" },
+    body: arquivo,
+  });
+}
+
+/** Baixa (ou abre numa aba) um arquivo protegido: link comum nao levaria o token. */
+export async function baixarArquivo(caminho: string, nome: string, baixar: boolean): Promise<void> {
+  // A aba precisa abrir ainda no clique, senao o navegador bloqueia como pop-up.
+  const aba = baixar ? null : window.open("", "_blank");
+  const sufixo = baixar ? (caminho.includes("?") ? "&" : "?") + "baixar=1" : "";
+  const resposta = await fetch(API_BASE_URL + caminho + sufixo, { headers: { Authorization: `Bearer ${getToken()}` } });
+  if (!resposta.ok) {
+    aba?.close();
+    const corpo = await resposta.json().catch(() => null);
+    throw new ApiError(resposta.status, corpo?.erro ?? `Erro ${resposta.status}`);
+  }
+  const url = URL.createObjectURL(await resposta.blob());
+  if (aba) {
+    aba.location.href = url;
+  } else {
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = nome;
+    link.click();
+  }
+  setTimeout(() => URL.revokeObjectURL(url), 60_000);
 }
 
 export const api = {
