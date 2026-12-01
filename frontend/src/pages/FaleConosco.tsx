@@ -11,7 +11,10 @@ export function FaleConosco() {
       />
       <ul className="cartao divide-y divide-cyan/15 mb-10">
         <Contato icone="mail" rotulo="E-mail">
-          <a href="mailto:contato@cs.unipe.edu.br" className="text-cyan hover:underline break-all">contato@cs.unipe.edu.br</a>
+          <a href="mailto:aid.unipejp@gmail.com" className="text-cyan hover:underline break-all">aid.unipejp@gmail.com</a>
+        </Contato>
+        <Contato icone="call" rotulo="Telefone">
+          <a href="tel:+5583986559853" className="text-cyan hover:underline">(83) 98655-9853</a>
         </Contato>
         <Contato icone="location_on" rotulo="Endereço">UNIPÊ, João Pessoa - PB</Contato>
         <Contato icone="schedule" rotulo="Horário de atendimento">Segunda a Sexta, 14:30h às 17h</Contato>
