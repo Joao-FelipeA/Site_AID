@@ -78,8 +78,9 @@ export async function login(req: Request, res: Response): Promise<void> {
   const { rgm, senha } = loginSchema.parse(req.body);
   const ip = req.ip ?? "";
   const conta = `${ip}|${rgm}`;
-  loginPorIp.consumir(ip);
+  // A conta vem primeiro: um pedido ja bloqueado por ela nao gasta a vaga do IP.
   loginPorConta.consumir(conta);
+  loginPorIp.consumir(ip);
   const { token, usuario } = await usuariosService.login(rgm, senha);
   loginPorConta.zerar(conta);
   loginPorIp.devolver(ip);
@@ -95,8 +96,8 @@ export async function alterarSenha(req: Request, res: Response): Promise<void> {
 
 export async function esqueciSenha(req: Request, res: Response): Promise<void> {
   const { rgm } = esqueciSenhaSchema.parse(req.body);
-  resetPorIp.consumir(req.ip ?? "");
   resetPorConta.consumir(`${req.ip}|${rgm}`);
+  resetPorIp.consumir(req.ip ?? "");
   await usuariosService.solicitarResetSenha(rgm);
   res.json({
     mensagem: "Se esse RGM estiver cadastrado, um administrador vai receber sua solicitação de redefinição de senha.",

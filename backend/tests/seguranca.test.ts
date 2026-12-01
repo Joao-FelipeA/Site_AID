@@ -98,6 +98,31 @@ describe("limite de tentativas", () => {
     }
     assert.equal(status.at(-1), 429);
   });
+
+  // Passa do limite por IP (40 no reset, 100 no login) insistindo numa conta ja
+  // bloqueada. O 429 sai antes do banco e do bcrypt, entao o loop e rapido.
+  for (const { rota, limiteIp, esperado, corpo } of [
+    { rota: "/auth/esqueci-senha", limiteIp: 40, esperado: 200, corpo: (rgm: string) => ({ rgm }) },
+    {
+      rota: "/auth/login",
+      limiteIp: 100,
+      esperado: 200,
+      corpo: (rgm: string) => ({ rgm, senha: "senha-de-teste-1" }),
+    },
+  ]) {
+    it(`pedido bloqueado por conta nao gasta o limite por IP em ${rota}`, async () => {
+      const bloqueada = await criarConta();
+      const outra = await criarConta();
+      for (let i = 0; i < 5; i++) {
+        await chamar("POST", rota, { corpo: { rgm: bloqueada.rgm, senha: "errada" } });
+      }
+      for (let i = 0; i < limiteIp; i++) {
+        const r = await chamar("POST", rota, { corpo: corpo(bloqueada.rgm) });
+        assert.equal(r.status, 429);
+      }
+      assert.equal((await chamar("POST", rota, { corpo: corpo(outra.rgm) })).status, esperado);
+    });
+  }
 });
 
 describe("origem e cabecalhos", () => {
