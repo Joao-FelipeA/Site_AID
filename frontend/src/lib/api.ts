@@ -41,7 +41,8 @@ const ERRO_TROCA_DE_SENHA = "Troque a senha padrao antes de continuar.";
 /** Recarrega em `pagina`, guardando a tela atual pra voltar depois. Nao faz nada se ja estiver la. */
 function redirecionarPara(pagina: "/login" | "/trocar-senha"): void {
   const { pathname, search } = window.location;
-  if (pathname === pagina) return;
+  // Nunca usa a tela de login como destino de volta (/trocar-senha?redirect=/login).
+  if (pathname === pagina || pathname === "/login") return;
   window.location.assign(`${pagina}?redirect=${encodeURIComponent(pathname + search)}`);
 }
 
@@ -72,8 +73,9 @@ async function apiFetch<T>(caminho: string, opcoes: RequestInit = {}): Promise<T
   // Um admin redefiniu a senha com a sessao aberta: o usuario guardado ainda
   // diz que ela foi trocada, entao atualiza e manda trocar.
   if (resposta.status === 403 && token && corpo?.erro === ERRO_TROCA_DE_SENHA) {
+    // So atualiza se a sessao guardada ainda e a desta requisicao (pode ter havido login/logout no meio).
     const usuario = getUsuarioArmazenado();
-    if (usuario) setSessao(token, { ...usuario, senhaAlterada: false });
+    if (usuario && getToken() === token) setSessao(token, { ...usuario, senhaAlterada: false });
     redirecionarPara("/trocar-senha");
   }
 

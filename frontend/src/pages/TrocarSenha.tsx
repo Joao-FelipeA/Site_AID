@@ -5,6 +5,7 @@ import { HudContainer } from "../components/HudContainer";
 import { Banner } from "../components/Banner";
 import { api, ApiError } from "../lib/api";
 import { useAuth, paginaInicialParaUsuario } from "../lib/auth";
+import { destinoSeguro } from "../lib/redirecionar";
 import type { Usuario } from "../lib/types";
 
 export function TrocarSenha() {
@@ -31,7 +32,7 @@ export function TrocarSenha() {
     try {
       const usuarioAtualizado = await api.put<Usuario>("/usuarios/me/senha", { senhaAtual, novaSenha });
       atualizarUsuario(usuarioAtualizado);
-      navigate(params.get("redirect") || paginaInicialParaUsuario(usuarioAtualizado));
+      navigate(destinoSeguro(params.get("redirect"), paginaInicialParaUsuario(usuarioAtualizado)));
     } catch (e) {
       setErro(e instanceof ApiError ? e.message : "Falha ao trocar a senha.");
       setCarregando(false);

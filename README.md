@@ -143,8 +143,10 @@ presenca por QR code daquele dia.
    `FRONTEND_URL` ou em `CORS_ORIGINS`** (o da `vercel.app` e os dominios
    proprios, com e sem `www`); o endereco que faltar perde a API inteira.
    Escreva cada um completo, com `https://`, separados por virgula: uma
-   entrada mal formada em `CORS_ORIGINS` impede o servidor de iniciar.
-3. Defina `TRUST_PROXY` (em hospedagem gerenciada, normalmente `1`).
+   entrada mal formada (ou sem `http://`/`https://`) em `CORS_ORIGINS` impede
+   o servidor de iniciar.
+3. Defina `TRUST_PROXY` (em hospedagem gerenciada, normalmente `1`); precisa
+   ser um numero inteiro (0 ou mais), senao o servidor nao inicia.
 4. Para os materiais e as imagens das noticias, crie um bucket **privado**
    no Supabase Storage e defina `SUPABASE_URL`, `SUPABASE_SERVICE_KEY`,
    `SUPABASE_BUCKET` e `MAX_UPLOAD_MB` (conforme o limite do plano; vale

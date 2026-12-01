@@ -5,6 +5,7 @@ import { HudContainer } from "../components/HudContainer";
 import { Banner } from "../components/Banner";
 import { api, ApiError } from "../lib/api";
 import { useAuth, paginaInicialParaUsuario } from "../lib/auth";
+import { destinoSeguro } from "../lib/redirecionar";
 import type { Usuario } from "../lib/types";
 
 export function Login() {
@@ -23,7 +24,7 @@ export function Login() {
 
   useEffect(() => {
     if (usuario) {
-      const destino = params.get("redirect") || paginaInicialParaUsuario(usuario);
+      const destino = destinoSeguro(params.get("redirect"), paginaInicialParaUsuario(usuario));
       navigate(!usuario.senhaAlterada ? `/trocar-senha?redirect=${encodeURIComponent(destino)}` : destino, {
         replace: true,
       });
@@ -43,7 +44,7 @@ export function Login() {
       );
       login(token, usuarioLogado);
 
-      const destino = params.get("redirect") || paginaInicialParaUsuario(usuarioLogado);
+      const destino = destinoSeguro(params.get("redirect"), paginaInicialParaUsuario(usuarioLogado));
       navigate(
         !usuarioLogado.senhaAlterada ? `/trocar-senha?redirect=${encodeURIComponent(destino)}` : destino,
       );

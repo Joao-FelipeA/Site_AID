@@ -1,6 +1,7 @@
 import { useEffect } from "react";
 import { Navigate, Outlet, useLocation } from "react-router-dom";
 import { useAuth } from "../lib/auth";
+import { destinoSeguro } from "../lib/redirecionar";
 import { tokenExpirado } from "../lib/token";
 
 /**
@@ -25,7 +26,9 @@ export function ProtectedRoute({ ignorarSenhaAlterada = false }: { ignorarSenhaA
     // Saindo da troca de senha, guarda so o destino que ela ja tinha: o Login
     // volta pra troca se precisar, sem aninhar um redirect dentro do outro.
     const volta =
-      location.pathname === "/trocar-senha" ? new URLSearchParams(location.search).get("redirect") : null;
+      location.pathname === "/trocar-senha"
+        ? destinoSeguro(new URLSearchParams(location.search).get("redirect"), "")
+        : null;
     const alvo = location.pathname !== "/trocar-senha" ? destino : volta && encodeURIComponent(volta);
     return <Navigate to={alvo ? `/login?redirect=${alvo}` : "/login"} replace />;
   }
