@@ -114,6 +114,10 @@ export async function criarUsuario(input: CriarUsuarioInput) {
         rgm: input.rgm,
         eAdmin: input.eAdmin,
         senha: senhaHash,
+        telefone: input.telefone,
+        email: input.email,
+        curso: input.curso,
+        periodo: input.periodo,
         ...dadosDia,
         ...dadosRobotica,
       },
@@ -128,6 +132,10 @@ export async function atualizarUsuario(uuid: string, input: AtualizarUsuarioInpu
   if (input.nome !== undefined) data.nome = input.nome;
   if (input.rgm !== undefined) data.rgm = input.rgm;
   if (input.eAdmin !== undefined) data.eAdmin = input.eAdmin;
+  if (input.telefone !== undefined) data.telefone = input.telefone;
+  if (input.email !== undefined) data.email = input.email;
+  if (input.curso !== undefined) data.curso = input.curso;
+  if (input.periodo !== undefined) data.periodo = input.periodo;
   if (input.senha !== undefined) {
     data.senha = await hashSenha(input.senha);
     // Senha definida por um admin conta como senha temporaria: o usuario

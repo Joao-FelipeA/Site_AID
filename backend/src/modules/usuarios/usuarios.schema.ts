@@ -19,6 +19,33 @@ const doisDiasPedidosSchema = z
     path: ["diaPedido2"],
   });
 
+/** Texto opcional de contato: trim, sem caractere nulo, limite de tamanho; vazio vira null. */
+function textoOpcional(max: number, rotulo: string) {
+  return z
+    .string()
+    .trim()
+    .max(max, `${rotulo} deve ter no maximo ${max} caracteres.`)
+    .refine((v) => !v.includes("\u0000"), `${rotulo} contem caractere invalido.`)
+    .transform((v) => (v === "" ? null : v))
+    .optional();
+}
+
+const emailOpcional = z
+  .string()
+  .trim()
+  .max(120, "E-mail deve ter no maximo 120 caracteres.")
+  .refine((v) => !v.includes("\u0000"), "E-mail contem caractere invalido.")
+  .refine((v) => v === "" || z.string().email().safeParse(v).success, "E-mail invalido.")
+  .transform((v) => (v === "" ? null : v))
+  .optional();
+
+const camposContato = {
+  telefone: textoOpcional(20, "Telefone"),
+  email: emailOpcional,
+  curso: textoOpcional(80, "Curso"),
+  periodo: textoOpcional(20, "Periodo"),
+};
+
 export const criarUsuarioSchema = z
   .object({
     nome: z.string().trim().min(1, "Nome e obrigatorio."),
@@ -30,8 +57,9 @@ export const criarUsuarioSchema = z
     diaPedido2: diaUtilRegularEnum.optional(),
     interesseRobotica: z.boolean().optional().default(false),
     horarioRoboticaPedido: horarioRoboticaEnum.optional(),
+    ...camposContato,
   })
-  .refine((dados) => !dados.diaPedido1 === !dados.diaPedido2, {
+  .refine((dados) => !dados.diaPedido1 ===!dados.diaPedido2, {
     message: "Informe as 2 opcoes de dia, ou nenhuma.",
     path: ["diaPedido2"],
   })
@@ -50,6 +78,7 @@ export const atualizarUsuarioSchema = z.object({
   rgm: z.string().trim().min(1).optional(),
   eAdmin: z.boolean().optional(),
   senha: z.string().min(4).optional(),
+  ...camposContato,
 });
 export type AtualizarUsuarioInput = z.infer<typeof atualizarUsuarioSchema>;
 
