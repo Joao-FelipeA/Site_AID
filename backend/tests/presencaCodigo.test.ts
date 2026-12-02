@@ -32,7 +32,16 @@ describe("codigo de presenca rotativo", () => {
   });
 
   it("muda com outro segredo", () => {
-    assert.notEqual(derivarSegredoPresenca("jwt-a"), derivarSegredoPresenca("jwt-b"));
+    const j = janelaDe(T0);
+    assert.notEqual(codigoDaChamada(AULA, j, "segredo-a"), codigoDaChamada(AULA, j, "segredo-b"));
+    const c = codigoDaChamada(AULA, j, "segredo-a");
+    assert.equal(validarCodigo(AULA, c, T0, "segredo-a"), "ok");
+    assert.equal(validarCodigo(AULA, c, T0, "segredo-b"), "invalido");
+  });
+
+  it("relogio nao finito e invalido", () => {
+    const c = codigoDaChamada(AULA, janelaDe(T0));
+    for (const t of [NaN, Infinity, -Infinity]) assert.equal(validarCodigo(AULA, c, t), "invalido");
   });
 
   it("aceita atual e anterior, recusa duas atras", () => {
@@ -77,11 +86,17 @@ describe("segredo de presenca", () => {
     assert.equal(d1, derivarSegredoPresenca("meu-jwt", "   "));
   });
 
-  it("usa PRESENCA_SECRET quando definido", () => {
-    assert.equal(derivarSegredoPresenca("meu-jwt", "explicito"), "explicito");
+  it("usa PRESENCA_SECRET quando definido (aparado)", () => {
+    const seg = "x".repeat(32);
+    assert.equal(derivarSegredoPresenca("meu-jwt", `  ${seg} `), seg);
   });
 
-  it("env.presencaSegredo e estavel e diferente do JWT_SECRET", () => {
+  it("recusa PRESENCA_SECRET curto ou igual ao JWT_SECRET", () => {
+    assert.throws(() => derivarSegredoPresenca("meu-jwt", "x".repeat(31)), /PRESENCA_SECRET.*32/);
+    assert.throws(() => derivarSegredoPresenca("y".repeat(40), "y".repeat(40)), /PRESENCA_SECRET.*JWT_SECRET/);
+  });
+
+  it("env.presencaSegredo e diferente do JWT_SECRET e nao vazio", () => {
     assert.notEqual(env.presencaSegredo, env.jwtSecret);
     assert.ok(env.presencaSegredo.length > 0);
   });

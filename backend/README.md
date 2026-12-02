@@ -25,7 +25,9 @@ npm run dev
 ```
 
 Variavel opcional `PRESENCA_SECRET`: segredo usado para assinar os codigos
-rotativos de presenca (QR). Se nao for definida, e derivado do `JWT_SECRET`.
+rotativos de presenca (QR). O valor e aparado (espacos nas pontas sao
+ignorados), precisa ter **pelo menos 32 caracteres** e nao pode ser igual ao
+`JWT_SECRET`; do contrario a API nao inicia. Se nao for definida ou ficar vazia, e derivado do `JWT_SECRET`.
 Nunca e enviado nem registrado em log; trocar o valor invalida os codigos
 em circulacao (eles duram so 20-40 s).
 

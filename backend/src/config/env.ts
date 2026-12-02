@@ -42,7 +42,15 @@ function lerLimiteDeFaltas(valor: string | undefined): number {
 /** Segredo dos codigos rotativos de presenca: PRESENCA_SECRET, ou derivado do JWT_SECRET (nunca igual a ele). */
 export function derivarSegredoPresenca(jwtSecret: string, explicito?: string): string {
   const valor = explicito?.trim();
-  if (valor) return valor;
+  if (valor) {
+    if (valor.length < 32) {
+      throw new Error("PRESENCA_SECRET invalido: use pelo menos 32 caracteres (o codigo aparece no projetor e um segredo curto pode ser descoberto por tentativa).");
+    }
+    if (valor === jwtSecret.trim() || valor === jwtSecret) {
+      throw new Error("PRESENCA_SECRET invalido: nao pode ser igual ao JWT_SECRET. Use um valor diferente ou deixe vazio para derivar.");
+    }
+    return valor;
+  }
   return createHmac("sha256", jwtSecret).update("presenca-qr").digest("hex");
 }
 

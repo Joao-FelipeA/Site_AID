@@ -9,8 +9,8 @@ export function janelaDe(agoraMs: number): number {
 }
 
 /** HMAC-SHA256(segredo, "<aula>:<janela>"), 16 primeiros bytes em base64url (22 caracteres). */
-export function codigoDaChamada(aulaUuid: string, janela: number): string {
-  return createHmac("sha256", env.presencaSegredo)
+export function codigoDaChamada(aulaUuid: string, janela: number, segredo: string = env.presencaSegredo): string {
+  return createHmac("sha256", segredo)
     .update(`${aulaUuid}:${janela}`)
     .digest()
     .subarray(0, 16)
@@ -29,11 +29,13 @@ export function validarCodigo(
   aulaUuid: string,
   codigo: string,
   agoraMs: number = Date.now(),
+  segredo: string = env.presencaSegredo,
 ): "ok" | "vencido" | "invalido" {
   if (typeof codigo !== "string" || codigo === "") return "invalido";
+  if (!Number.isFinite(agoraMs)) return "invalido";
   const atual = janelaDe(agoraMs);
   // Confere todas as janelas candidatas sem interromper cedo.
-  const bate = (atras: number) => iguais(codigo, codigoDaChamada(aulaUuid, atual - atras));
+  const bate = (atras: number) => iguais(codigo, codigoDaChamada(aulaUuid, atual - atras, segredo));
   const [a0, a1, a2, a3] = [bate(0), bate(1), bate(2), bate(3)];
   if (a0 || a1) return "ok";
   if (a2 || a3) return "vencido";
