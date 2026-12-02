@@ -117,7 +117,10 @@ export interface MaterialDoado {
 export interface Doacao {
   uuid: string;
   nome: string;
+  /** Legado: doacoes antigas so tem este campo. */
   contato: string;
+  telefone: string | null;
+  email: string | null;
   dtaCriacao: string;
   materiais: MaterialDoado[];
 }
@@ -220,4 +223,46 @@ export interface CodigoChamada {
   agora: string;
   presentes: number;
   aberta: boolean;
+}
+
+export type StatusInscricao = "PENDENTE" | "APROVADA" | "RECUSADA";
+
+export interface Inscricao {
+  uuid: string;
+  nome: string;
+  rgm: string;
+  telefone: string;
+  email: string;
+  curso: string;
+  periodo: string;
+  diaPedido1: DiaSemana;
+  diaPedido2: DiaSemana;
+  interesseRobotica: boolean;
+  horarioRoboticaPedido: HorarioRobotica | null;
+  status: StatusInscricao;
+  dtaCriacao: string;
+  dtaDecisao: string | null;
+  contaExistente: "ativa" | "arquivada" | null;
+}
+
+export interface InscricaoAprovada {
+  uuid: string;
+  nome: string;
+  rgm: string;
+  telefone: string;
+  tipo: "criada" | "reativada";
+  diaAula: DiaSemana | null;
+  horarioRobotica: HorarioRobotica | null;
+  avisoRobotica?: string;
+  senhaTemporaria?: string;
+}
+
+export interface InscricaoIgnorada {
+  uuid: string;
+  motivo: "conta ativa" | "sem vaga" | "nao encontrada" | "ja decidida";
+}
+
+export interface ResultadoAprovacao {
+  aprovadas: InscricaoAprovada[];
+  ignoradas: InscricaoIgnorada[];
 }

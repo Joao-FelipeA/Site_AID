@@ -4,12 +4,15 @@ import { useState, type FormEvent } from "react";
 import { Layout } from "../components/Layout";
 import { Banner } from "../components/Banner";
 import { api, ApiError } from "../lib/api";
+import { acentuar, errosPorCampo, type ErrosPorCampo } from "../lib/erros";
 
 const CAMPO = "w-full rounded-[10px] border border-cyan/30 bg-black/35 px-3.5 py-2.5 text-ice placeholder:text-gray-600 focus:border-cyan focus:outline-none";
 
 export function Doacao() {
   const [nome, setNome] = useState("");
-  const [contato, setContato] = useState("");
+  const [telefone, setTelefone] = useState("");
+  const [email, setEmail] = useState("");
+  const [erros, setErros] = useState<ErrosPorCampo>({});
   const [materiais, setMateriais] = useState<string[]>([""]);
   const [carregando, setCarregando] = useState(false);
   const [mensagem, setMensagem] = useState<{ texto: string; tipo: "erro" | "sucesso" } | null>(null);
@@ -25,6 +28,7 @@ export function Doacao() {
   async function registrar(evento: FormEvent) {
     evento.preventDefault();
     setMensagem(null);
+    setErros({});
 
     const materiaisPreenchidos = materiais.map((m) => m.trim()).filter((m) => m.length > 0);
     if (materiaisPreenchidos.length === 0) {
@@ -34,13 +38,26 @@ export function Doacao() {
 
     setCarregando(true);
     try {
-      await api.post("/doacoes", { nome, contato, materiais: materiaisPreenchidos });
+      await api.post("/doacoes", {
+        nome: nome.trim(),
+        telefone: telefone.trim(),
+        ...(email.trim() ? { email: email.trim() } : {}),
+        materiais: materiaisPreenchidos,
+      });
       setMensagem({ texto: "Doação registrada com sucesso! Obrigado.", tipo: "sucesso" });
       setNome("");
-      setContato("");
+      setTelefone("");
+      setEmail("");
       setMateriais([""]);
     } catch (erro) {
-      setMensagem({ texto: erro instanceof ApiError ? erro.message : "Falha ao registrar doação.", tipo: "erro" });
+      const campos = errosPorCampo(erro);
+      setErros(campos);
+      const texto = Object.keys(campos).length
+        ? "Confira os campos destacados."
+        : erro instanceof ApiError
+          ? acentuar(erro.message)
+          : "Falha ao registrar doação.";
+      setMensagem({ texto, tipo: "erro" });
     } finally {
       setCarregando(false);
     }
@@ -64,14 +81,30 @@ export function Doacao() {
           <label className="flex flex-col gap-1.5">
             <span className="text-sm font-semibold text-gray-300">Nome completo *</span>
             <input type="text" required maxLength={100} placeholder="Nome do doador" value={nome}
-              onChange={(e) => setNome(e.target.value)} className={CAMPO} />
+              onChange={(e) => setNome(e.target.value)} className={CAMPO}
+              aria-invalid={erros.nome ? true : undefined} aria-describedby={erros.nome ? "doacao-nome-erro" : undefined} />
+            {erros.nome && <span id="doacao-nome-erro" className="text-sm text-red-300">{erros.nome}</span>}
           </label>
           <label className="flex flex-col gap-1.5">
             <span className="text-sm font-semibold text-gray-300">Telefone ou WhatsApp *</span>
-            <input type="text" required maxLength={20} placeholder="(83) 9 XXXX-XXXX" value={contato}
-              onChange={(e) => setContato(e.target.value)} className={CAMPO} />
+            <input type="tel" required maxLength={20} placeholder="(83) 9 XXXX-XXXX" value={telefone}
+              onChange={(e) => setTelefone(e.target.value)} className={CAMPO}
+              aria-invalid={erros.telefone ? true : undefined} aria-describedby={erros.telefone ? "doacao-telefone-erro" : undefined} />
+            {erros.telefone && <span id="doacao-telefone-erro" className="text-sm text-red-300">{erros.telefone}</span>}
+          </label>
+          <label className="flex flex-col gap-1.5 md:col-span-2">
+            <span className="text-sm font-semibold text-gray-300">E-mail (opcional)</span>
+            <input type="email" maxLength={120} placeholder="nome@exemplo.com" value={email}
+              onChange={(e) => setEmail(e.target.value)} className={CAMPO}
+              aria-invalid={erros.email ? true : undefined} aria-describedby={erros.email ? "doacao-email-erro" : undefined} />
+            {erros.email && <span id="doacao-email-erro" className="text-sm text-red-300">{erros.email}</span>}
           </label>
         </div>
+
+        <p className="text-sm text-gray-400">
+          Usamos seu telefone e e-mail só para combinar a entrega da doação. Eles são vistos apenas pelos
+          administradores do projeto.
+        </p>
 
         <fieldset className="flex flex-col gap-2">
           <legend className="mb-2 text-sm font-semibold text-gray-300">Materiais doados *</legend>

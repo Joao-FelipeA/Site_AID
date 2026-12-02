@@ -165,6 +165,43 @@ e na barra do topo.
 - Depende do pacote `sharp` no backend (processamento da imagem).
 - A foto e apagada quando o usuario e arquivado e quando e excluido.
 
+## Inscricoes e aprovacao (lista de espera)
+
+Quem quer participar abre `/quero-participar` (botao "Quero participar" na
+pagina inicial), sem login, e preenche nome, RGM, telefone (obrigatorio),
+e-mail, curso, periodo, duas opcoes de dia e, se quiser, robotica com horario.
+A resposta e sempre neutra ("Recebemos sua inscricao. O AID entrara em
+contato."): nao revela se o RGM ja existe.
+
+- **Abrir/fechar**: aba **Inscricoes** do painel admin (`/admin?aba=inscricoes`).
+  Fechadas, o formulario mostra o aviso de "inscricoes fechadas".
+- **Aprovar**: o admin marca as pendentes e aprova em lote. Cada aprovada vira
+  uma conta com senha temporaria (troca obrigatoria no primeiro acesso), com o
+  dia de aula e o horario de robotica distribuidos pela ocupacao atual. Conta
+  ativa com o mesmo RGM e ignorada; conta arquivada e reativada (vale a senha de
+  antes); sem vaga continua pendente. Recusar e Excluir tambem pedem confirmacao.
+- **WhatsApp**: na janela de resultado, cada pessoa tem **Abrir WhatsApp**
+  (abre `wa.me` com a mensagem pronta: RGM, senha temporaria e endereco do site;
+  para contas reativadas, sem senha) e **Copiar mensagem**. Telefone com menos
+  de 10 digitos desabilita o botao do WhatsApp. **A senha aparece so naquela
+  janela**: ha tambem "Baixar lista de senhas" (CSV); nada e guardado no navegador.
+- **Limites**: 30 envios validos por hora por IP (margem para a rede do campus, que divide o IP) e teto de 500 inscricoes
+  pendentes. O limite por IP exige `TRUST_PROXY=1` no Render (ver "Antes de
+  publicar esta versao").
+- **Retencao**: inscricoes aprovadas e recusadas sao apagadas apos 90 dias, de
+  forma automatica (ao iniciar o servidor, a cada 24 h, e ao listar/aprovar).
+  Inscricoes pendentes **nao** sao apagadas sozinhas: ficam ate serem respondidas.
+  Os dados da pessoa ficam na conta criada.
+- **WhatsApp e historico**: o link `wa.me` leva a senha temporaria na
+  mensagem e fica no historico do navegador do admin; use o seu proprio perfil
+  de navegador (nao um computador compartilhado).
+- **Doacoes**: o formulario pede telefone (obrigatorio) e e-mail (opcional); a
+  aba de doacoes do admin mostra os dois.
+- **Texto de privacidade provisorio**: o aviso exibido no formulario publico
+  ("O que fazemos com seus dados") e provisorio. Antes de publicar, confirme com o
+  responsavel da instituicao o texto, o prazo de guarda (90 dias) e o caso de
+  menores de idade.
+
 ## Seguranca
 
 - Doacoes (exceto o registro publico) e a leitura de aulas sao so de admin.
@@ -191,6 +228,9 @@ e na barra do topo.
    o servidor de iniciar.
 3. Defina `TRUST_PROXY` (em hospedagem gerenciada, normalmente `1`); precisa
    ser um numero inteiro (0 ou mais), senao o servidor nao inicia.
+   **No Render use `TRUST_PROXY=1`**: sem isso o limite de inscricoes por IP
+   (30 envios por hora) passa a valer para o site inteiro, pois todos aparecem
+   com o IP do proxy.
 4. Para os materiais e as imagens das noticias, crie um bucket **privado**
    no Supabase Storage e defina `SUPABASE_URL`, `SUPABASE_SERVICE_KEY`,
    `SUPABASE_BUCKET` e `MAX_UPLOAD_MB` (conforme o limite do plano; vale
@@ -202,8 +242,15 @@ e na barra do topo.
    automaticos nao passam pelo Supabase).
 6. Rode `npx prisma migrate deploy` no backend. Esse comando ja inclui a
    migracao das noticias, alem da do planejamento (as duas so criam tabelas
-   novas).
-7. Publique backend e frontend juntos.
+   novas; a das inscricoes esta no passo 7).
+7. Confira a migracao `20261207000000_inscricoes_e_doadores` (aditiva: adiciona
+   tabelas, colunas, enum, indices e a linha de configuracao; nao apaga nem altera
+   dados existentes); ela vem no mesmo `migrate deploy`.
+8. Com `TRUST_PROXY=1` no Render, confira nos logs (`TRUST_PROXY=1` impresso na
+   inicializacao) e teste que dois IPs diferentes tem limites separados.
+9. Ordem de publicacao: faca o merge num horario tranquilo. O Vercel costuma
+   terminar antes do Render; durante alguns minutos o novo formulario de Doacao
+   pode receber 400 do backend antigo. Repita o envio depois.
 
 ## Testes do backend
 

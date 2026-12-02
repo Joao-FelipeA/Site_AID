@@ -74,6 +74,9 @@ export function Inicio() {
           <Link to="/doacao" className="btn-neon-fill rounded-[10px] px-5 py-2.5 font-semibold">
             <span>Quero doar</span>
           </Link>
+          <Link to="/quero-participar" className="btn-outline-cyan rounded-[10px] px-5 py-2.5 font-semibold text-ice">
+            Quero participar
+          </Link>
           <Link
             to={usuario ? paginaInicialParaUsuario(usuario) : "/login"}
             className="btn-outline-cyan rounded-[10px] px-5 py-2.5 font-semibold text-ice"

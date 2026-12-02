@@ -1,0 +1,26 @@
+import { ApiError } from "./api";
+
+export type ErrosPorCampo = Record<string, string>;
+
+// O servidor escreve sem acento; aqui volta o texto acentuado (so o que conhecemos).
+const ACENTOS: [string, string][] = [
+  ["contem caractere invalido", "contém caractere inválido"],
+  ["deve ter no maximo", "deve ter no máximo"],
+  ["e obrigatorio", "é obrigatório"],
+  ["invalido", "inválido"],
+];
+
+export function acentuar(mensagem: string): string {
+  let saida = mensagem;
+  for (const [de, para] of ACENTOS) saida = saida.split(de).join(para);
+  return saida;
+}
+
+/** Primeira mensagem de cada campo em `detalhes.fieldErrors` (400 de validacao). */
+export function errosPorCampo(e: unknown): ErrosPorCampo {
+  if (!(e instanceof ApiError)) return {};
+  const campos = (e.detalhes as { fieldErrors?: Record<string, string[] | undefined> } | undefined)?.fieldErrors;
+  const saida: ErrosPorCampo = {};
+  for (const [campo, mensagens] of Object.entries(campos ?? {})) if (mensagens?.[0]) saida[campo] = acentuar(mensagens[0]);
+  return saida;
+}

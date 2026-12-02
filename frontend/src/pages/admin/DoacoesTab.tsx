@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { api, ApiError } from "../../lib/api";
+import { acentuar } from "../../lib/erros";
 import { formatarData } from "../../lib/diasSemana";
 import type { Doacao } from "../../lib/types";
 import type { MostrarMensagem } from "./AdminDashboard";
@@ -18,7 +19,7 @@ export function DoacoesTab({ mostrarMensagem }: Props) {
   }
 
   useEffect(() => {
-    recarregar().catch((e) => mostrarMensagem(e instanceof ApiError ? e.message : "Falha ao carregar doações."));
+    recarregar().catch((e) => mostrarMensagem(e instanceof ApiError ? acentuar(e.message) : "Falha ao carregar doações."));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -30,7 +31,7 @@ export function DoacoesTab({ mostrarMensagem }: Props) {
       await api.post(`/doacoes/${doacao.uuid}/materiais`, { materialDoado: materialDoado.trim() });
       await recarregar();
     } catch (e) {
-      mostrarMensagem(e instanceof ApiError ? e.message : "Falha ao adicionar material.");
+      mostrarMensagem(e instanceof ApiError ? acentuar(e.message) : "Falha ao adicionar material.");
     }
   }
 
@@ -40,7 +41,7 @@ export function DoacoesTab({ mostrarMensagem }: Props) {
       await api.delete(`/doacoes/${doacao.uuid}/materiais/${materialUuid}`);
       await recarregar();
     } catch (e) {
-      mostrarMensagem(e instanceof ApiError ? e.message : "Falha ao remover material.");
+      mostrarMensagem(e instanceof ApiError ? acentuar(e.message) : "Falha ao remover material.");
     }
   }
 
@@ -50,7 +51,7 @@ export function DoacoesTab({ mostrarMensagem }: Props) {
       await api.delete(`/doacoes/${doacao.uuid}`);
       await recarregar();
     } catch (e) {
-      mostrarMensagem(e instanceof ApiError ? e.message : "Falha ao remover doação.");
+      mostrarMensagem(e instanceof ApiError ? acentuar(e.message) : "Falha ao remover doação.");
     }
   }
 
@@ -78,7 +79,8 @@ export function DoacoesTab({ mostrarMensagem }: Props) {
                 <div>
                   <p className="text-white font-bold">{doacao.nome}</p>
                   <p className="text-xs text-gray-400">
-                    {doacao.contato} · {formatarData(doacao.dtaCriacao)}
+                    {[doacao.telefone ?? doacao.contato, doacao.email].filter(Boolean).join(" · ")} ·{" "}
+                    {formatarData(doacao.dtaCriacao)}
                   </p>
                 </div>
                 <div className="flex gap-2">
