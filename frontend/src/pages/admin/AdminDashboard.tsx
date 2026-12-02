@@ -10,10 +10,11 @@ import { AulaRoboticaTab } from "./AulaRoboticaTab";
 import { InscricoesTab } from "./InscricoesTab";
 import { DoacoesTab } from "./DoacoesTab";
 import { NoticiasTab } from "./NoticiasTab";
+import { ForumTab } from "./ForumTab";
 import { api, ApiError } from "../../lib/api";
 import type { Usuario } from "../../lib/types";
 
-type Aba = "usuarios" | "aulas" | "robotica" | "inscricoes" | "doacoes" | "noticias";
+type Aba = "usuarios" | "aulas" | "robotica" | "inscricoes" | "doacoes" | "noticias" | "forum";
 const SECOES: Record<Aba, [titulo: string, descricao: string]> = {
   usuarios: ["Usuários", "Alunos e administradores: cadastro, importação da planilha e senhas."],
   aulas: ["Presença", "Aulas com QR code, lista de presença e fechamento."],
@@ -21,6 +22,7 @@ const SECOES: Record<Aba, [titulo: string, descricao: string]> = {
   inscricoes: ["Inscrições", "Pedidos de quem quer participar: abrir, aprovar e avisar por WhatsApp."],
   doacoes: ["Doações", "Quem doou e o que foi doado."],
   noticias: ["Notícias", "O que aparece na página inicial do site."],
+  forum: ["Fórum", "Denúncias, tópicos e bloqueios do fórum."],
 };
 export type MostrarMensagem = (texto: string, tipo?: "erro" | "sucesso") => void;
 
@@ -73,6 +75,7 @@ export function AdminDashboard() {
         {aba === "inscricoes" && <InscricoesTab mostrarMensagem={mostrarMensagem} />}
         {aba === "doacoes" && <DoacoesTab mostrarMensagem={mostrarMensagem} />}
         {aba === "noticias" && <NoticiasTab mostrarMensagem={mostrarMensagem} />}
+        {aba === "forum" && <ForumTab mostrarMensagem={mostrarMensagem} />}
       </div>
     </Layout>
   );

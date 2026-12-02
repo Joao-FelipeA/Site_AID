@@ -294,6 +294,13 @@ arquivos antigos, e arquivar ou excluir o usuario tambem apaga a foto.
 | POST | /forum/topicos | aluno ativo ou admin, nao bloqueado | cria topico + mensagem inicial (`{ titulo, texto }`; titulo ate 150, texto ate 5.000) |
 | GET | /forum/topicos/:uuid?pagina= | logado | mensagens em ordem, 50 por pagina; ocultas/removidas viram texto de aviso (o admin recebe `textoOriginal` das ocultas) |
 | POST | /forum/topicos/:uuid/mensagens | aluno ativo ou admin, nao bloqueado | responde (`{ texto }`); topico fechado: 409 |
+| PUT/DELETE | /forum/mensagens/:uuid | autor ativo, nao bloqueado | edita (`{ texto }`) / apaga a propria mensagem (funciona em topico fechado) |
+| POST | /forum/mensagens/:uuid/denunciar | ativo, nao bloqueado | denuncia (uma por pessoa; repetir e aceito); a propria: 400 |
+| GET | /forum/autores/:uuid/foto?tamanho=mini | logado | miniatura do autor (404 sem foto, arquivado ou excluido) |
+| GET | /forum/admin/denuncias | admin | fila de denuncias abertas (com o texto original) |
+| POST | /forum/admin/mensagens/:uuid/ocultar \| restaurar | admin | oculta (resolve denuncias) / restaura ou descarta denuncias |
+| POST/DELETE | /forum/admin/topicos/:uuid (`/fechar`, `/abrir`) | admin | fecha, abre / exclui o topico com tudo |
+| GET/POST/DELETE | /forum/admin/bloqueios(/:rgm) | admin | lista, bloqueia (`{ rgm }`) e desbloqueia por RGM |
 
 ## Inscricoes no frontend
 
@@ -322,6 +329,11 @@ banco e nunca sai em resposta. `autor_uuid` tem chave estrangeira `ON DELETE SET
 excluir a conta mantem a mensagem, com o nome exibido e sem foto. Migracao
 `20261208000000_forum` (so acrescenta tabelas e enums: `forum_topico`, `forum_mensagem`,
 `forum_denuncia`, `forum_bloqueio`).
+
+Telas no frontend: `/forum`, `/forum/:uuid` e aba **Forum** do admin. Pendencias para
+a equipe confirmar: o texto das regras de uso (provisorio, mostrado antes da primeira
+mensagem de cada pessoa e aceito por usuario no `localStorage`) e o prazo de guarda das
+mensagens (hoje nao ha apagamento automatico).
 
 ## Scripts
 

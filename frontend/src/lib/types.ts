@@ -266,3 +266,61 @@ export interface ResultadoAprovacao {
   aprovadas: InscricaoAprovada[];
   ignoradas: InscricaoIgnorada[];
 }
+
+export interface ForumAutor {
+  nome: string;
+  admin: boolean;
+}
+
+export interface ForumTopicoResumo {
+  uuid: string;
+  titulo: string;
+  status: "ABERTO" | "FECHADO";
+  autor: ForumAutor;
+  autorUuid: string | null;
+  respostas: number;
+  dtaCriacao: string;
+  dtaUltimaAtividade: string;
+}
+
+export interface ForumListaTopicos {
+  itens: ForumTopicoResumo[];
+  pagina: number;
+  totalPaginas: number;
+}
+
+export interface ForumMensagem {
+  uuid: string;
+  autor: ForumAutor;
+  autorUuid: string | null;
+  texto: string;
+  estado: "VISIVEL" | "OCULTA" | "REMOVIDA";
+  editada: boolean;
+  minha: boolean;
+  dtaCriacao: string;
+  /** So para administradores, em mensagens ocultadas. */
+  textoOriginal?: string;
+}
+
+export interface ForumTopicoDetalhe {
+  topico: { uuid: string; titulo: string; status: "ABERTO" | "FECHADO"; dtaCriacao: string };
+  mensagens: ForumMensagem[];
+  pagina: number;
+  totalPaginas: number;
+}
+
+export interface ForumDenuncia {
+  mensagemUuid: string;
+  topicoUuid: string;
+  topicoTitulo: string;
+  autor: ForumAutor;
+  texto: string;
+  estado: "VISIVEL" | "OCULTA" | "REMOVIDA";
+  denuncias: number;
+  primeiraEm: string;
+}
+
+export interface ForumBloqueio {
+  rgm: string;
+  dtaCriacao: string;
+}

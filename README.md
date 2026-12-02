@@ -202,6 +202,33 @@ contato."): nao revela se o RGM ja existe.
   responsavel da instituicao o texto, o prazo de guarda (90 dias) e o caso de
   menores de idade.
 
+## Forum
+
+Espaco de conversa entre quem participa do projeto: `/forum` (lista de topicos) e
+`/forum/:uuid` (mensagens). Item **Forum** no topo do site e no menu lateral.
+
+- **Quem le e quem escreve:** so quem esta logado le (visitante ve apenas um convite
+  para entrar, sem nenhuma chamada ao forum). Escreve quem tem conta ativa e RGM nao
+  bloqueado; conta arquivada ou bloqueada continua lendo.
+- **O que se pode fazer:** criar topico, responder, editar e apagar as proprias
+  mensagens (inclusive em topico fechado) e denunciar as dos outros. Apagar a
+  mensagem inicial de um topico com respostas deixa "Mensagem removida."; sem
+  respostas, o topico some.
+- **Moderacao (admin):** aba **Forum** em `/admin?aba=forum`: denuncias (Ocultar ou
+  Manter), fechar/abrir/excluir topicos e bloqueio por RGM (vale mesmo se a conta
+  for excluida e recriada). Mensagem ocultada aparece como "Mensagem ocultada pela
+  moderacao" e so admins veem o original.
+- **Privacidade:** o forum mostra so o nome no formato "Maria S." e a foto de perfil
+  (se houver); RGM, telefone, e-mail, curso e periodo nunca saem.
+- **Limites:** titulo ate 150 e mensagem ate 5.000 caracteres; 6 criacoes
+  (topicos + respostas) a cada 5 minutos por pessoa; 20 topicos por pagina e 50
+  mensagens por pagina de topico.
+- **Migracao:** `20261208000000_forum` (so acrescenta tabelas e enums; a chave
+  estrangeira existe apenas na tabela nova). Detalhes das rotas em `backend/README.md`.
+- **A confirmar com a equipe:** o texto das regras de uso (hoje **provisorio**,
+  mostrado antes da primeira mensagem de cada pessoa) e o **prazo de guarda das
+  mensagens** (ainda nao definido; hoje ficam ate serem apagadas).
+
 ## Seguranca
 
 - Doacoes (exceto o registro publico) e a leitura de aulas sao so de admin.

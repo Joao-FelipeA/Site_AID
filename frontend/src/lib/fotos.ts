@@ -1,4 +1,4 @@
-import { buscarFoto } from "./api";
+import { buscarFoto, buscarFotoAutor } from "./api";
 
 /**
  * Cache em memoria das fotos baixadas. A chave sempre comeca por
@@ -26,7 +26,21 @@ export function manterSoFotosDe(uuidAtual: string): void {
   }
 }
 
+/** Miniaturas dos autores do forum, por `autorUuid`. */
+const cacheAutores = new Map<string, Promise<Blob | null>>();
+
+export function fotoAutorEmCache(autorUuid: string): Promise<Blob | null> {
+  let promessa = cacheAutores.get(autorUuid);
+  if (!promessa) {
+    promessa = buscarFotoAutor(autorUuid);
+    cacheAutores.set(autorUuid, promessa);
+    promessa.catch(() => cacheAutores.delete(autorUuid));
+  }
+  return promessa;
+}
+
 /** Login, logout: nada da sessao anterior sobra na memoria. */
 export function limparCacheFotos(): void {
   cache.clear();
+  cacheAutores.clear();
 }

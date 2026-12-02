@@ -8,6 +8,16 @@ const ACENTOS: [string, string][] = [
   ["deve ter no maximo", "deve ter no máximo"],
   ["e obrigatorio", "é obrigatório"],
   ["invalido", "inválido"],
+  ["nao pode escrever no forum", "não pode escrever no fórum"],
+  ["Voce nao pode denunciar a propria", "Você não pode denunciar a própria"],
+  ["Voce ", "Você "],
+  ["Topico fechado", "Tópico fechado"],
+  ["Topico nao encontrado", "Tópico não encontrado"],
+  ["Mensagem nao encontrada", "Mensagem não encontrada"],
+  ["ocultada pela moderacao", "ocultada pela moderação"],
+  ["Mensagem ja removida", "Mensagem já removida"],
+  ["Nao e possivel bloquear", "Não é possível bloquear"],
+  ["RGM e obrigatorio", "RGM é obrigatório"],
 ];
 
 export function acentuar(mensagem: string): string {
