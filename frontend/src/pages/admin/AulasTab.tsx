@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { Modal } from "../../components/Modal";
-import { api, ApiError } from "../../lib/api";
+import { abrirChamada, api, ApiError, fecharChamada } from "../../lib/api";
 import { formatarData, hojeISO, labelDiaSemana } from "../../lib/diasSemana";
 import type { Aula, AulaComPresencas, Usuario } from "../../lib/types";
 import type { MostrarMensagem } from "./AdminDashboard";
@@ -20,7 +20,6 @@ interface ResultadoFinalizacao {
 type EstadoModal =
   | { tipo: "fechado" }
   | { tipo: "nova" }
-  | { tipo: "qrcode"; qrCodeDataUrl: string; url: string }
   | { tipo: "finalizada"; resultado: ResultadoFinalizacao }
   | { tipo: "presencas"; aula: Aula };
 
@@ -38,12 +37,32 @@ export function AulasTab({ usuarios, mostrarMensagem }: Props) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  async function verQrCode(aula: Aula) {
+  async function abrirChamadaDe(aula: Aula) {
+    // A janela abre agora, ainda dentro do clique; o endereco entra depois que a chamada abrir.
+    const janela = window.open("about:blank", "_blank");
+    if (janela) janela.opener = null;
     try {
-      const resultado = await api.get<{ qrCodeDataUrl: string; url: string }>(`/aulas/${aula.uuid}/qrcode`);
-      setModal({ tipo: "qrcode", qrCodeDataUrl: resultado.qrCodeDataUrl, url: resultado.url });
+      await abrirChamada("aula", aula.uuid);
     } catch (e) {
-      mostrarMensagem(e instanceof ApiError ? e.message : "Falha ao gerar QR code.");
+      janela?.close();
+      mostrarMensagem(e instanceof ApiError ? e.message : "Falha ao abrir a chamada.");
+      return;
+    }
+    if (janela) janela.location.href = `/chamada/aula/${aula.uuid}`;
+    else mostrarMensagem("O navegador bloqueou a janela. Use o botão Abrir telão.");
+    try {
+      await recarregar();
+    } catch (e) {
+      mostrarMensagem(e instanceof ApiError ? e.message : "Falha ao atualizar a lista.");
+    }
+  }
+
+  async function encerrarChamadaDe(aula: Aula) {
+    try {
+      await fecharChamada("aula", aula.uuid);
+      await recarregar();
+    } catch (e) {
+      mostrarMensagem(e instanceof ApiError ? e.message : "Falha ao encerrar a chamada.");
     }
   }
 
@@ -128,6 +147,10 @@ export function AulasTab({ usuarios, mostrarMensagem }: Props) {
                       <span className="text-xs px-2 py-0.5 rounded-full bg-gray-500/20 text-gray-400 border border-gray-500/50">
                         Finalizada
                       </span>
+                    ) : aula.chamadaAberta ? (
+                      <span className="whitespace-nowrap text-xs px-2 py-0.5 rounded-full bg-cyan/20 text-cyan border border-cyan/60">
+                        Chamada aberta
+                      </span>
                     ) : (
                       <span className="text-xs px-2 py-0.5 rounded-full bg-green-500/20 text-green-400 border border-green-500/50">
                         Aberta
@@ -135,12 +158,32 @@ export function AulasTab({ usuarios, mostrarMensagem }: Props) {
                     )}
                   </td>
                   <td className="px-4 py-2 text-right whitespace-nowrap">
-                    <button
-                      onClick={() => verQrCode(aula)}
-                      className="bg-cyan/20 text-cyan text-xs px-2 py-1.5 border border-cyan hover:bg-cyan hover:text-black transition-colors rounded"
-                    >
-                      QR
-                    </button>{" "}
+                    {!aula.finalizada && !aula.chamadaAberta && (
+                      <button
+                        onClick={() => abrirChamadaDe(aula)}
+                        className="bg-cyan/20 text-cyan text-xs px-2 py-1.5 border border-cyan hover:bg-cyan hover:text-black transition-colors rounded"
+                      >
+                        Abrir chamada
+                      </button>
+                    )}
+                    {!aula.finalizada && aula.chamadaAberta && (
+                      <>
+                        <a
+                          href={`/chamada/aula/${aula.uuid}`}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="inline-block bg-cyan/20 text-cyan text-xs px-2 py-1.5 border border-cyan hover:bg-cyan hover:text-black transition-colors rounded"
+                        >
+                          Abrir telão
+                        </a>{" "}
+                        <button
+                          onClick={() => encerrarChamadaDe(aula)}
+                          className="bg-yellow-500/10 text-yellow-300 text-xs px-2 py-1.5 border border-yellow-500/60 hover:bg-yellow-400 hover:text-black transition-colors rounded"
+                        >
+                          Encerrar chamada
+                        </button>
+                      </>
+                    )}{" "}
                     <button
                       onClick={() => setModal({ tipo: "presencas", aula })}
                       className="bg-cyan/10 text-ice text-xs px-2 py-1.5 border border-cyan/40 hover:bg-cyan hover:text-black transition-colors rounded"
@@ -177,24 +220,6 @@ export function AulasTab({ usuarios, mostrarMensagem }: Props) {
           await recarregar();
         }}
       />
-
-      {modal.tipo === "qrcode" && (
-        <Modal aberto onFechar={() => setModal({ tipo: "fechado" })} titulo="QR Code da Aula">
-          <div className="flex flex-col items-center gap-4">
-            <div className="bg-white p-4 rounded-2xl ">
-              <img src={modal.qrCodeDataUrl} alt="QR Code" className="w-64 h-64 object-contain" />
-            </div>
-            <p className="text-xs text-gray-400 break-all text-center">{modal.url}</p>
-            <button
-              type="button"
-              onClick={() => setModal({ tipo: "fechado" })}
-              className="w-full bg-gray-800 text-gray-300 border border-gray-600 hover:bg-gray-700 text-xs py-2 transition-colors rounded"
-            >
-              Fechar
-            </button>
-          </div>
-        </Modal>
-      )}
 
       {modal.tipo === "presencas" && (
         <PresencasModal

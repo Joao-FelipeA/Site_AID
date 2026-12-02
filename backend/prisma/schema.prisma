@@ -99,6 +99,7 @@ model Aula {
   qtdAluno       Int       @default(0) @map("qtd_aluno")
   qtdPresenca    Int       @default(0) @map("qtd_presenca")
   finalizada     Boolean   @default(false)
+  chamadaAberta  Boolean   @default(false) @map("chamada_aberta")
   dtaCriacao     DateTime  @default(now()) @map("dta_criacao")
   dtaAtualizacao DateTime  @updatedAt @map("dta_atualizacao")
 
@@ -134,6 +135,7 @@ model AulaRobotica {
   qtdAluno       Int             @default(0) @map("qtd_aluno")
   qtdPresenca    Int             @default(0) @map("qtd_presenca")
   finalizada     Boolean         @default(false)
+  chamadaAberta  Boolean         @default(false) @map("chamada_aberta")
   dtaCriacao     DateTime        @default(now()) @map("dta_criacao")
   dtaAtualizacao DateTime        @updatedAt @map("dta_atualizacao")
 

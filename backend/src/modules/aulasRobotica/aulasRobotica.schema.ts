@@ -13,7 +13,7 @@ export const atualizarAulaRoboticaSchema = z.object({
 export type AtualizarAulaRoboticaInput = z.infer<typeof atualizarAulaRoboticaSchema>;
 
 export const marcarPresencaRoboticaSchema = z.object({
-  token: z.string().min(1, "token e obrigatorio."),
+  token: z.string().min(1, "token e obrigatorio.").max(64, "token invalido."),
 });
 export type MarcarPresencaRoboticaInput = z.infer<typeof marcarPresencaRoboticaSchema>;
 

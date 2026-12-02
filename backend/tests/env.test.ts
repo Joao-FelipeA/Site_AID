@@ -34,4 +34,19 @@ describe("variaveis de ambiente", () => {
       assert.match(r.stderr, /TRUST_PROXY invalido/);
     });
   }
+
+  it("PRESENCA_SECRET curto derruba o start; vazio e ok", () => {
+    const curto = carregar({ PRESENCA_SECRET: "curto" });
+    assert.notEqual(curto.status, 0);
+    assert.match(curto.stderr, /PRESENCA_SECRET invalido.*32/);
+    assert.equal(carregar({ PRESENCA_SECRET: "   " }).status, 0);
+    assert.equal(carregar({ PRESENCA_SECRET: "k".repeat(32) }).status, 0);
+  });
+
+  it("PRESENCA_SECRET igual ao JWT_SECRET derruba o start", () => {
+    const igual = "j".repeat(40);
+    const r = carregar({ JWT_SECRET: igual, PRESENCA_SECRET: igual });
+    assert.notEqual(r.status, 0);
+    assert.match(r.stderr, /PRESENCA_SECRET invalido.*JWT_SECRET/);
+  });
 });

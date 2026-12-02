@@ -1,8 +1,15 @@
 import { prisma } from "../../lib/prisma";
 import { AppError } from "../../lib/appError";
-import { gerarQrCodeDataUrl, gerarTokenQrCode } from "../../lib/qrcode";
+import { gerarTokenQrCode } from "../../lib/qrcode";
+import {
+  exigirAulaNaoFinalizadaParaAbrir,
+  exigirChamadaAberta,
+  exigirFinalizacaoEfetuada,
+  gravarPresencaComChamadaAberta as gravarPresencaCondicional,
+  respostaDoCodigo,
+  validarTentativaDePresenca,
+} from "../../lib/chamada";
 import { diaSemanaDaData } from "../../utils/diasSemana";
-import { env } from "../../config/env";
 
 export function listarAulas() {
   return prisma.aula.findMany({ orderBy: { dataAula: "desc" } });
@@ -55,22 +62,33 @@ export function deletarAula(uuid: string) {
   return prisma.aula.delete({ where: { uuid } });
 }
 
-export async function gerarQrCodeDaAula(uuid: string) {
+export async function abrirChamada(uuid: string) {
   const aula = await prisma.aula.findUniqueOrThrow({ where: { uuid } });
-  const url = `${env.frontendUrl}/presenca-confirmar?aula=${aula.uuid}&token=${aula.qrCodePresenca}`;
-  const qrCodeDataUrl = await gerarQrCodeDataUrl(url);
-  return { token: aula.qrCodePresenca, url, qrCodeDataUrl };
+  exigirAulaNaoFinalizadaParaAbrir(aula);
+  return prisma.aula.update({ where: { uuid }, data: { chamadaAberta: true } });
 }
 
-export async function marcarPresenca(aulaUuid: string, usuarioUuid: string, token: string) {
+export function fecharChamada(uuid: string) {
+  return prisma.aula.update({ where: { uuid }, data: { chamadaAberta: false } });
+}
+
+/** Codigo da janela atual + dados para a tela do professor. So com a chamada aberta. */
+export async function codigoDaChamadaAtual(uuid: string, agoraMs: number = Date.now()) {
+  const aula = await prisma.aula.findUniqueOrThrow({ where: { uuid } });
+  exigirChamadaAberta(aula);
+  const presentes = await prisma.presenca.count({ where: { aulaUuid: uuid } });
+  return respostaDoCodigo("presenca-confirmar", uuid, presentes, agoraMs);
+}
+
+export async function marcarPresenca(
+  aulaUuid: string,
+  usuarioUuid: string,
+  token: string,
+  agoraMs: number = Date.now(),
+) {
   const aula = await prisma.aula.findUniqueOrThrow({ where: { uuid: aulaUuid } });
 
-  if (aula.qrCodePresenca !== token) {
-    throw new AppError(400, "QR code invalido para esta aula.");
-  }
-  if (aula.finalizada) {
-    throw new AppError(409, "Esta aula ja foi finalizada.");
-  }
+  validarTentativaDePresenca(aula, aulaUuid, token, agoraMs);
 
   const usuario = await prisma.usuario.findUniqueOrThrow({ where: { uuid: usuarioUuid } });
   if (usuario.arquivado) throw new AppError(403, "Conta arquivada: nao participa das aulas.");
@@ -85,10 +103,18 @@ export async function marcarPresenca(aulaUuid: string, usuarioUuid: string, toke
     throw new AppError(409, "Presenca ja registrada para esta aula.");
   }
 
-  return prisma.$transaction(async (tx) => {
-    const presenca = await tx.presenca.create({ data: { aulaUuid, usuarioUuid } });
-    await tx.aula.update({ where: { uuid: aulaUuid }, data: { qtdPresenca: { increment: 1 } } });
-    return presenca;
+  return gravarPresencaComChamadaAberta(aulaUuid, usuarioUuid);
+}
+
+/** Grava a presenca so se a aula continua aberta NO MOMENTO da gravacao (ver lib/chamada). */
+export function gravarPresencaComChamadaAberta(aulaUuid: string, usuarioUuid: string) {
+  return gravarPresencaCondicional((fn) => prisma.$transaction(fn), {
+    reservarVaga: (tx) =>
+      tx.aula.updateMany({
+        where: { uuid: aulaUuid, finalizada: false, chamadaAberta: true },
+        data: { qtdPresenca: { increment: 1 } },
+      }),
+    criarPresenca: (tx) => tx.presenca.create({ data: { aulaUuid, usuarioUuid } }),
   });
 }
 
@@ -135,10 +161,13 @@ export async function definirPresencaAdmin(aulaUuid: string, usuarioUuid: string
 
 export async function finalizarAula(uuid: string) {
   return prisma.$transaction(async (tx) => {
+    // Vira a aula ANTES de ler as presencas (ver exigirFinalizacaoEfetuada em lib/chamada).
+    const { count } = await tx.aula.updateMany({
+      where: { uuid, finalizada: false },
+      data: { finalizada: true, chamadaAberta: false },
+    });
+    await exigirFinalizacaoEfetuada(count, () => tx.aula.findUniqueOrThrow({ where: { uuid } }));
     const aula = await tx.aula.findUniqueOrThrow({ where: { uuid }, include: { presencas: true } });
-    if (aula.finalizada) {
-      throw new AppError(409, "Aula ja finalizada.");
-    }
 
     const matriculados = await tx.usuario.findMany({ where: { diaAula: aula.diaAula, arquivado: false } });
     const presentesUuids = new Set(aula.presencas.map((p) => p.usuarioUuid));
@@ -152,7 +181,7 @@ export async function finalizarAula(uuid: string) {
 
     const aulaFinalizada = await tx.aula.update({
       where: { uuid },
-      data: { finalizada: true, qtdPresenca: presentes.length },
+      data: { qtdPresenca: presentes.length },
     });
 
     return { aula: aulaFinalizada, presentes, ausentes };

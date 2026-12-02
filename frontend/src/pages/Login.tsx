@@ -74,6 +74,11 @@ export function Login() {
   return (
     <Layout>
       <Banner texto={mensagem?.texto ?? null} tipo={mensagem?.tipo} />
+      {(params.get("redirect") ?? "").startsWith("/presenca-confirmar") && (
+        <p role="note" className="text-sm text-gray-300 text-center">
+          Entre na sua conta. Depois de entrar, escaneie de novo o QR da tela da sala: o código muda a cada poucos segundos.
+        </p>
+      )}
 
       <HudContainer>
         <div className="flex flex-col items-center mb-4">

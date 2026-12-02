@@ -1,4 +1,5 @@
 import "dotenv/config";
+import { createHmac } from "node:crypto";
 
 function required(name: string): string {
   const value = process.env[name];
@@ -38,6 +39,21 @@ function lerLimiteDeFaltas(valor: string | undefined): number {
   return Number(valor);
 }
 
+/** Segredo dos codigos rotativos de presenca: PRESENCA_SECRET, ou derivado do JWT_SECRET (nunca igual a ele). */
+export function derivarSegredoPresenca(jwtSecret: string, explicito?: string): string {
+  const valor = explicito?.trim();
+  if (valor) {
+    if (valor.length < 32) {
+      throw new Error("PRESENCA_SECRET invalido: use pelo menos 32 caracteres (o codigo aparece no projetor e um segredo curto pode ser descoberto por tentativa).");
+    }
+    if (valor === jwtSecret.trim() || valor === jwtSecret) {
+      throw new Error("PRESENCA_SECRET invalido: nao pode ser igual ao JWT_SECRET. Use um valor diferente ou deixe vazio para derivar.");
+    }
+    return valor;
+  }
+  return createHmac("sha256", jwtSecret).update("presenca-qr").digest("hex");
+}
+
 const frontendUrl = (process.env.FRONTEND_URL ?? "http://localhost:5500").replace(/\/$/, "");
 
 export const env = {
@@ -51,6 +67,8 @@ export const env = {
   port: Number(process.env.PORT ?? 3000),
   databaseUrl: required("DATABASE_URL"),
   jwtSecret: required("JWT_SECRET"),
+  /** Nao enviar nem registrar em log. */
+  presencaSegredo: derivarSegredoPresenca(required("JWT_SECRET"), process.env.PRESENCA_SECRET),
   jwtExpiresIn: process.env.JWT_EXPIRES_IN ?? "8h",
   /** URL onde o frontend estatico e servido; usada para montar o link do QR code de presenca. */
   frontendUrl,
