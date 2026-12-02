@@ -9,7 +9,7 @@ export function Marca({ compacta = false }: { compacta?: boolean }) {
         alt=""
         className={`h-auto drop-shadow-[0_4px_14px_rgba(20,189,149,0.25)] ${compacta ? "w-16" : "w-24"}`}
       />
-      {!compacta && <span className="font-sub text-sm leading-tight text-ice">Apoio à Inclusão Digital</span>}
+      {!compacta && <span className="whitespace-nowrap font-sub text-sm leading-tight text-ice">Apoio à Inclusão Digital</span>}
     </Link>
   );
 }

@@ -1,5 +1,5 @@
-import { useEffect, useState } from "react";
-import { Link, useSearchParams } from "react-router-dom";
+import { useEffect, useRef, useState } from "react";
+import { Link, useLocation, useSearchParams } from "react-router-dom";
 import { Layout } from "../components/Layout";
 import { Banner } from "../components/Banner";
 import { Icone } from "../components/Icone";
@@ -31,11 +31,38 @@ const LINK_PAGINA = "btn-outline-cyan flex items-center gap-1.5 rounded-[10px] p
 export function Inicio() {
   const { usuario } = useAuth();
   const [params] = useSearchParams();
+  const { hash, key } = useLocation();
+  const tinhaHash = useRef(false);
+  const rolouEm = useRef(0);
+  const [assentadas, setAssentadas] = useState(0);
   const pedida = Number(params.get("pagina") ?? 1);
   const pagina = Number.isInteger(pedida) && pedida >= 1 && pedida <= MAIOR_PAGINA ? pedida : 1;
 
+  // "/#noticias" rola até as notícias (a cada clique, mesmo com a âncora já ativa); sem animação se o usuário
+  // pediu menos movimento. Só volta ao topo quando a âncora some por outra navegação que não a paginação.
+  useEffect(() => {
+    const suave = !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const behavior: ScrollBehavior = suave ? "smooth" : "auto";
+    if (hash === "#noticias") {
+      tinhaHash.current = true;
+      rolouEm.current = Date.now();
+      document.getElementById("noticias")?.scrollIntoView({ behavior, block: "start" });
+    } else if (tinhaHash.current) {
+      tinhaHash.current = false;
+      rolouEm.current = 0;
+      if (!voltarAoTituloAoCarregar) window.scrollTo({ top: 0, behavior });
+    }
+  }, [hash, key]);
+
+  // Quando as notícias chegam a página cresce; refaz a rolagem se a navegação acabou de acontecer.
+  useEffect(() => {
+    if (assentadas === 0 || hash !== "#noticias" || Date.now() - rolouEm.current > 4000) return;
+    const suave = !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    document.getElementById("noticias")?.scrollIntoView({ behavior: suave ? "smooth" : "auto", block: "start" });
+  }, [assentadas, hash]);
+
   return (
-    <Layout largura="max-w-4xl">
+    <Layout publica largura="max-w-4xl">
       <section className="anim-escalonado relative overflow-hidden rounded-2xl border border-cyan/35 p-7 md:p-9 bg-[radial-gradient(520px_240px_at_100%_0%,rgba(12,94,206,0.38),transparent_70%),linear-gradient(135deg,rgba(18,77,62,0.95),rgba(1,39,30,0.96))]">
         <h1 className="font-headline text-3xl md:text-4xl font-semibold max-w-[20ch]">Tecnologia para quem mais precisa</h1>
         <p className="mt-4 max-w-[62ch] leading-relaxed text-gray-300">
@@ -57,13 +84,13 @@ export function Inicio() {
       </section>
 
       {/* A chave reinicia o carregamento ao trocar de página. */}
-      <ListaDeNoticias key={pagina} pagina={pagina} />
+      <ListaDeNoticias key={pagina} pagina={pagina} aoAssentar={() => setAssentadas((n) => n + 1)} />
       <NoticiasDeFora />
     </Layout>
   );
 }
 
-function ListaDeNoticias({ pagina }: { pagina: number }) {
+function ListaDeNoticias({ pagina, aoAssentar }: { pagina: number; aoAssentar: () => void }) {
   const [dados, setDados] = useState<PaginaNoticias | null>(null);
   const [falhou, setFalhou] = useState(false);
 
@@ -80,6 +107,7 @@ function ListaDeNoticias({ pagina }: { pagina: number }) {
 
   useEffect(() => {
     if (!dados && !falhou) return;
+    aoAssentar();
     if (!voltarAoTituloAoCarregar) return;
     voltarAoTituloAoCarregar = false;
     const titulo = document.getElementById("titulo-noticias");
@@ -93,7 +121,7 @@ function ListaDeNoticias({ pagina }: { pagina: number }) {
   const temMaisAntigas = dados !== null && pagina < dados.totalPaginas;
 
   return (
-    <section aria-labelledby="titulo-noticias" className="flex flex-col gap-3 mb-10">
+    <section id="noticias" aria-labelledby="titulo-noticias" className="flex flex-col gap-3 mb-10 scroll-mt-20">
       <h2 id="titulo-noticias" tabIndex={-1} className="mt-4 scroll-mt-20 font-sub text-xl text-ice outline-none">
         Notícias do AID
       </h2>
