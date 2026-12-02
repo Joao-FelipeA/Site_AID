@@ -164,6 +164,19 @@ export async function buscarFoto(tamanho: "mini" | "perfil", versao: string): Pr
   return resposta.blob();
 }
 
+/** Miniatura de um autor do forum (null se a conta nao tem foto, foi arquivada ou excluida). */
+export async function buscarFotoAutor(autorUuid: string): Promise<Blob | null> {
+  const resposta = await fetch(`${API_BASE_URL}/forum/autores/${encodeURIComponent(autorUuid)}/foto?tamanho=mini`, {
+    headers: { Authorization: `Bearer ${getToken()}` },
+  });
+  if (resposta.status === 404) return null;
+  if (!resposta.ok) {
+    const corpo = await resposta.json().catch(() => null);
+    throw new ApiError(resposta.status, corpo?.erro ?? `Erro ${resposta.status}`);
+  }
+  return resposta.blob();
+}
+
 /** Envia a foto crua (nunca como JSON). */
 export async function enviarFoto(arquivo: File): Promise<void> {
   await apiFetch<{ temFoto: boolean }>("/usuarios/me/foto", {

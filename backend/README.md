@@ -290,6 +290,20 @@ arquivos antigos, e arquivar ou excluir o usuario tambem apaga a foto.
 | PUT/DELETE | /admin-noticias/:id | admin | editar, publicar ou despublicar / excluir |
 | POST | /admin-noticias/imagens | admin | enviar imagem; devolve `{ chave }` |
 | GET | /admin-noticias/:id/imagem | admin | imagem de qualquer noticia, inclusive rascunho |
+| GET | /forum/topicos?pagina= | logado | topicos por atividade recente, 20 por pagina, com autor (`"Maria S."`), respostas e `autorUuid` (so se a conta esta ativa e tem foto) |
+| POST | /forum/topicos | aluno ativo ou admin, nao bloqueado | cria topico + mensagem inicial (`{ titulo, texto }`; titulo ate 150, texto ate 5.000) |
+| GET | /forum/topicos/:uuid?pagina= | logado | mensagens em ordem, 50 por pagina; ocultas/removidas viram texto de aviso (o admin recebe `textoOriginal` das ocultas) |
+| POST | /forum/topicos/:uuid/mensagens | aluno ativo ou admin, nao bloqueado | responde (`{ texto }`); topico fechado: 409 |
+| PUT | /forum/mensagens/:uuid | autor ativo, nao bloqueado | edita (`{ texto }`) |
+| DELETE | /forum/mensagens/:uuid | o autor, mesmo arquivado ou bloqueado | apaga a propria mensagem (funciona em topico fechado) |
+| POST | /forum/mensagens/:uuid/denunciar | ativo, nao bloqueado | denuncia (uma por pessoa; repetir e aceito em silencio, mas se a denuncia anterior dessa pessoa ja foi resolvida pelo admin ela e reaberta); a propria: 400 |
+| GET | /forum/autores/:uuid/foto | logado | so a miniatura (96 px) do autor, mesmo com `?tamanho=perfil` (404 sem foto, arquivado ou excluido) |
+| GET | /forum/admin/denuncias | admin | fila de denuncias abertas (com o texto original) |
+| POST | /forum/admin/mensagens/:uuid/ocultar \| restaurar | admin | oculta (resolve denuncias) / restaura ou descarta denuncias |
+| POST | /forum/admin/mensagens/:uuid/remover | admin | apaga o texto (REMOVIDA, nome mantido, denuncias resolvidas); mensagem inicial sem respostas exclui o topico; repetir: 204 |
+| POST | /forum/admin/mensagens/:uuid/bloquear-autor | admin | bloqueia o autor pelo RGM guardado na mensagem (nunca devolvido); admin: 400; idempotente (204) |
+| POST/DELETE | /forum/admin/topicos/:uuid (`/fechar`, `/abrir`) | admin | fecha, abre / exclui o topico com tudo |
+| GET/POST/DELETE | /forum/admin/bloqueios(/:rgm) | admin | lista, bloqueia (`{ rgm }`, responde `200 { contaExiste }` para a tela avisar erro de digitacao; o bloqueio e criado mesmo sem conta) e desbloqueia por RGM |
 
 ## Inscricoes no frontend
 
@@ -304,6 +318,25 @@ O link `wa.me` deixa a senha no historico do navegador do admin: use o seu propr
 **Defina `TRUST_PROXY=1` no Render** para o limite por IP valer
 por visitante. O texto de privacidade do formulario e **provisorio** e precisa
 ser confirmado com a instituicao (texto, prazo de guarda e menores).
+
+## Forum (backend)
+
+Modulo `modules/forum`. Tudo exige sessao (visitante: 401). Le quem esta logado,
+inclusive conta arquivada ou bloqueada; escreve so conta ativa cujo RGM nao esta em
+`forum_bloqueio` (administradores ignoram bloqueios, para a moderacao nunca ficar de fora; senao 403: "Conta arquivada: nao pode escrever no forum." ou
+"Voce nao pode escrever no forum."). Texto sempre devolvido como texto puro.
+Limite: 6 criacoes (topicos + respostas) a cada 5 minutos por conta (429), contado
+so depois de a requisicao ser valida. Cada mensagem guarda um instantaneo do autor
+(`autor_nome` no formato "Maria S.", `autor_rgm`, `autor_admin`): o RGM existe so no
+banco e nunca sai em resposta. `autor_uuid` tem chave estrangeira `ON DELETE SET NULL`:
+excluir a conta atualiza `forum_mensagem` (autor_uuid vira nulo) e mantem a mensagem, com o nome exibido e sem foto; ha indice em `autor_uuid` para essa operacao. Conta arquivada ou bloqueada nao edita nem denuncia, mas ainda apaga as proprias mensagens. Migracao
+`20261208000000_forum` (so acrescenta tabelas e enums: `forum_topico`, `forum_mensagem`,
+`forum_denuncia`, `forum_bloqueio`).
+
+Telas no frontend: `/forum`, `/forum/:uuid` e aba **Forum** do admin. Pendencias para
+a equipe confirmar: o texto das regras de uso (provisorio, mostrado antes da primeira
+mensagem de cada pessoa e aceito por usuario no `localStorage`) e o prazo de guarda das
+mensagens (hoje nao ha apagamento automatico).
 
 ## Scripts
 

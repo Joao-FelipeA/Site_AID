@@ -13,6 +13,8 @@ import { Doacao } from "./pages/Doacao";
 import { QuemSomos } from "./pages/QuemSomos";
 import { QueroParticipar } from "./pages/QueroParticipar";
 import { FaleConosco } from "./pages/FaleConosco";
+import { Forum } from "./pages/Forum";
+import { ForumTopico } from "./pages/ForumTopico";
 import { AdminDashboard } from "./pages/admin/AdminDashboard";
 import { PlanejamentoPage } from "./pages/planejamento/PlanejamentoPage";
 
@@ -26,6 +28,8 @@ export function App() {
       <Route path="/quem-somos" element={<QuemSomos />} />
       <Route path="/fale-conosco" element={<FaleConosco />} />
       <Route path="/quero-participar" element={<QueroParticipar />} />
+      <Route path="/forum" element={<Forum />} />
+      <Route path="/forum/:uuid" element={<ForumTopico />} />
 
       <Route element={<ProtectedRoute ignorarSenhaAlterada />}>
         <Route path="/trocar-senha" element={<TrocarSenha />} />

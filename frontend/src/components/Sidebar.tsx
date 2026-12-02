@@ -38,6 +38,7 @@ const MENU_ADMIN: Grupo[] = [
       ["Inscrições", "how_to_reg", "/admin?aba=inscricoes"],
       ["Doações", "volunteer_activism", "/admin?aba=doacoes"],
       ["Notícias", "newspaper", "/admin?aba=noticias"],
+      ["Fórum", "forum", "/admin?aba=forum"],
     ],
   },
   { entradas: [["Meu perfil", "account_circle", "/perfil"]] },
@@ -56,6 +57,7 @@ const MENU_SITE: Grupo = {
   titulo: "Site",
   entradas: [
     ["Início", "home", "/"],
+    ["Fórum", "forum", "/forum"],
     ["Registrar doação", "recycling", "/doacao"],
     ["Quem nós somos", "diversity_3", "/quem-somos"],
     ["Fale conosco", "chat", "/fale-conosco"],

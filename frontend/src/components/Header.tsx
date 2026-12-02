@@ -32,20 +32,22 @@ export function Header() {
   const noticias: ItemNav = { chave: "noticias", label: "Notícias", href: "/#noticias", icone: "newspaper" };
   const painel: ItemNav = { chave: "painel", label: "Meu painel", href: hrefPainel, icone: "dashboard" };
   const quemSomos: ItemNav = { chave: "quem-somos", label: "Quem somos", href: "/quem-somos", icone: "group" };
+  const forum: ItemNav = { chave: "forum", label: "Fórum", href: "/forum", icone: "forum" };
   const fale: ItemNav = { chave: "fale-conosco", label: "Fale conosco", href: "/fale-conosco", icone: "chat" };
   const perfil: ItemNav = { chave: "perfil", label: "Meu perfil", href: "/perfil", icone: "person" };
 
-  const linksDesktop = logado ? (comPaineis ? [inicio, noticias, painel] : [inicio, noticias]) : [inicio, noticias, quemSomos, fale];
+  const linksDesktop = logado ? (comPaineis ? [inicio, noticias, forum, painel] : [inicio, noticias, forum]) : [inicio, noticias, forum, quemSomos, fale];
   const linksMobile = logado
     ? comPaineis
-      ? [inicio, noticias, painel, perfil, quemSomos, fale]
-      : [inicio, noticias, quemSomos, fale]
-    : [inicio, noticias, quemSomos, fale];
+      ? [inicio, noticias, forum, painel, perfil, quemSomos, fale]
+      : [inicio, noticias, forum, quemSomos, fale]
+    : [inicio, noticias, forum, quemSomos, fale];
   const itensConta = comPaineis ? [painel, perfil, quemSomos, fale] : [quemSomos, fale];
 
   function ativoItem(item: ItemNav) {
     if (item.chave === "inicio") return location.pathname === "/" && location.hash !== "#noticias";
     if (item.chave === "noticias") return location.pathname === "/" && location.hash === "#noticias";
+    if (item.chave === "forum") return location.pathname === "/forum" || location.pathname.startsWith("/forum/");
     return location.pathname === item.href;
   }
 

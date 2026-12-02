@@ -1,4 +1,4 @@
-import { buscarFoto } from "./api";
+import { buscarFoto, buscarFotoAutor } from "./api";
 
 /**
  * Cache em memoria das fotos baixadas. A chave sempre comeca por
@@ -26,7 +26,32 @@ export function manterSoFotosDe(uuidAtual: string): void {
   }
 }
 
+/** Miniaturas dos autores do forum, por `autorUuid`. */
+const cacheAutores = new Map<string, Promise<Blob | null>>();
+
+export function fotoAutorEmCache(autorUuid: string): Promise<Blob | null> {
+  let promessa = cacheAutores.get(autorUuid);
+  if (!promessa) {
+    promessa = buscarFotoAutor(autorUuid);
+    cacheAutores.set(autorUuid, promessa);
+    const propria = promessa;
+    const esquecer = () => {
+      // So apaga a propria entrada: um logout/login no meio pode ter posto outra no lugar.
+      if (cacheAutores.get(autorUuid) === propria) cacheAutores.delete(autorUuid);
+    };
+    propria.catch(esquecer);
+    // Sem foto (404) so vale por um minuto: a pessoa pode enviar uma foto depois.
+    propria
+      .then((blob) => {
+        if (blob === null) setTimeout(esquecer, 60_000);
+      })
+      .catch(() => {});
+  }
+  return promessa;
+}
+
 /** Login, logout: nada da sessao anterior sobra na memoria. */
 export function limparCacheFotos(): void {
   cache.clear();
+  cacheAutores.clear();
 }

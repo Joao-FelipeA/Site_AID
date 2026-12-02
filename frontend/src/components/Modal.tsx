@@ -23,7 +23,7 @@ export function Modal({ aberto, onFechar, titulo, corTitulo = "text-cyan", child
       <div className="anim-modal bg-panel border border-cyan/35 rounded-2xl p-6 w-full max-w-lg shadow-xl max-h-[90vh] overflow-y-auto">
         <div className="flex justify-between items-center mb-4">
           <h4 className={`font-sub text-lg ${corTitulo}`}>{titulo}</h4>
-          <button aria-label="Fechar" onClick={onFechar} className="text-gray-500 hover:text-white text-lg leading-none">
+          <button type="button" aria-label="Fechar" onClick={onFechar} className="text-gray-500 hover:text-white text-lg leading-none">
             &times;
           </button>
         </div>
