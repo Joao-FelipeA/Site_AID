@@ -10,3 +10,7 @@ forumRouter.get("/topicos", asyncHandler(c.listar));
 forumRouter.post("/topicos", asyncHandler(c.criarTopico));
 forumRouter.get("/topicos/:uuid", asyncHandler(c.obter));
 forumRouter.post("/topicos/:uuid/mensagens", asyncHandler(c.responder));
+forumRouter.put("/mensagens/:uuid", asyncHandler(c.editarMensagem));
+forumRouter.delete("/mensagens/:uuid", asyncHandler(c.apagarMensagem));
+forumRouter.post("/mensagens/:uuid/denunciar", asyncHandler(c.denunciarMensagem));
+forumRouter.get("/autores/:uuid/foto", asyncHandler(c.fotoDoAutor));

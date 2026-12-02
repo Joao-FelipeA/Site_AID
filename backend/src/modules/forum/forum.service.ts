@@ -2,6 +2,9 @@ import { EstadoMensagem, StatusTopico } from "@prisma/client";
 import { prisma } from "../../lib/prisma";
 import { AppError } from "../../lib/appError";
 import { criarLimitador } from "../../lib/limitador";
+import { Prisma } from "@prisma/client";
+import { lerArquivo } from "../planejamento/armazenamento";
+import { chavesDaFoto } from "../usuarios/foto";
 import { exigirPodeEscrever, nomeParaExibicao } from "./autor";
 
 export const TOPICOS_POR_PAGINA = 20;
@@ -183,4 +186,90 @@ export async function responder(autor: Autor, topicoUuid: string, texto: string)
     });
     return m.uuid;
   });
+}
+
+/**
+ * Mensagem do autor, ainda visivel. 404 se nao existe, 403 se e de outra pessoa,
+ * 409 se ja foi oculta ou removida.
+ */
+async function mensagemDoAutor(tx: Prisma.TransactionClient, uuid: string, usuarioUuid: string) {
+  const m = await tx.forumMensagem.findUnique({ where: { uuid } });
+  if (!m) throw new AppError(404, "Mensagem nao encontrada.");
+  if (m.autorUuid !== usuarioUuid) throw new AppError(403, "Voce so pode alterar as suas mensagens.");
+  if (m.estado !== EstadoMensagem.VISIVEL) throw new AppError(409, "Esta mensagem nao pode mais ser alterada.");
+  return m;
+}
+
+export async function editarMensagem(autor: Autor, uuid: string, texto: string): Promise<void> {
+  await prisma.$transaction(async (tx) => {
+    await mensagemDoAutor(tx, uuid, autor.id);
+    // Condicional: uma exclusao ou ocultacao simultanea faz o UPDATE nao achar a linha (409).
+    const { count } = await tx.forumMensagem.updateMany({
+      where: { uuid, autorUuid: autor.id, estado: EstadoMensagem.VISIVEL },
+      data: { texto, dtaEdicao: new Date() },
+    });
+    if (count === 0) throw new AppError(409, "Esta mensagem nao pode mais ser alterada.");
+  });
+}
+
+/**
+ * Apaga a mensagem do autor. O texto original e sobrescrito por vazio (o autor pediu
+ * para apagar: nada fica recuperavel pela API, nem para admin); o nome instantaneo fica.
+ * Mensagem inicial: se ha respostas vira REMOVIDA, senao o topico inteiro e excluido.
+ * A verificacao de respostas e a escrita ocorrem na mesma transacao, com a linha do
+ * topico travada (responder tambem a atualiza), entao nunca sobra resposta orfa.
+ */
+export async function apagarMensagem(autor: Autor, uuid: string): Promise<void> {
+  await prisma.$transaction(async (tx) => {
+    const previa = await tx.forumMensagem.findUnique({ where: { uuid }, select: { topicoUuid: true, ehPrimeira: true } });
+    if (!previa) throw new AppError(404, "Mensagem nao encontrada.");
+    if (previa.ehPrimeira) {
+      await tx.$queryRaw`SELECT uuid FROM forum_topico WHERE uuid = ${previa.topicoUuid} FOR UPDATE`;
+    }
+    const m = await mensagemDoAutor(tx, uuid, autor.id);
+    if (m.ehPrimeira) {
+      const respostas = await tx.forumMensagem.count({ where: { topicoUuid: m.topicoUuid, ehPrimeira: false } });
+      if (respostas === 0) {
+        await tx.forumTopico.deleteMany({ where: { uuid: m.topicoUuid } });
+        return;
+      }
+    }
+    const { count } = await tx.forumMensagem.updateMany({
+      where: { uuid, autorUuid: autor.id, estado: EstadoMensagem.VISIVEL },
+      data: { estado: EstadoMensagem.REMOVIDA, texto: "" },
+    });
+    if (count === 0) throw new AppError(409, "Esta mensagem nao pode mais ser alterada.");
+  });
+}
+
+/** Uma denuncia por pessoa; repetir e aceito em silencio. Mensagem oculta/removida nao recebe denuncia nova. */
+export async function denunciarMensagem(autor: Autor, uuid: string): Promise<void> {
+  const m = await prisma.forumMensagem.findUnique({ where: { uuid }, select: { autorUuid: true, estado: true } });
+  if (!m) throw new AppError(404, "Mensagem nao encontrada.");
+  if (m.autorUuid === autor.id) throw new AppError(400, "Voce nao pode denunciar a propria mensagem.");
+  if (m.estado !== EstadoMensagem.VISIVEL) return;
+  try {
+    await prisma.forumDenuncia.create({ data: { mensagemUuid: uuid, denuncianteUuid: autor.id } });
+  } catch (e) {
+    if (e instanceof Prisma.PrismaClientKnownRequestError) {
+      if (e.code === "P2002") return; // ja denunciou (inclusive em pedidos paralelos)
+      if (e.code === "P2003") throw new AppError(404, "Mensagem nao encontrada."); // apagada no meio
+    }
+    throw e;
+  }
+}
+
+/** Miniatura/foto de um autor: so conta existente, ativa e com foto; tudo mais e o mesmo 404. */
+export async function lerFotoDoAutor(uuid: string, tamanho: "mini" | "perfil"): Promise<Buffer> {
+  const naoEncontrada = () => new AppError(404, "Foto nao encontrada.");
+  const conta = await prisma.usuario.findFirst({
+    where: { uuid, arquivado: false, fotoChave: { not: null } },
+    select: { fotoChave: true },
+  });
+  if (!conta?.fotoChave) throw naoEncontrada();
+  try {
+    return await lerArquivo(chavesDaFoto(conta.fotoChave)[tamanho]);
+  } catch {
+    throw naoEncontrada();
+  }
 }

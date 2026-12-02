@@ -1,7 +1,7 @@
 import { Request, Response } from "express";
 import { AppError } from "../../lib/appError";
 import * as svc from "./forum.service";
-import { novaMensagemSchema, novoTopicoSchema, paginaDe } from "./forum.schema";
+import { editarMensagemSchema, novaMensagemSchema, novoTopicoSchema, paginaDe } from "./forum.schema";
 
 function topicoUuidDe(req: Request): string {
   const uuid = String(req.params.uuid);
@@ -37,4 +37,40 @@ export async function responder(req: Request, res: Response) {
   const dados = novaMensagemSchema.parse(req.body);
   svc.consumirCriacao(autor.id);
   res.status(201).json({ uuid: await svc.responder(autor, topicoUuid, dados.texto) });
+}
+
+function mensagemUuidDe(req: Request): string {
+  const uuid = String(req.params.uuid);
+  if (uuid.length > 60) throw new AppError(404, "Mensagem nao encontrada.");
+  return uuid;
+}
+
+// Editar, apagar e denunciar nao passam pelo limite de criacao.
+export async function editarMensagem(req: Request, res: Response) {
+  const autor = await svc.exigirPodeEscrever(req.usuario!.sub);
+  const dados = editarMensagemSchema.parse(req.body);
+  await svc.editarMensagem(autor, mensagemUuidDe(req), dados.texto);
+  res.status(204).send();
+}
+
+export async function apagarMensagem(req: Request, res: Response) {
+  const autor = await svc.exigirPodeEscrever(req.usuario!.sub);
+  await svc.apagarMensagem(autor, mensagemUuidDe(req));
+  res.status(204).send();
+}
+
+export async function denunciarMensagem(req: Request, res: Response) {
+  const autor = await svc.exigirPodeEscrever(req.usuario!.sub);
+  await svc.denunciarMensagem(autor, mensagemUuidDe(req));
+  res.status(204).send();
+}
+
+export async function fotoDoAutor(req: Request, res: Response) {
+  const uuid = String(req.params.uuid);
+  if (uuid.length > 60) throw new AppError(404, "Foto nao encontrada.");
+  const tamanho = req.query.tamanho === "mini" ? "mini" : "perfil";
+  const conteudo = await svc.lerFotoDoAutor(uuid, tamanho);
+  res.set({ "Content-Type": "image/webp", "Cache-Control": "private, max-age=300" });
+  res.vary("Authorization");
+  res.end(conteudo);
 }

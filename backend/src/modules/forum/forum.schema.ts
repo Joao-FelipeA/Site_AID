@@ -23,6 +23,8 @@ export const novaMensagemSchema = z.object({
   texto: texto(LIMITE_MENSAGEM, "Mensagem"),
 });
 
+export const editarMensagemSchema = novaMensagemSchema;
+
 /** Pagina ausente ou invalida vira 1. */
 export function paginaDe(valor: unknown): number {
   const n = typeof valor === "string" ? Number(valor) : 1;
