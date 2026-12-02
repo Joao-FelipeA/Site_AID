@@ -232,9 +232,11 @@ export function ForumTab({ mostrarMensagem }: { mostrarMensagem: MostrarMensagem
                     </button>
                   </>
                 )}
-                <button type="button" className={BOTAO_PERIGO} onClick={() => pedir({ tipo: "bloquearAutor", denuncia: d })}>
-                  Bloquear autor
-                </button>
+                {!d.autor.admin && (
+                  <button type="button" className={BOTAO_PERIGO} onClick={() => pedir({ tipo: "bloquearAutor", denuncia: d })}>
+                    Bloquear autor
+                  </button>
+                )}
               </div>
             </li>
           ))}
@@ -330,7 +332,7 @@ export function ForumTab({ mostrarMensagem }: { mostrarMensagem: MostrarMensagem
         )}
         {confirmacao?.tipo === "bloquearAutor" && (
           <p className="text-gray-300 break-words">
-            Bloquear {confirmacao.denuncia.autor.nome} de escrever no fórum? Ela continua podendo ler.
+            Bloquear {confirmacao.denuncia.autor.nome} de escrever no fórum? A pessoa continua podendo ler.
           </p>
         )}
         {confirmacao?.tipo === "fechar" && (

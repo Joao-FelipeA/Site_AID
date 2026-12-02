@@ -366,7 +366,7 @@ export async function ocultarMensagem(uuid: string): Promise<void> {
     }
     const m = await tx.forumMensagem.findUnique({ where: { uuid }, select: { estado: true } });
     if (!m) throw new AppError(404, "Mensagem nao encontrada.");
-    if (m.estado === EstadoMensagem.REMOVIDA) throw new AppError(409, "Mensagem ja removida pelo autor.");
+    if (m.estado === EstadoMensagem.REMOVIDA) throw new AppError(409, "Mensagem ja removida.");
     // Ja OCULTA: nada a mudar, mas denuncias antigas ainda abertas se resolvem.
     await tx.forumDenuncia.updateMany({ where: { mensagemUuid: uuid, resolvida: false }, data: { resolvida: true } });
   });
@@ -382,7 +382,7 @@ export async function restaurarMensagem(uuid: string): Promise<void> {
     if (count > 0) return;
     const m = await tx.forumMensagem.findUnique({ where: { uuid }, select: { estado: true } });
     if (!m) throw new AppError(404, "Mensagem nao encontrada.");
-    if (m.estado === EstadoMensagem.REMOVIDA) throw new AppError(409, "Mensagem ja removida pelo autor.");
+    if (m.estado === EstadoMensagem.REMOVIDA) throw new AppError(409, "Mensagem ja removida.");
     // Ja VISIVEL: restaurar tambem serve para descartar denuncias de uma mensagem denunciada sem motivo.
     await tx.forumDenuncia.updateMany({ where: { mensagemUuid: uuid, resolvida: false }, data: { resolvida: true } });
   });

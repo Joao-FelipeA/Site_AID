@@ -83,14 +83,11 @@ function Topico({ uuid }: { uuid: string }) {
   const depoisDeApagar = useCallback(
     (eraUnica: boolean) => {
       if (eraUnica && pagina === 1) {
-        // Sem respostas, apagar a mensagem inicial exclui o topico inteiro.
-        api
-          .get(`/forum/topicos/${encodeURIComponent(uuid)}`)
-          .then(recarregar)
-          .catch((e) => (e instanceof ApiError && e.status === 404 ? navigate("/forum") : recarregar()));
+        // Mensagem unica = sem respostas: apagar ou remover a inicial exclui o topico inteiro.
+        navigate("/forum");
       } else recarregar();
     },
-    [navigate, pagina, recarregar, uuid],
+    [navigate, pagina, recarregar],
   );
 
   return (
@@ -303,7 +300,7 @@ function ItemMensagem({ m, arquivada, admin, unica, aoErro, aoMudar, aoApagar, a
       } else if (confirmar === "bloquear") {
         await api.post(`${admBase}/bloquear-autor`);
         setConfirmar(null);
-        aoAviso(`${m.autor.nome} foi bloqueado de escrever no fórum.`);
+        aoAviso("Autor bloqueado de escrever no fórum.");
       } else {
         await api.post(`/forum/mensagens/${encodeURIComponent(m.uuid)}/denunciar`);
         setConfirmar(null);
@@ -336,7 +333,7 @@ function ItemMensagem({ m, arquivada, admin, unica, aoErro, aoMudar, aoApagar, a
     restaurar: "Restaurar esta mensagem? O texto original volta a aparecer para todas as pessoas.",
     ocultar: "Ocultar esta mensagem? Ela passa a aparecer como \"Mensagem ocultada pela moderação\" e só admins veem o original.",
     remover: "Remover esta mensagem? O texto é apagado de forma permanente e não pode ser recuperado.",
-    bloquear: `Bloquear ${m.autor.nome} de escrever no fórum? Ela continua podendo ler.`,
+    bloquear: `Bloquear ${m.autor.nome} de escrever no fórum? A pessoa continua podendo ler.`,
   } as const;
   const ROTULOS = {
     apagar: "Apagar",
@@ -440,9 +437,11 @@ function ItemMensagem({ m, arquivada, admin, unica, aoErro, aoMudar, aoApagar, a
                     <button type="button" className={BOTAO_PERIGO} onClick={() => abrirConfirmacao("remover")}>
                       Remover
                     </button>
-                    <button type="button" className={BOTAO_PERIGO} onClick={() => abrirConfirmacao("bloquear")}>
-                      Bloquear autor
-                    </button>
+                    {!m.autor.admin && (
+                      <button type="button" className={BOTAO_PERIGO} onClick={() => abrirConfirmacao("bloquear")}>
+                        Bloquear autor
+                      </button>
+                    )}
                   </>
                 )}
               </>
