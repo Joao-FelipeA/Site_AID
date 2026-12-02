@@ -47,7 +47,7 @@ export function Doacao() {
   }
 
   return (
-    <Layout largura="max-w-3xl">
+    <Layout publica largura="max-w-3xl">
       <CabecalhoPagina
         titulo="Registrar doação"
         descricao={

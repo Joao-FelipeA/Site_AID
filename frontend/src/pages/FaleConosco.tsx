@@ -4,7 +4,7 @@ import { Icone } from "../components/Icone";
 
 export function FaleConosco() {
   return (
-    <Layout largura="max-w-3xl">
+    <Layout publica largura="max-w-3xl">
       <CabecalhoPagina
         titulo="Fale conosco"
         descricao="Fale com a equipe do Projeto AID para tirar dúvidas, dar sugestões ou agendar a entrega de uma doação."

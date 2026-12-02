@@ -12,7 +12,7 @@ const ETAPAS = [
 
 export function QuemSomos() {
   return (
-    <Layout largura="max-w-4xl">
+    <Layout publica largura="max-w-4xl">
       <CabecalhoPagina titulo="Quem nós somos" />
 
       <section className="relative overflow-hidden rounded-2xl border border-cyan/35 p-7 md:p-9 bg-[radial-gradient(520px_240px_at_100%_0%,rgba(12,94,206,0.38),transparent_70%),linear-gradient(135deg,rgba(18,77,62,0.95),rgba(1,39,30,0.96))]">

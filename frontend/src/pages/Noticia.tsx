@@ -12,7 +12,7 @@ export function Noticia() {
   const { id = "" } = useParams();
 
   return (
-    <Layout largura="max-w-3xl">
+    <Layout publica largura="max-w-3xl">
       <Link to="/" className="flex w-fit items-center gap-1.5 text-sm text-cyan hover:underline">
         <Icone nome="arrow_back" className="text-[18px]" />
         Voltar ao início

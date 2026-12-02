@@ -50,7 +50,7 @@ export function Inicio() {
   }, [hash]);
 
   return (
-    <Layout largura="max-w-4xl">
+    <Layout publica largura="max-w-4xl">
       <section className="anim-escalonado relative overflow-hidden rounded-2xl border border-cyan/35 p-7 md:p-9 bg-[radial-gradient(520px_240px_at_100%_0%,rgba(12,94,206,0.38),transparent_70%),linear-gradient(135deg,rgba(18,77,62,0.95),rgba(1,39,30,0.96))]">
         <h1 className="font-headline text-3xl md:text-4xl font-semibold max-w-[20ch]">Tecnologia para quem mais precisa</h1>
         <p className="mt-4 max-w-[62ch] leading-relaxed text-gray-300">

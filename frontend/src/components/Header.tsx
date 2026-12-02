@@ -149,7 +149,13 @@ export function Header() {
           )}
 
           {logado && (
-            <div ref={contaRef} className="relative ml-1 lg:ml-3">
+            <div
+              ref={contaRef}
+              className="relative ml-1 lg:ml-3"
+              onBlur={(e) => {
+                if (contaAberta && !e.currentTarget.contains(e.relatedTarget as Node | null)) setContaAberta(false);
+              }}
+            >
               <button
                 ref={gatilhoRef}
                 type="button"
