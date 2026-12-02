@@ -1,4 +1,4 @@
-import type { Usuario } from "./types";
+import type { CodigoChamada, Usuario } from "./types";
 
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL ?? "http://localhost:3000";
 
@@ -194,3 +194,21 @@ export const api = {
     apiFetch<T>(caminho, { method: "PUT", body: JSON.stringify(body ?? {}) }),
   delete: <T>(caminho: string) => apiFetch<T>(caminho, { method: "DELETE" }),
 };
+
+export type TipoChamada = "aula" | "robotica";
+
+function caminhoChamada(tipo: TipoChamada, uuid: string): string {
+  return `${tipo === "robotica" ? "/aulas-robotica" : "/aulas"}/${uuid}/chamada`;
+}
+
+export function abrirChamada(tipo: TipoChamada, uuid: string): Promise<unknown> {
+  return api.post(`${caminhoChamada(tipo, uuid)}/abrir`);
+}
+
+export function fecharChamada(tipo: TipoChamada, uuid: string): Promise<unknown> {
+  return api.post(`${caminhoChamada(tipo, uuid)}/fechar`);
+}
+
+export function buscarCodigoChamada(tipo: TipoChamada, uuid: string): Promise<CodigoChamada> {
+  return api.get<CodigoChamada>(`${caminhoChamada(tipo, uuid)}/codigo`);
+}

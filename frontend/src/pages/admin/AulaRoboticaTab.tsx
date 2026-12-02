@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { Modal } from "../../components/Modal";
 import { SelectHorarioRobotica } from "../../components/SelectHorarioRobotica";
-import { api, ApiError } from "../../lib/api";
+import { abrirChamada, api, ApiError, fecharChamada } from "../../lib/api";
 import { formatarData } from "../../lib/diasSemana";
 import { labelHorarioRobotica, proximaSextaISO } from "../../lib/horarioRobotica";
 import type { AulaRobotica, AulaRoboticaComPresencas, HorarioRobotica, Usuario } from "../../lib/types";
@@ -21,7 +21,6 @@ interface ResultadoFinalizacao {
 type EstadoModal =
   | { tipo: "fechado" }
   | { tipo: "nova" }
-  | { tipo: "qrcode"; qrCodeDataUrl: string; url: string }
   | { tipo: "finalizada"; resultado: ResultadoFinalizacao }
   | { tipo: "presencas"; aula: AulaRobotica };
 
@@ -39,12 +38,22 @@ export function AulaRoboticaTab({ usuarios, mostrarMensagem }: Props) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  async function verQrCode(aula: AulaRobotica) {
+  async function abrirChamadaDe(aula: AulaRobotica) {
     try {
-      const resultado = await api.get<{ qrCodeDataUrl: string; url: string }>(`/aulas-robotica/${aula.uuid}/qrcode`);
-      setModal({ tipo: "qrcode", qrCodeDataUrl: resultado.qrCodeDataUrl, url: resultado.url });
+      await abrirChamada("robotica", aula.uuid);
+      await recarregar();
+      window.open(`/chamada/robotica/${aula.uuid}`, "_blank");
     } catch (e) {
-      mostrarMensagem(e instanceof ApiError ? e.message : "Falha ao gerar QR code.");
+      mostrarMensagem(e instanceof ApiError ? e.message : "Falha ao abrir a chamada.");
+    }
+  }
+
+  async function encerrarChamadaDe(aula: AulaRobotica) {
+    try {
+      await fecharChamada("robotica", aula.uuid);
+      await recarregar();
+    } catch (e) {
+      mostrarMensagem(e instanceof ApiError ? e.message : "Falha ao encerrar a chamada.");
     }
   }
 
@@ -82,8 +91,8 @@ export function AulaRoboticaTab({ usuarios, mostrarMensagem }: Props) {
       </div>
 
       <p className="text-xs text-gray-400 mb-4">
-        Robótica só acontece às sextas-feiras. Cada horário (13h/14h/15h/16h) tem sua própria capacidade e QR
-        code.
+        Robótica só acontece às sextas-feiras. Cada horário (13h/14h/15h/16h) tem sua própria capacidade e
+        chamada com QR que muda sozinho.
       </p>
 
       <div className="overflow-x-auto border border-purple-400/20 rounded-md bg-panel/50">
@@ -122,14 +131,39 @@ export function AulaRoboticaTab({ usuarios, mostrarMensagem }: Props) {
                         Aberta
                       </span>
                     )}
+                    {!aula.finalizada && aula.chamadaAberta && (
+                      <span className="ml-1 text-xs px-2 py-0.5 rounded-full bg-cyan/20 text-cyan border border-cyan/60">
+                        Chamada aberta
+                      </span>
+                    )}
                   </td>
                   <td className="px-4 py-2 text-right whitespace-nowrap">
-                    <button
-                      onClick={() => verQrCode(aula)}
-                      className="bg-cyan/10 text-ice text-xs px-2 py-1.5 border border-cyan/40 hover:bg-cyan hover:text-black transition-colors rounded"
-                    >
-                      QR
-                    </button>{" "}
+                    {!aula.finalizada && !aula.chamadaAberta && (
+                      <button
+                        onClick={() => abrirChamadaDe(aula)}
+                        className="bg-cyan/20 text-cyan text-xs px-2 py-1.5 border border-cyan hover:bg-cyan hover:text-black transition-colors rounded"
+                      >
+                        Abrir chamada
+                      </button>
+                    )}
+                    {!aula.finalizada && aula.chamadaAberta && (
+                      <>
+                        <a
+                          href={`/chamada/robotica/${aula.uuid}`}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="inline-block bg-cyan/20 text-cyan text-xs px-2 py-1.5 border border-cyan hover:bg-cyan hover:text-black transition-colors rounded"
+                        >
+                          Abrir telão
+                        </a>{" "}
+                        <button
+                          onClick={() => encerrarChamadaDe(aula)}
+                          className="bg-yellow-500/10 text-yellow-300 text-xs px-2 py-1.5 border border-yellow-500/60 hover:bg-yellow-400 hover:text-black transition-colors rounded"
+                        >
+                          Encerrar chamada
+                        </button>
+                      </>
+                    )}{" "}
                     <button
                       onClick={() => setModal({ tipo: "presencas", aula })}
                       className="bg-cyan/10 text-ice text-xs px-2 py-1.5 border border-cyan/40 hover:bg-cyan hover:text-black transition-colors rounded"
@@ -166,24 +200,6 @@ export function AulaRoboticaTab({ usuarios, mostrarMensagem }: Props) {
           await recarregar();
         }}
       />
-
-      {modal.tipo === "qrcode" && (
-        <Modal aberto onFechar={() => setModal({ tipo: "fechado" })} titulo="QR Code da Robótica" corTitulo="text-purple-300">
-          <div className="flex flex-col items-center gap-4">
-            <div className="bg-white p-4 rounded-2xl ">
-              <img src={modal.qrCodeDataUrl} alt="QR Code" className="w-64 h-64 object-contain" />
-            </div>
-            <p className="text-xs text-gray-400 break-all text-center">{modal.url}</p>
-            <button
-              type="button"
-              onClick={() => setModal({ tipo: "fechado" })}
-              className="w-full bg-gray-800 text-gray-300 border border-gray-600 hover:bg-gray-700 text-xs py-2 transition-colors rounded"
-            >
-              Fechar
-            </button>
-          </div>
-        </Modal>
-      )}
 
       {modal.tipo === "presencas" && (
         <PresencasRoboticaModal

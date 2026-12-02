@@ -63,7 +63,7 @@ export interface Aula {
   uuid: string;
   dataAula: string;
   diaAula: DiaSemana;
-  qrCodePresenca: string;
+  chamadaAberta: boolean;
   qtdAluno: number;
   qtdPresenca: number;
   finalizada: boolean;
@@ -75,7 +75,7 @@ export interface AulaRobotica {
   uuid: string;
   dataAula: string;
   horario: HorarioRobotica;
-  qrCodePresenca: string;
+  chamadaAberta: boolean;
   qtdAluno: number;
   qtdPresenca: number;
   finalizada: boolean;
@@ -210,4 +210,14 @@ export interface ResultadoImportacao {
   credenciais: CredencialImportacao[];
   linhasInvalidas: LinhaImportacaoInvalida[];
   relatorio: RelatorioImportacaoUsuario[];
+}
+
+/** Resposta de GET .../chamada/codigo (tela de projecao). */
+export interface CodigoChamada {
+  url: string;
+  expiraEm: string;
+  janelaSegundos: number;
+  agora: string;
+  presentes: number;
+  aberta: boolean;
 }

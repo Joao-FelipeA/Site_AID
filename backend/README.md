@@ -113,10 +113,25 @@ precisam de uma conta de servico:
   caia numa sexta-feira; tem QR code, presenca e frequencia proprios,
   espelhando o fluxo de `aula` mas sem sincronizar planilha (a robotica
   nao tem planilha de frequencia dedicada).
-- **QR code por aula**: `POST /aulas` cria uma aula para uma data
-  especifica (o dia da semana e derivado da data). `GET /aulas/:uuid/qrcode`
-  retorna o QR code (PNG base64) que os alunos escaneiam para chamar
-  `POST /aulas/:uuid/presenca`. `POST /aulas/:uuid/finalizar` fecha a aula,
+- **Chamada com QR rotativo**: `POST /aulas` cria uma aula para uma data
+  especifica (o dia da semana e derivado da data). O professor abre a
+  chamada com `POST /aulas/:uuid/chamada/abrir` (so em aula nao finalizada)
+  e a encerra com `.../chamada/fechar`; finalizar a aula tambem fecha. Com
+  a chamada aberta, `GET /aulas/:uuid/chamada/codigo` (admin) devolve
+  `{ url, expiraEm, janelaSegundos: 20, agora, presentes, aberta }`; o
+  telao (`/chamada/aula/:uuid` no frontend) desenha o QR no navegador e
+  pede o codigo novo a cada janela. Com a chamada fechada responde 409.
+  O codigo e derivado (HMAC-SHA256 do segredo, do uuid da aula e da janela
+  de 20 s), sem tabela nova; vale a janela atual e a anterior (20-40 s).
+  O aluno chama `POST /aulas/:uuid/presenca` com `{ token }`; erros:
+  409 "A chamada nao esta aberta.", 400 "QR vencido. Escaneie o QR da tela
+  de novo.", 400 "QR code invalido para esta aula.", 409 presenca ja
+  registrada, 403 (conta/aluno fora do dia) e 429 (limite de tentativas por
+  aluno). As rotas antigas `GET .../qrcode` (QR fixo) foram removidas; a
+  coluna `qr_code_presenca` continua no banco, sem uso na validacao.
+  Limite conhecido: um aluno dentro da sala pode mandar uma foto da tela a
+  um ausente dentro dos 20-40 s. O mesmo vale em `/aulas-robotica`.
+  `POST /aulas/:uuid/finalizar` fecha a aula,
   calcula quem compareceu/faltou, soma a frequencia dos presentes e
   sincroniza a planilha de frequencia. A planilha ganha 1 coluna nova por
   aula finalizada (nao por dia da semana fixo), entao o historico
@@ -219,15 +234,19 @@ arquivos antigos, e arquivar ou excluir o usuario tambem apaga a foto.
 | POST | /usuarios/:uuid/resetar-senha | admin | nova senha temporaria aleatoria (devolvida uma vez) |
 | GET/POST | /aulas | admin | listar / criar aula |
 | GET/PUT/DELETE | /aulas/:uuid | admin | detalhe / editar / remover |
-| GET | /aulas/:uuid/qrcode | admin | gerar QR code da aula |
-| POST | /aulas/:uuid/presenca | autenticado | aluno marca presenca via QR |
+| POST | /aulas/:uuid/chamada/abrir | admin | abre a chamada (aula nao finalizada) |
+| POST | /aulas/:uuid/chamada/fechar | admin | encerra a chamada |
+| GET | /aulas/:uuid/chamada/codigo | admin | codigo da janela atual, `expiraEm`, `agora` do servidor e presentes (409 se fechada) |
+| POST | /aulas/:uuid/presenca | autenticado | aluno marca presenca com o codigo do QR (`{ token }`) |
 | PUT | /aulas/:uuid/presenca-admin | admin | marca/desmarca presenca de um aluno sem QR (antes ou depois de finalizada) |
 | POST | /aulas/:uuid/finalizar | admin | fecha a aula e sincroniza frequencia |
 | POST | /aulas/sincronizar-frequencia | admin | forca resincronizar a planilha de frequencia sem finalizar aula |
 | GET/POST | /aulas-robotica | admin | listar / criar aula de robotica (data precisa ser sexta) |
 | GET/PUT/DELETE | /aulas-robotica/:uuid | admin | detalhe / editar / remover |
-| GET | /aulas-robotica/:uuid/qrcode | admin | gerar QR code da aula de robotica |
-| POST | /aulas-robotica/:uuid/presenca | autenticado | aluno marca presenca via QR |
+| POST | /aulas-robotica/:uuid/chamada/abrir | admin | abre a chamada da aula de robotica |
+| POST | /aulas-robotica/:uuid/chamada/fechar | admin | encerra a chamada |
+| GET | /aulas-robotica/:uuid/chamada/codigo | admin | codigo da janela atual (como em /aulas) |
+| POST | /aulas-robotica/:uuid/presenca | autenticado | aluno marca presenca com o codigo do QR (`{ token }`) |
 | PUT | /aulas-robotica/:uuid/presenca-admin | admin | marca/desmarca presenca de um aluno sem QR (antes ou depois de finalizada) |
 | POST | /aulas-robotica/:uuid/finalizar | admin | fecha a aula de robotica |
 | POST | /doacoes | publico | criar doacao + materiais (sem login) |

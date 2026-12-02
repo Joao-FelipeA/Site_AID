@@ -21,11 +21,23 @@ capacidade limitada, e gestão de doações de equipamentos.
   (13h/14h/15h/16h, sempre às sextas). Mesma lógica de capacidade e
   realocação dos dias normais, só que com 1 única opção em vez de 2.
   Presença também é por QR code, num fluxo paralelo ao das aulas normais.
-- **Presença via QR code**: cada aula (normal ou de robótica) gerada tem
-  um QR code único; o aluno escaneia e confirma presença. Ao finalizar a
-  aula, o sistema calcula quem veio e quem faltou, soma a frequência dos
-  presentes, e sincroniza uma planilha de frequência (célula
-  verde/vermelha por dia) para as aulas normais.
+- **Presença via QR code rotativo**: o professor clica em "Abrir chamada"
+  na aula (ou no horário de robótica) e o sistema abre o telão em tela
+  cheia, para projetar na sala. O QR **muda a cada 20 segundos** e cada
+  código vale por 20 a 40 s (o atual e o anterior); um link repassado a
+  quem está fora da sala já chega vencido. O aluno escaneia, entra (se
+  preciso) e a presença é confirmada sozinha, sem botão. O professor
+  encerra pelo telão ou pelo botão "Encerrar chamada" da aba; finalizar a
+  aula também encerra a chamada. Ao finalizar a aula, o sistema calcula
+  quem veio e quem faltou, soma a frequência dos presentes, e sincroniza
+  uma planilha de frequência (célula verde/vermelha por dia) para as aulas
+  normais. Não há tabela nova: o código é derivado por HMAC do segredo, da
+  aula e da janela de tempo. `PRESENCA_SECRET` é opcional (mínimo 32
+  caracteres, diferente do `JWT_SECRET`); sem ela o segredo é derivado do
+  `JWT_SECRET`. **Limite conhecido**: um aluno que está na sala pode
+  mandar uma foto da tela a um colega ausente dentro dos 20 a 40 s; se
+  isso virar problema, o próximo passo é somar checagem de Wi-Fi ou
+  localização. As rotas antigas `GET .../qrcode` (QR fixo) foram removidas.
 - **Doações**: qualquer pessoa registra uma doação (nome, contato,
   materiais) sem precisar de conta. Cada material vira um registro
   próprio. Toda alteração sincroniza uma planilha de doações.
@@ -92,9 +104,9 @@ de `DATABASE_URL`. Veja `backend/.env.example` para o formato de cada uma.
 | Tabela | Descrição |
 | --- | --- |
 | `usuario` | Alunos e admins. Guarda as 2 opções de dia pedidas, o dia final atribuído e a origem (1ª opção / 2ª opção / realocado), além do interesse/horário de robótica (opcional) |
-| `aula` | Uma sessão de aula normal numa data específica, com QR code próprio |
+| `aula` | Uma sessão de aula normal numa data específica, com chamada por QR rotativo |
 | `presenca` | Registro de quem confirmou presença em qual aula |
-| `aula_robotica` | Uma sessão de robótica numa sexta-feira, num dos 4 horários, com QR code próprio |
+| `aula_robotica` | Uma sessão de robótica numa sexta-feira, num dos 4 horários, com chamada por QR rotativo |
 | `presenca_robotica` | Registro de quem confirmou presença em qual aula de robótica |
 | `doacao` | Dados do doador |
 | `material_doado` | Cada item doado, vinculado a uma doação |

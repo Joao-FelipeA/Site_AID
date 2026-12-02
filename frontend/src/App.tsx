@@ -8,6 +8,7 @@ import { Dashboard } from "./pages/Dashboard";
 import { Perfil } from "./pages/Perfil";
 import { PresencaConfirmar } from "./pages/PresencaConfirmar";
 import { PresencaConfirmarRobotica } from "./pages/PresencaConfirmarRobotica";
+import { Chamada } from "./pages/Chamada";
 import { Doacao } from "./pages/Doacao";
 import { QuemSomos } from "./pages/QuemSomos";
 import { FaleConosco } from "./pages/FaleConosco";
@@ -36,6 +37,7 @@ export function App() {
 
         <Route element={<AdminRoute />}>
           <Route path="/admin" element={<AdminDashboard />} />
+          <Route path="/chamada/:tipo/:uuid" element={<Chamada />} />
           <Route path="/planejamento" element={<PlanejamentoPage />} />
         </Route>
       </Route>
