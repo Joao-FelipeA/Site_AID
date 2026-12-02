@@ -6,6 +6,18 @@ export type HorarioRobotica = "H13" | "H14" | "H15" | "H16";
 
 export type OrigemHorarioRobotica = "PEDIDO" | "REALOCADO";
 
+/** Manchete de site externo (so titulo, fonte, data e link). */
+export interface NoticiaExterna {
+  id: number;
+  fonte: string;
+  titulo: string;
+  link: string;
+  publicadaEm: string;
+}
+export interface NoticiaExternaAdmin extends NoticiaExterna {
+  oculta: boolean;
+}
+
 export type NivelFaltas = "ok" | "atencao" | "limite" | "excedido";
 
 export interface ResumoFaltas {
