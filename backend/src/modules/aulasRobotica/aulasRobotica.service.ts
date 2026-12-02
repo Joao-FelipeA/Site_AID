@@ -75,6 +75,7 @@ export async function marcarPresencaRobotica(aulaUuid: string, usuarioUuid: stri
   }
 
   const usuario = await prisma.usuario.findUniqueOrThrow({ where: { uuid: usuarioUuid } });
+  if (usuario.arquivado) throw new AppError(403, "Conta arquivada: nao participa das aulas.");
   if (usuario.horarioRobotica !== aula.horario) {
     throw new AppError(403, "Voce nao esta matriculado neste horario de robotica.");
   }
@@ -102,6 +103,7 @@ export async function definirPresencaRoboticaAdmin(aulaUuid: string, usuarioUuid
   const aula = await prisma.aulaRobotica.findUniqueOrThrow({ where: { uuid: aulaUuid } });
   const usuario = await prisma.usuario.findUniqueOrThrow({ where: { uuid: usuarioUuid } });
 
+  if (usuario.arquivado) throw new AppError(403, "Conta arquivada: nao participa das aulas.");
   if (usuario.horarioRobotica !== aula.horario) {
     throw new AppError(403, "Aluno nao matriculado neste horario de robotica.");
   }

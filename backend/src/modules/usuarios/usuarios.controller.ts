@@ -81,6 +81,14 @@ export async function remover(req: Request, res: Response): Promise<void> {
   res.status(204).send();
 }
 
+export async function arquivar(req: Request, res: Response): Promise<void> {
+  res.json(sanitizar(await usuariosService.arquivarUsuario(req.params.uuid)));
+}
+
+export async function reativar(req: Request, res: Response): Promise<void> {
+  res.json(sanitizar(await usuariosService.reativarUsuario(req.params.uuid)));
+}
+
 export async function substituirDia(req: Request, res: Response): Promise<void> {
   const { diaPedido1, diaPedido2 } = substituirDiaAulaSchema.parse(req.body);
   const { usuario, resultado } = await usuariosService.substituirDiaAula(req.params.uuid, diaPedido1, diaPedido2);

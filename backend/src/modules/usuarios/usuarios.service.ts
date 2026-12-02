@@ -14,6 +14,8 @@ import {
   OcupacaoPorHorario,
   ResultadoAlocacaoRobotica,
 } from "../../services/alocacaoRobotica";
+import { removerArquivo } from "../planejamento/armazenamento";
+import { transacao, Tx } from "../planejamento/semestres.service";
 import { CriarUsuarioInput, AtualizarUsuarioInput } from "./usuarios.schema";
 
 type ClientOuTx = PrismaClient | Prisma.TransactionClient;
@@ -258,6 +260,53 @@ export async function substituirRobotica(uuid: string, interesse: boolean, horar
 
     return { usuario, resultado: resultados[0] };
   });
+}
+
+/**
+ * Arquiva contas de alunos ainda ativas: libera o dia de aula e o horario de
+ * robotica (e seus pedidos) e solta a foto. Administradores nunca sao
+ * arquivados. `chavesDeFoto` recebe as fotos a apagar: quem chama as apaga
+ * (removerArquivo) so depois que a transacao confirmar.
+ */
+export async function arquivarUsuarios(tx: Tx, uuids: string[], chavesDeFoto: string[] = []): Promise<number> {
+  const alvos = await tx.usuario.findMany({
+    where: { uuid: { in: uuids }, eAdmin: false, arquivado: false },
+    select: { uuid: true, fotoChave: true },
+  });
+  if (alvos.length === 0) return 0;
+
+  await tx.usuario.updateMany({
+    where: { uuid: { in: alvos.map((a) => a.uuid) } },
+    data: {
+      arquivado: true,
+      arquivadoEm: new Date(),
+      diaPedido1: null,
+      diaPedido2: null,
+      diaAula: null,
+      origemDiaAula: null,
+      interesseRobotica: false,
+      horarioRoboticaPedido: null,
+      horarioRobotica: null,
+      origemHorarioRobotica: null,
+      fotoChave: null,
+    },
+  });
+  for (const a of alvos) if (a.fotoChave) chavesDeFoto.push(a.fotoChave);
+  return alvos.length;
+}
+
+export async function arquivarUsuario(uuid: string) {
+  const alvo = await prisma.usuario.findUniqueOrThrow({ where: { uuid } });
+  if (alvo.eAdmin) throw new AppError(400, "Administrador nao pode ser arquivado.");
+  const fotos: string[] = [];
+  await transacao((tx) => arquivarUsuarios(tx, [uuid], fotos));
+  await Promise.all(fotos.map(removerArquivo));
+  return prisma.usuario.findUniqueOrThrow({ where: { uuid } });
+}
+
+/** Devolve o acesso; o dia de aula e atribuido depois. */
+export function reativarUsuario(uuid: string) {
+  return prisma.usuario.update({ where: { uuid }, data: { arquivado: false, arquivadoEm: null } });
 }
 
 export async function login(rgm: string, senhaPlana: string) {

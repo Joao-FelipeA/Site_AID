@@ -29,6 +29,14 @@ function formatarDataCurta(data: Date): string {
   return data.toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit", year: "numeric" });
 }
 
+/** Alunos que entram na planilha: contas arquivadas ficam de fora. */
+export function selecionarAlunosFrequencia() {
+  return prisma.usuario.findMany({
+    where: { eAdmin: false, arquivado: false },
+    orderBy: { nome: "asc" },
+  });
+}
+
 /**
  * Reconstroi a planilha de frequencia inteira: uma linha por aluno, e uma
  * coluna por AULA NORMAL JA FINALIZADA (nao por dia da semana fixo) - a
@@ -43,10 +51,7 @@ export async function sincronizarPlanilhaFrequencia(): Promise<void> {
   const spreadsheetId = env.google.planilhaFrequenciaId;
   if (!spreadsheetId) return;
 
-  const usuarios = await prisma.usuario.findMany({
-    where: { eAdmin: false },
-    orderBy: { nome: "asc" },
-  });
+  const usuarios = await selecionarAlunosFrequencia();
 
   const aulasFinalizadas = await prisma.aula.findMany({
     where: { finalizada: true },

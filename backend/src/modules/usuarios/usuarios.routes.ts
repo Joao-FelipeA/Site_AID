@@ -21,4 +21,6 @@ usuariosRouter.delete("/:uuid", exigirAdmin, asyncHandler(usuariosController.rem
 usuariosRouter.put("/:uuid/dias-aula", exigirAdmin, asyncHandler(usuariosController.substituirDia));
 usuariosRouter.put("/:uuid/robotica", exigirAdmin, asyncHandler(usuariosController.substituirRobotica));
 usuariosRouter.post("/:uuid/resetar-senha", exigirAdmin, asyncHandler(usuariosController.resetarSenha));
+usuariosRouter.post("/:uuid/arquivar", exigirAdmin, asyncHandler(usuariosController.arquivar));
+usuariosRouter.post("/:uuid/reativar", exigirAdmin, asyncHandler(usuariosController.reativar));
 usuariosRouter.post("/importar", exigirAdmin, asyncHandler(usuariosController.importar));

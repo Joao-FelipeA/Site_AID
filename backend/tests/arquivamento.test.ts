@@ -1,0 +1,159 @@
+import { describe, it, before, beforeEach } from "node:test";
+import assert from "node:assert/strict";
+import ExcelJS from "exceljs";
+import { baixarBytes, chamar, criarConta, usarServidor } from "./helpers";
+import { prisma } from "../src/lib/prisma";
+import { selecionarAlunosFrequencia } from "../src/services/frequenciaSheetService";
+
+usarServidor();
+
+let admin = "";
+let adminUuid = "";
+before(async () => {
+  const conta = await criarConta({ eAdmin: true });
+  admin = conta.token;
+  adminUuid = conta.usuario.uuid;
+});
+
+let n = 0;
+async function alunoMatriculado(nome = "Aluno Arq") {
+  const conta = await criarConta({ nome });
+  await prisma.usuario.update({
+    where: { uuid: conta.usuario.uuid },
+    data: {
+      diaAula: "TERCA",
+      diaPedido1: "TERCA",
+      diaPedido2: "QUARTA",
+      origemDiaAula: "PRIMEIRA_OPCAO",
+      interesseRobotica: true,
+      horarioRoboticaPedido: "H14",
+      horarioRobotica: "H14",
+      fotoChave: "foto-arq.png",
+    },
+  });
+  return conta;
+}
+
+async function aulaDeTerca(finalizada = false) {
+  n += 1;
+  return prisma.aula.create({
+    data: { dataAula: new Date(), diaAula: "TERCA", qrCodePresenca: `qr-arq-${Date.now()}-${n}`, finalizada },
+  });
+}
+
+describe("arquivamento de contas", () => {
+  beforeEach(async () => {
+    await prisma.presenca.deleteMany();
+    await prisma.aula.deleteMany();
+    await prisma.usuario.deleteMany({ where: { eAdmin: false } });
+  });
+
+  it("arquivar libera vaga e limpa matricula", async () => {
+    const a = await alunoMatriculado();
+    const antes = await prisma.usuario.count({ where: { diaAula: "TERCA" } });
+    const r = await chamar("POST", `/usuarios/${a.usuario.uuid}/arquivar`, { token: admin });
+    assert.equal(r.status, 200);
+    assert.equal(r.corpo.senha, undefined);
+    const g = await chamar("GET", `/usuarios/${a.usuario.uuid}`, { token: admin });
+    assert.equal(g.corpo.arquivado, true);
+    assert.ok(g.corpo.arquivadoEm);
+    for (const campo of ["diaAula", "diaPedido1", "diaPedido2", "origemDiaAula", "horarioRobotica", "horarioRoboticaPedido", "origemHorarioRobotica", "fotoChave"]) {
+      assert.equal(g.corpo[campo], null, campo);
+    }
+    assert.equal(g.corpo.interesseRobotica, false);
+    assert.equal(await prisma.usuario.count({ where: { diaAula: "TERCA" } }), antes - 1);
+  });
+
+  it("administrador nao e arquivado; repetir arquivar e reativar conta ativa nao da erro", async () => {
+    const r = await chamar("POST", `/usuarios/${adminUuid}/arquivar`, { token: admin });
+    assert.equal(r.status, 400);
+    assert.equal((await prisma.usuario.findUniqueOrThrow({ where: { uuid: adminUuid } })).arquivado, false);
+
+    const a = await alunoMatriculado();
+    assert.equal((await chamar("POST", `/usuarios/${a.usuario.uuid}/arquivar`, { token: admin })).status, 200);
+    const primeira = (await prisma.usuario.findUniqueOrThrow({ where: { uuid: a.usuario.uuid } })).arquivadoEm;
+    assert.equal((await chamar("POST", `/usuarios/${a.usuario.uuid}/arquivar`, { token: admin })).status, 200);
+    const segunda = (await prisma.usuario.findUniqueOrThrow({ where: { uuid: a.usuario.uuid } })).arquivadoEm;
+    assert.equal(segunda?.getTime(), primeira?.getTime());
+
+    const b = await criarConta();
+    assert.equal((await chamar("POST", `/usuarios/${b.usuario.uuid}/reativar`, { token: admin })).status, 200);
+    assert.equal((await prisma.usuario.findUniqueOrThrow({ where: { uuid: b.usuario.uuid } })).arquivado, false);
+  });
+
+  it("arquivado entra e ve o perfil, mas nao marca presenca", async () => {
+    const a = await alunoMatriculado();
+    await chamar("POST", `/usuarios/${a.usuario.uuid}/arquivar`, { token: admin });
+    const aula = await aulaDeTerca();
+
+    const login = await chamar("POST", "/auth/login", { corpo: { rgm: a.rgm, senha: "senha-de-teste-1" } });
+    assert.equal(login.status, 200);
+    const me = await chamar("GET", "/usuarios/me", { token: a.token });
+    assert.equal(me.status, 200);
+    assert.equal(me.corpo.arquivado, true);
+
+    const p = await chamar("POST", `/aulas/${aula.uuid}/presenca`, { token: a.token, corpo: { token: aula.qrCodePresenca } });
+    assert.equal(p.status, 403);
+    assert.match(p.corpo.message ?? p.corpo.mensagem ?? p.corpo.erro ?? JSON.stringify(p.corpo), /arquivada/);
+    const pa = await chamar("PUT", `/aulas/${aula.uuid}/presenca-admin`, {
+      token: admin,
+      corpo: { usuarioUuid: a.usuario.uuid, presente: true },
+    });
+    assert.equal(pa.status, 403);
+    assert.match(JSON.stringify(pa.corpo), /arquivada/);
+  });
+
+  it("arquivado nao entra em contagens nem na planilha", async () => {
+    const a = await alunoMatriculado("Aluno Arq Z");
+    const b = await alunoMatriculado("Aluno Arq Y");
+    await chamar("POST", `/usuarios/${a.usuario.uuid}/arquivar`, { token: admin });
+
+    const criada = await chamar("POST", "/aulas", { token: admin, corpo: { dataAula: "2027-03-02T15:00:00.000Z" } });
+    assert.equal(criada.status, 201);
+    assert.equal(criada.corpo.qtdAluno, 1);
+
+    const fin = await chamar("POST", `/aulas/${criada.corpo.uuid}/finalizar`, { token: admin });
+    assert.equal(fin.status, 200);
+    assert.deepEqual(fin.corpo.ausentes.map((u: any) => u.uuid), [b.usuario.uuid]);
+
+    const lista = await selecionarAlunosFrequencia();
+    assert.deepEqual(lista.map((u) => u.uuid), [b.usuario.uuid]);
+  });
+
+  it("exportacao do semestre exclui arquivados de Frequencia e Alunos", async () => {
+    const a = await alunoMatriculado("Aluno Arq Fora");
+    const b = await alunoMatriculado("Aluno Arq Dentro");
+    await aulaDeTerca(true);
+    await chamar("POST", `/usuarios/${a.usuario.uuid}/arquivar`, { token: admin });
+
+    const r = await baixarBytes("/exportacao/semestre.xlsx", admin);
+    assert.equal(r.status, 200);
+    const livro = new ExcelJS.Workbook();
+    await livro.xlsx.load(r.bytes);
+    for (const nome of ["Frequência", "Alunos"]) {
+      const planilha = livro.getWorksheet(nome)!;
+      const nomes = planilha.getRows(2, planilha.rowCount - 1)!.map((l) => String((l.values as any[])[2]));
+      assert.ok(nomes.includes("Aluno Arq Dentro"), nome);
+      assert.ok(!nomes.includes("Aluno Arq Fora"), nome);
+    }
+    assert.ok(b.usuario.uuid);
+  });
+
+  it("reativar devolve o acesso sem vaga", async () => {
+    const a = await alunoMatriculado();
+    await chamar("POST", `/usuarios/${a.usuario.uuid}/arquivar`, { token: admin });
+    const r = await chamar("POST", `/usuarios/${a.usuario.uuid}/reativar`, { token: admin });
+    assert.equal(r.status, 200);
+    assert.equal(r.corpo.arquivado, false);
+    assert.equal(r.corpo.arquivadoEm, null);
+    assert.equal(r.corpo.diaAula, null);
+    assert.equal(r.corpo.senha, undefined);
+  });
+
+  it("so admin arquivam", async () => {
+    const a = await alunoMatriculado();
+    const outro = await criarConta();
+    assert.equal((await chamar("POST", `/usuarios/${a.usuario.uuid}/arquivar`, { token: outro.token })).status, 403);
+    assert.equal((await chamar("POST", `/usuarios/${a.usuario.uuid}/reativar`, { token: outro.token })).status, 403);
+  });
+});
