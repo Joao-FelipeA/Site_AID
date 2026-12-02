@@ -82,8 +82,9 @@ model Usuario {
   dtaCriacao             DateTime               @default(now()) @map("dta_criacao")
   dtaAtualizacao         DateTime               @updatedAt @map("dta_atualizacao")
 
-  presencas        Presenca[]
+  presencas         Presenca[]
   presencasRobotica PresencaRobotica[]
+  forumMensagens    ForumMensagem[]
 
   @@map("usuario")
 }
@@ -456,4 +457,73 @@ model ConfiguracaoInscricao {
   dtaAtualizacao DateTime @default(now()) @updatedAt @map("dta_atualizacao")
 
   @@map("configuracao_inscricao")
+}
+
+enum StatusTopico {
+  ABERTO
+  FECHADO
+}
+
+enum EstadoMensagem {
+  VISIVEL
+  OCULTA
+  REMOVIDA
+}
+
+model ForumTopico {
+  uuid               String       @id @default(uuid())
+  titulo             String
+  status             StatusTopico @default(ABERTO)
+  dtaCriacao         DateTime     @default(now()) @map("dta_criacao")
+  dtaUltimaAtividade DateTime     @default(now()) @map("dta_ultima_atividade")
+
+  mensagens ForumMensagem[]
+
+  @@index([dtaUltimaAtividade(sort: Desc)])
+  @@map("forum_topico")
+}
+
+// autor_nome/autor_rgm/autor_admin sao instantaneos da criacao: a mensagem
+// sobrevive a exclusao da conta (autor_uuid vira nulo). autor_rgm nunca sai em resposta.
+model ForumMensagem {
+  uuid       String         @id @default(uuid())
+  topicoUuid String         @map("topico_uuid")
+  autorUuid  String?        @map("autor_uuid")
+  autorRgm   String         @map("autor_rgm")
+  autorNome  String         @map("autor_nome")
+  autorAdmin Boolean        @default(false) @map("autor_admin")
+  texto      String
+  ehPrimeira Boolean        @default(false) @map("eh_primeira")
+  estado     EstadoMensagem @default(VISIVEL)
+  dtaCriacao DateTime       @default(now()) @map("dta_criacao")
+  dtaEdicao  DateTime?      @map("dta_edicao")
+
+  topico    ForumTopico     @relation(fields: [topicoUuid], references: [uuid], onDelete: Cascade)
+  autor     Usuario?        @relation(fields: [autorUuid], references: [uuid], onDelete: SetNull)
+  denuncias ForumDenuncia[]
+
+  @@index([topicoUuid, dtaCriacao])
+  @@map("forum_mensagem")
+}
+
+model ForumDenuncia {
+  uuid            String   @id @default(uuid())
+  mensagemUuid    String   @map("mensagem_uuid")
+  denuncianteUuid String   @map("denunciante_uuid")
+  dtaCriacao      DateTime @default(now()) @map("dta_criacao")
+  resolvida       Boolean  @default(false)
+
+  mensagem ForumMensagem @relation(fields: [mensagemUuid], references: [uuid], onDelete: Cascade)
+
+  @@unique([mensagemUuid, denuncianteUuid])
+  @@map("forum_denuncia")
+}
+
+// Bloqueio pelo RGM: vale mesmo se a conta for excluida e recriada.
+model ForumBloqueio {
+  rgm          String   @id
+  dtaCriacao   DateTime @default(now()) @map("dta_criacao")
+  bloqueadoPor String   @map("bloqueado_por")
+
+  @@map("forum_bloqueio")
 }

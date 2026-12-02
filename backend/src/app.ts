@@ -10,6 +10,7 @@ import { exportacaoRouter } from "./modules/exportacao/exportacao.routes";
 import { adminNoticiasExternasRouter, noticiasExternasRouter } from "./modules/noticiasExternas/noticiasExternas.routes";
 import { adminNoticiasRouter, noticiasRouter } from "./modules/noticias/noticias.routes";
 import { adminInscricoesRouter, inscricoesRouter } from "./modules/inscricoes/inscricoes.routes";
+import { forumRouter } from "./modules/forum/forum.routes";
 import { errorHandler } from "./middlewares/errorHandler";
 
 export const app = express();
@@ -40,5 +41,6 @@ app.use("/noticias", noticiasRouter);
 app.use("/admin-noticias", adminNoticiasRouter);
 app.use("/inscricoes", inscricoesRouter);
 app.use("/admin-inscricoes", adminInscricoesRouter);
+app.use("/forum", forumRouter);
 
 app.use(errorHandler);

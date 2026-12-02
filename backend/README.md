@@ -290,6 +290,10 @@ arquivos antigos, e arquivar ou excluir o usuario tambem apaga a foto.
 | PUT/DELETE | /admin-noticias/:id | admin | editar, publicar ou despublicar / excluir |
 | POST | /admin-noticias/imagens | admin | enviar imagem; devolve `{ chave }` |
 | GET | /admin-noticias/:id/imagem | admin | imagem de qualquer noticia, inclusive rascunho |
+| GET | /forum/topicos?pagina= | logado | topicos por atividade recente, 20 por pagina, com autor (`"Maria S."`), respostas e `autorUuid` (so se a conta esta ativa e tem foto) |
+| POST | /forum/topicos | aluno ativo ou admin, nao bloqueado | cria topico + mensagem inicial (`{ titulo, texto }`; titulo ate 150, texto ate 5.000) |
+| GET | /forum/topicos/:uuid?pagina= | logado | mensagens em ordem, 50 por pagina; ocultas/removidas viram texto de aviso (o admin recebe `textoOriginal` das ocultas) |
+| POST | /forum/topicos/:uuid/mensagens | aluno ativo ou admin, nao bloqueado | responde (`{ texto }`); topico fechado: 409 |
 
 ## Inscricoes no frontend
 
@@ -304,6 +308,20 @@ O link `wa.me` deixa a senha no historico do navegador do admin: use o seu propr
 **Defina `TRUST_PROXY=1` no Render** para o limite por IP valer
 por visitante. O texto de privacidade do formulario e **provisorio** e precisa
 ser confirmado com a instituicao (texto, prazo de guarda e menores).
+
+## Forum (backend)
+
+Modulo `modules/forum`. Tudo exige sessao (visitante: 401). Le quem esta logado,
+inclusive conta arquivada ou bloqueada; escreve so conta ativa cujo RGM nao esta em
+`forum_bloqueio` (senao 403: "Conta arquivada: nao pode escrever no forum." ou
+"Voce nao pode escrever no forum."). Texto sempre devolvido como texto puro.
+Limite: 6 criacoes (topicos + respostas) a cada 5 minutos por conta (429), contado
+so depois de a requisicao ser valida. Cada mensagem guarda um instantaneo do autor
+(`autor_nome` no formato "Maria S.", `autor_rgm`, `autor_admin`): o RGM existe so no
+banco e nunca sai em resposta. `autor_uuid` tem chave estrangeira `ON DELETE SET NULL`:
+excluir a conta mantem a mensagem, com o nome exibido e sem foto. Migracao
+`20261208000000_forum` (so acrescenta tabelas e enums: `forum_topico`, `forum_mensagem`,
+`forum_denuncia`, `forum_bloqueio`).
 
 ## Scripts
 
