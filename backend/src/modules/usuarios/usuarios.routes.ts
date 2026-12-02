@@ -1,7 +1,8 @@
-import { Router } from "express";
+import express, { Router } from "express";
 import { asyncHandler } from "../../lib/asyncHandler";
 import { autenticar, exigirAdmin } from "../../middlewares/auth";
 import * as usuariosController from "./usuarios.controller";
+import { LIMITE_FOTO } from "./foto";
 
 export const authRouter = Router();
 authRouter.post("/login", asyncHandler(usuariosController.login));
@@ -11,6 +12,14 @@ export const usuariosRouter = Router();
 usuariosRouter.use(autenticar);
 
 usuariosRouter.get("/me", asyncHandler(usuariosController.obterPerfil));
+usuariosRouter.put("/me", asyncHandler(usuariosController.atualizarPerfil));
+usuariosRouter.put(
+  "/me/foto",
+  express.raw({ type: "application/octet-stream", limit: LIMITE_FOTO }),
+  asyncHandler(usuariosController.enviarFoto),
+);
+usuariosRouter.get("/me/foto", asyncHandler(usuariosController.obterFoto));
+usuariosRouter.delete("/me/foto", asyncHandler(usuariosController.removerFoto));
 usuariosRouter.put("/me/senha", asyncHandler(usuariosController.alterarSenha));
 
 usuariosRouter.get("/", exigirAdmin, asyncHandler(usuariosController.listar));

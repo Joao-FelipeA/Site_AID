@@ -2,6 +2,7 @@ import { Request, Response } from "express";
 import { AppError } from "../../lib/appError";
 import {
   alterarSenhaSchema,
+  atualizarPerfilSchema,
   atualizarUsuarioSchema,
   criarUsuarioSchema,
   esqueciSenhaSchema,
@@ -69,6 +70,33 @@ export async function obterPerfil(req: Request, res: Response): Promise<void> {
   const usuario = await usuariosService.obterUsuarioPorId(req.usuario.sub);
   const faltas = await calcularFaltas([usuario]);
   res.json({ ...sanitizar(usuario), faltas: faltas.get(usuario.uuid) });
+}
+
+export async function atualizarPerfil(req: Request, res: Response): Promise<void> {
+  if (!req.usuario) throw new AppError(401, "Nao autenticado.");
+  const dados = atualizarPerfilSchema.parse(req.body);
+  res.json(sanitizar(await usuariosService.atualizarPerfilProprio(req.usuario.sub, dados)));
+}
+
+export async function enviarFoto(req: Request, res: Response): Promise<void> {
+  if (!req.usuario) throw new AppError(401, "Nao autenticado.");
+  if (!Buffer.isBuffer(req.body) || req.body.length === 0) throw new AppError(400, "Envie uma imagem PNG, JPG ou WebP.");
+  await usuariosService.trocarFoto(req.usuario.sub, req.body);
+  res.json({ temFoto: true });
+}
+
+export async function obterFoto(req: Request, res: Response): Promise<void> {
+  if (!req.usuario) throw new AppError(401, "Nao autenticado.");
+  const tamanho = req.query.tamanho === "mini" ? "mini" : "perfil";
+  const conteudo = await usuariosService.lerFoto(req.usuario.sub, tamanho);
+  res.set({ "Content-Type": "image/webp", "Cache-Control": "private, max-age=300" });
+  res.end(conteudo);
+}
+
+export async function removerFoto(req: Request, res: Response): Promise<void> {
+  if (!req.usuario) throw new AppError(401, "Nao autenticado.");
+  await usuariosService.apagarFoto(req.usuario.sub);
+  res.status(204).send();
 }
 
 export async function criar(req: Request, res: Response): Promise<void> {

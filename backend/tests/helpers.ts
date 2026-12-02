@@ -79,7 +79,7 @@ export async function chamar(
 }
 
 export async function enviarArquivo(nome: string, conteudo: string, token?: string) {
-  return chamarBruto("POST", "/planejamento/arquivos", conteudo, {
+  return requisicaoBruta("POST", "/planejamento/arquivos", conteudo, {
     "Content-Type": "application/octet-stream",
     "X-Filename": encodeURIComponent(nome),
     ...(token ? { Authorization: `Bearer ${token}` } : {}),
@@ -87,16 +87,40 @@ export async function enviarArquivo(nome: string, conteudo: string, token?: stri
 }
 
 export async function enviarBytes(caminho: string, bytes: Buffer, token?: string) {
-  return chamarBruto("POST", caminho, bytes, {
+  return requisicaoBruta("POST", caminho, bytes, {
     "Content-Type": "application/octet-stream",
     ...(token ? { Authorization: `Bearer ${token}` } : {}),
   });
 }
 
-async function chamarBruto(metodo: string, caminho: string, body: string | Buffer, headers: Record<string, string>) {
+async function requisicaoBruta(metodo: string, caminho: string, body: string | Buffer, headers: Record<string, string>) {
   const resposta = await fetch(base + caminho, { method: metodo, headers, body });
   const corpo: any = await resposta.json().catch(() => null);
   return { status: resposta.status, corpo };
+}
+
+/** Envia bytes como application/octet-stream com qualquer metodo; devolve JSON (se houver) e os bytes. */
+export async function chamarBruto(
+  metodo: string,
+  caminho: string,
+  opcoes: { token?: string; corpo?: Buffer } = {},
+) {
+  const resposta = await fetch(base + caminho, {
+    method: metodo,
+    headers: {
+      "Content-Type": "application/octet-stream",
+      ...(opcoes.token ? { Authorization: `Bearer ${opcoes.token}` } : {}),
+    },
+    body: opcoes.corpo,
+  });
+  const bytes = Buffer.from(await resposta.arrayBuffer());
+  let corpo: any = null;
+  try {
+    corpo = JSON.parse(bytes.toString("utf8"));
+  } catch {
+    /* resposta sem JSON */
+  }
+  return { status: resposta.status, corpo, headers: resposta.headers, bytes };
 }
 
 /** GET que devolve o corpo como bytes (para baixar arquivos). */

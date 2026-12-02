@@ -85,6 +85,10 @@ export const atualizarUsuarioSchema = z.object({
 });
 export type AtualizarUsuarioInput = z.infer<typeof atualizarUsuarioSchema>;
 
+/** Contato que o proprio aluno edita; qualquer outro campo (nome, rgm, eAdmin...) e recusado. */
+export const atualizarPerfilSchema = z.object(camposContato).strict();
+export type AtualizarPerfilInput = z.infer<typeof atualizarPerfilSchema>;
+
 export const substituirDiaAulaSchema = doisDiasPedidosSchema;
 export type SubstituirDiaAulaInput = z.infer<typeof substituirDiaAulaSchema>;
 
