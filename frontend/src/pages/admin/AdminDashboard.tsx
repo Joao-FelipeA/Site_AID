@@ -56,7 +56,7 @@ export function AdminDashboard() {
 
         {aba === "usuarios" && (
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-            <Metrica valor={usuarios.length} label="Usuários" icone="group" />
+            <Metrica valor={usuarios.filter((u) => !u.arquivado).length} label="Usuários ativos" icone="group" />
             <Metrica valor={totalAdmins} label="Administradores" icone="shield_person" />
             <Metrica valor={totalFrequencia} label="Presenças somadas" icone="how_to_reg" />
           </div>

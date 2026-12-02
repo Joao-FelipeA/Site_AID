@@ -30,7 +30,8 @@ capacidade limitada, e gestão de doações de equipamentos.
   materiais) sem precisar de conta. Cada material vira um registro
   próprio. Toda alteração sincroniza uma planilha de doações.
 - **Administradores** podem criar/editar/remover usuários, importar a
-  planilha (substitui todos os alunos pelos da planilha), gerenciar
+  planilha (com prévia; **não apaga mais ninguém**: quem some da planilha é
+  arquivado), encerrar a turma, arquivar/reativar contas, gerenciar
   aulas/QR codes/finalização (normais e de robótica), gerenciar
   doações e publicar notícias.
 - **Página inicial pública** (`/`, sem login): apresenta o projeto e lista
@@ -103,9 +104,22 @@ de `DATABASE_URL`. Veja `backend/.env.example` para o formato de cada uma.
 
 - **Importar alunos**: lê uma planilha **pública** direto (export CSV),
   sem credencial nenhuma — o admin cola o ID/link no painel. Colunas:
-  `Nome | RGM | Dia1 | Dia2 | InteresseRobotica | HorarioRobotica`
-  (as 2 últimas são opcionais: se ausentes/inválidas ou se
+  `Nome | RGM | Dia1 | Dia2 | InteresseRobotica | HorarioRobotica | Telefone | Email | Curso | Periodo`
+  (da 5ª coluna em diante são opcionais: se ausentes/inválidas ou se
   `InteresseRobotica` não for "sim", o aluno é importado sem robótica).
+  **A importação deixou de apagar alunos.** Ela segue 2 passos: uma
+  **prévia** (quem será criado, atualizado, reativado ou arquivado) e a
+  aplicação. O RGM identifica a pessoa: quem já existe é atualizado (nome e
+  dia vêm da planilha; telefone, e-mail, curso e período só preenchem o que
+  estiver vazio; o horário de robótica é limpo se a célula estiver vazia ou
+  inválida), quem estava arquivado é reativado e quem não aparece na
+  planilha é **arquivado** (o admin pode marcar "Manter ativa"). Há a opção
+  "Zerar a frequência (início de semestre)". Contas novas recebem uma
+  **senha temporária aleatória**, mostrada uma única vez numa lista que o
+  admin baixa em CSV.
+- **Encerrar turma**: arquiva todos os alunos de uma vez (administradores
+  não são afetados). Arquivado perde acesso e vaga, mas o histórico fica e
+  dá para reativar. A tela de usuários filtra Ativos / Arquivados / Todos.
 - **Exportar doações/frequência**: planilhas privadas, escritas pelo
   sistema via conta de serviço do Google (credenciais em `.env`,
   opcional — o app funciona sem isso, só não sincroniza essas planilhas).
