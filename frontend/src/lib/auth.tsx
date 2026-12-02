@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useState, type ReactNode } from "react";
 import { getToken, getUsuarioArmazenado, limparSessao, setSessao } from "./api";
+import { limparCacheFotos } from "./fotos";
 import { tokenExpirado } from "./token";
 import type { Usuario } from "./types";
 
@@ -26,6 +27,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [token, setToken] = useState<string | null>(sessaoInicial.token);
 
   const login = useCallback((novoToken: string, novoUsuario: Usuario) => {
+    limparCacheFotos();
     setSessao(novoToken, novoUsuario);
     setToken(novoToken);
     setUsuario(novoUsuario);
@@ -33,6 +35,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const logout = useCallback(() => {
     limparSessao();
+    limparCacheFotos();
     setToken(null);
     setUsuario(null);
   }, []);
