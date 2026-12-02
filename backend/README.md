@@ -139,6 +139,18 @@ precisam de uma conta de servico:
   Frequencia (aluno x aula, P/F, totais), Alunos (resumo e situacao de faltas),
   Aulas e Robotica, so com aulas finalizadas. Tem nome e RGM dos alunos.
 
+- **Noticias de fora**: manchetes de tecnologia e hardware (so titulo, fonte, data e
+  link; nunca o texto) coletadas de feeds RSS publicos (Adrenaline, Hardware.com.br,
+  Tecnoblog, Canaltech, Olhar Digital e TecMundo; lista em
+  `src/modules/noticiasExternas/coleta.ts`). Nao ha tarefa agendada: a coleta e
+  disparada por quem abre a pagina, no maximo a cada 30 minutos (a primeira, com a
+  tabela vazia, espera). Filtros: so https do dominio da fonte, fora propaganda,
+  jogos/cinema/esportes e assuntos sensiveis; guarda 30 dias. Rotas: `GET
+  /noticias-externas` (publico) e, para admin, `GET /admin-noticias-externas`,
+  `PUT /admin-noticias-externas/:id` (`{ oculta }`) e `POST
+  /admin-noticias-externas/coletar`. Uma oculta pelo admin continua oculta.
+  O filtro nao e perfeito: o admin pode ocultar o que nao servir.
+
 ## Armazenamento de arquivos
 
 Materiais do planejamento e imagens das noticias usam o mesmo

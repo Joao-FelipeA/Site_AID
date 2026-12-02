@@ -387,3 +387,18 @@ model PlanRegistro {
 
   @@map("plan_registro")
 }
+
+// Manchetes de sites externos de tecnologia e hardware: so titulo, link, fonte e
+// data (nunca o texto da materia). O admin pode ocultar; coleta automatica.
+model NoticiaExterna {
+  id          Int      @id @default(autoincrement())
+  fonte       String
+  titulo      String
+  link        String   @unique
+  publicadaEm DateTime @map("publicada_em")
+  oculta      Boolean  @default(false)
+  coletadaEm  DateTime @default(now()) @map("coletada_em")
+
+  @@index([oculta, publicadaEm])
+  @@map("noticia_externa")
+}
