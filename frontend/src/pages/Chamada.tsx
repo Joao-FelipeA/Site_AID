@@ -34,6 +34,7 @@ function TelaoChamada({ tipo, uuid }: { tipo: TipoChamada; uuid: string }) {
   const [qrSrc, setQrSrc] = useState<string | null>(null);
   const [restanteMs, setRestanteMs] = useState(0);
   const [agoraMs, setAgoraMs] = useState(0);
+  const [teveQr, setTeveQr] = useState(false);
   const [titulo, setTitulo] = useState("");
   const [encerrando, setEncerrando] = useState(false);
   const [erroEncerrar, setErroEncerrar] = useState<string | null>(null);
@@ -64,7 +65,10 @@ function TelaoChamada({ tipo, uuid }: { tipo: TipoChamada; uuid: string }) {
         width: 720,
         color: { dark: "#000000", light: "#ffffff" },
       });
-      if (c.ativo && seq === c.qrSeq) setQrSrc(src);
+      if (c.ativo && seq === c.qrSeq) {
+        setQrSrc(src);
+        setTeveQr(true);
+      }
     } catch {
       c.ultimaUrl = "";
       if (c.ativo && seq === c.qrSeq) setQrSrc(null);
@@ -99,6 +103,7 @@ function TelaoChamada({ tipo, uuid }: { tipo: TipoChamada; uuid: string }) {
       if (!c.ativo) return;
       c.temCodigo = false;
       c.qrSeq++;
+      c.ultimaUrl = "";
       setQrSrc(null);
       if (e instanceof ApiError && e.status === 409) {
         c.encerrada = true;
@@ -202,13 +207,15 @@ function TelaoChamada({ tipo, uuid }: { tipo: TipoChamada; uuid: string }) {
       <header className="w-full max-w-5xl flex flex-col sm:flex-row items-center justify-between gap-3 text-center sm:text-left">
         <div>
           <p className="text-sm sm:text-lg text-gray-300">{titulo || "Chamada"}</p>
-          {fase !== "encerrada" && (
+          {fase !== "encerrada" && fase !== "indisponivel" && (
             <h1 className="font-headline text-2xl sm:text-4xl font-bold">Escaneie para marcar presença</h1>
           )}
         </div>
-        <p className="font-headline text-3xl sm:text-5xl font-bold tabular-nums" role="status" aria-live="polite">
-          {presentes} {presentes === 1 ? "presente" : "presentes"}
-        </p>
+        {fase !== "encerrada" && fase !== "indisponivel" && (
+          <p className="font-headline text-3xl sm:text-5xl font-bold tabular-nums" role="status" aria-live="polite">
+            {presentes} {presentes === 1 ? "presente" : "presentes"}
+          </p>
+        )}
       </header>
 
       <main className="flex flex-col items-center gap-5 w-full">
@@ -226,7 +233,7 @@ function TelaoChamada({ tipo, uuid }: { tipo: TipoChamada; uuid: string }) {
               ? (mensagemErro ?? "Sem conexão. Tentando de novo…")
               : fase === "indisponivel"
                 ? "Não foi possível abrir esta chamada."
-                : fase === "ativa"
+                : fase === "ativa" && teveQr
                   ? "Atualizando código…"
                   : "Carregando…"}
           </p>

@@ -44,12 +44,17 @@ export function AulaRoboticaTab({ usuarios, mostrarMensagem }: Props) {
     if (janela) janela.opener = null;
     try {
       await abrirChamada("robotica", aula.uuid);
-      if (janela) janela.location.href = `/chamada/robotica/${aula.uuid}`;
-      else mostrarMensagem("O navegador bloqueou a janela. Use o botão Abrir telão.");
-      await recarregar();
     } catch (e) {
       janela?.close();
       mostrarMensagem(e instanceof ApiError ? e.message : "Falha ao abrir a chamada.");
+      return;
+    }
+    if (janela) janela.location.href = `/chamada/robotica/${aula.uuid}`;
+    else mostrarMensagem("O navegador bloqueou a janela. Use o botão Abrir telão.");
+    try {
+      await recarregar();
+    } catch (e) {
+      mostrarMensagem(e instanceof ApiError ? e.message : "Falha ao atualizar a lista.");
     }
   }
 

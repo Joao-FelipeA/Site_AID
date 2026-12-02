@@ -22,8 +22,8 @@ capacidade limitada, e gestão de doações de equipamentos.
   realocação dos dias normais, só que com 1 única opção em vez de 2.
   Presença também é por QR code, num fluxo paralelo ao das aulas normais.
 - **Presença via QR code rotativo**: o professor clica em "Abrir chamada"
-  na aula (ou no horário de robótica) e o sistema abre o telão em tela
-  cheia, para projetar na sala. O QR **muda a cada 20 segundos** e cada
+  na aula (ou no horário de robótica) e o sistema abre o telão numa nova
+  aba, para projetar na sala (tela escura com o QR grande). O QR **muda a cada 20 segundos** e cada
   código vale por 20 a 40 s (o atual e o anterior); um link repassado a
   quem está fora da sala já chega vencido. O aluno escaneia, entra (se
   preciso) e a presença é confirmada sozinha, sem botão. O professor
