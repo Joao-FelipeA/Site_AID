@@ -4,7 +4,7 @@ import { useState, type FormEvent } from "react";
 import { Layout } from "../components/Layout";
 import { Banner } from "../components/Banner";
 import { api, ApiError } from "../lib/api";
-import { errosPorCampo, type ErrosPorCampo } from "../lib/erros";
+import { acentuar, errosPorCampo, type ErrosPorCampo } from "../lib/erros";
 
 const CAMPO = "w-full rounded-[10px] border border-cyan/30 bg-black/35 px-3.5 py-2.5 text-ice placeholder:text-gray-600 focus:border-cyan focus:outline-none";
 
@@ -55,7 +55,7 @@ export function Doacao() {
       const texto = Object.keys(campos).length
         ? "Confira os campos destacados."
         : erro instanceof ApiError
-          ? erro.message
+          ? acentuar(erro.message)
           : "Falha ao registrar doação.";
       setMensagem({ texto, tipo: "erro" });
     } finally {

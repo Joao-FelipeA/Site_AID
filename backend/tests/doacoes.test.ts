@@ -42,6 +42,16 @@ describe("doacoes: formulario de doadores", () => {
     assert.equal(r.status, 400);
   });
 
+  it("telefone vazio e e-mail ruim -> 400 com os dois erros juntos", async () => {
+    const r = await chamar("POST", "/doacoes", {
+      corpo: { nome: "X", telefone: "", email: "email-ruim", materiais: ["a"] },
+    });
+    assert.equal(r.status, 400);
+    const campos = r.corpo.detalhes?.fieldErrors ?? {};
+    assert.ok(campos.telefone?.length, JSON.stringify(r.corpo));
+    assert.ok(campos.email?.length, JSON.stringify(r.corpo));
+  });
+
   it("a forma antiga { nome, contato } ainda cria", async () => {
     const r = await chamar("POST", "/doacoes", { corpo: { nome: "Antigo", contato: "antigo@x.com" } });
     assert.equal(r.status, 201, JSON.stringify(r.corpo));

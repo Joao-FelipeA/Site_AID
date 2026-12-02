@@ -21,12 +21,14 @@ const FILTROS: [StatusInscricao, string][] = [
 
 const MOTIVO_IGNORADA: Record<InscricaoIgnorada["motivo"], string> = {
   "conta ativa": "já existe uma conta ativa com este RGM",
-  "sem vaga": "não há vaga nos dias pedidos; continua pendente",
+  "sem vaga": "não há vaga em nenhum dia; continua pendente",
   "nao encontrada": "inscrição não encontrada",
   "ja decidida": "já foi aprovada ou recusada",
 };
 
 type Confirmacao = { tipo: "aprovar" } | { tipo: "recusar" } | { tipo: "excluir"; inscricao: Inscricao } | null;
+
+const LIMITE_LOTE = 200;
 
 const BOTAO = "rounded-[9px] px-4 py-2 text-xs transition-colors disabled:opacity-50 disabled:cursor-not-allowed";
 const BOTAO_CIANO = `${BOTAO} bg-cyan/10 border border-cyan text-cyan hover:bg-cyan hover:text-black`;
@@ -72,11 +74,19 @@ export function InscricoesTab({ mostrarMensagem }: Props) {
   const [resultado, setResultado] = useState<ResultadoAprovacao | null>(null);
   const [erroResultado, setErroResultado] = useState<string | null>(null);
   const [avisoResultado, setAvisoResultado] = useState<string | null>(null);
+  const [senhasSalvas, setSenhasSalvas] = useState(false);
+  const [confirmandoFechar, setConfirmandoFechar] = useState(false);
+  const [avisoLimite, setAvisoLimite] = useState(false);
+  // Respostas de listas antigas nao podem sobrescrever uma mais nova.
+  const pedidoLista = useRef(0);
 
   const carregarLista = useCallback(async (status: StatusInscricao) => {
+    const meu = ++pedidoLista.current;
     const dados = await api.get<Inscricao[]>(`/admin-inscricoes?status=${status}`);
+    if (meu !== pedidoLista.current) return;
     setLista(dados);
-    setSelecionadas((atual) => new Set(dados.filter((i) => atual.has(i.uuid)).map((i) => i.uuid)));
+    setSelecionadas(new Set());
+    setAvisoLimite(false);
   }, []);
 
   useEffect(() => {
@@ -88,24 +98,22 @@ export function InscricoesTab({ mostrarMensagem }: Props) {
   }, []);
 
   useEffect(() => {
-    let atual = true;
+    const meu = ++pedidoLista.current;
     setLista(null);
+    setSelecionadas(new Set());
+    setAvisoLimite(false);
     api
       .get<Inscricao[]>(`/admin-inscricoes?status=${filtro}`)
       .then((dados) => {
-        if (!atual) return;
+        if (meu !== pedidoLista.current) return;
         setLista(dados);
-        setSelecionadas(new Set());
       })
       .catch((e) => {
-        if (atual) {
+        if (meu === pedidoLista.current) {
           setLista([]);
           mostrarMensagem(mensagemDoErro(e, "Falha ao carregar as inscrições."));
         }
       });
-    return () => {
-      atual = false;
-    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [filtro]);
 
@@ -139,17 +147,20 @@ export function InscricoesTab({ mostrarMensagem }: Props) {
     setSelecionadas((atual) => {
       const novo = new Set(atual);
       if (novo.has(uuid)) novo.delete(uuid);
-      else novo.add(uuid);
+      else if (novo.size < LIMITE_LOTE) novo.add(uuid);
       return novo;
     });
+    setAvisoLimite(false);
   }
 
   const pendentes = filtro === "PENDENTE";
-  const todas = lista !== null && lista.length > 0 && selecionadas.size === lista.length;
+  const todas = lista !== null && lista.length > 0 && selecionadas.size === Math.min(lista.length, LIMITE_LOTE);
 
   function alternarTodas() {
     if (!lista) return;
-    setSelecionadas(todas ? new Set() : new Set(lista.map((i) => i.uuid)));
+    setAvisoLimite(!todas && lista.length > LIMITE_LOTE);
+    // A lista vem na ordem de chegada: as mais antigas primeiro.
+    setSelecionadas(todas ? new Set() : new Set(lista.slice(0, LIMITE_LOTE).map((i) => i.uuid)));
   }
 
   function pedirConfirmacao(c: NonNullable<Confirmacao>) {
@@ -174,6 +185,8 @@ export function InscricoesTab({ mostrarMensagem }: Props) {
           setConfirmacao(null);
           setErroResultado(null);
           setAvisoResultado(null);
+          setSenhasSalvas(false);
+          setConfirmandoFechar(false);
           setResultado(r);
         } else if (atual.tipo === "recusar") {
           const r = await api.post<{ recusadas: number }>("/admin-inscricoes/recusar", { uuids: [...selecionadas] });
@@ -196,7 +209,15 @@ export function InscricoesTab({ mostrarMensagem }: Props) {
     });
   }
 
+  /** Pede confirmacao se ha senhas que ainda nao foram baixadas nem copiadas. */
+  function tentarFecharResultado() {
+    const haSenhas = resultado?.aprovadas.some((p) => p.tipo === "criada" && p.senhaTemporaria) ?? false;
+    if (haSenhas && !senhasSalvas) setConfirmandoFechar(true);
+    else fecharResultado();
+  }
+
   function fecharResultado() {
+    setConfirmandoFechar(false);
     setResultado(null);
     setErroResultado(null);
     setAvisoResultado(null);
@@ -206,6 +227,7 @@ export function InscricoesTab({ mostrarMensagem }: Props) {
     const texto = mensagemDeBoasVindas(p, window.location.origin);
     if (await copiarTexto(texto)) {
       setErroResultado(null);
+      setSenhasSalvas(true);
       setAvisoResultado(`Mensagem de ${p.nome} copiada.`);
     } else {
       setAvisoResultado(null);
@@ -217,6 +239,7 @@ export function InscricoesTab({ mostrarMensagem }: Props) {
     try {
       baixarCredenciais(criadas.map((p) => ({ nome: p.nome, rgm: p.rgm, senhaTemporaria: p.senhaTemporaria ?? "" })));
       setErroResultado(null);
+      setSenhasSalvas(true);
     } catch {
       setErroResultado("Não foi possível gerar o arquivo de senhas.");
     }
@@ -235,9 +258,13 @@ export function InscricoesTab({ mostrarMensagem }: Props) {
               {aberta === null ? "carregando…" : aberta ? "abertas" : "fechadas"}
             </span>
           </p>
-          <p className="text-xs text-gray-400">Fechadas, o formulário público avisa que não há inscrições no momento.</p>
+          <p className="text-xs text-gray-400">
+            {aberta
+              ? "Abertas: qualquer pessoa pode se inscrever pela página Quero participar."
+              : "Fechadas, o formulário público avisa que não há inscrições no momento."}
+          </p>
         </div>
-        <button type="button" onClick={alternarAbertura} disabled={ocupado || aberta === null}
+        <button type="button" role="switch" aria-checked={aberta === true} aria-label="Receber inscrições" onClick={alternarAbertura} disabled={ocupado || aberta === null}
           className={aberta ? BOTAO_PERIGO : BOTAO_CIANO}>
           {aberta ? "Fechar inscrições" : "Abrir inscrições"}
         </button>
@@ -265,6 +292,12 @@ export function InscricoesTab({ mostrarMensagem }: Props) {
           </div>
         )}
       </div>
+
+      {avisoLimite && (
+        <p role="status" className="text-sm text-yellow-300">
+          Máximo de {LIMITE_LOTE} por vez: selecionadas as {LIMITE_LOTE} mais antigas.
+        </p>
+      )}
 
       <div className="overflow-x-auto cartao">
         <table className="w-full text-left text-sm text-gray-300">
@@ -302,12 +335,12 @@ export function InscricoesTab({ mostrarMensagem }: Props) {
                   )}
                   <td className="px-4 py-3 text-white font-bold">
                     {i.nome}
-                    {i.contaExistente === "ativa" && (
+                    {pendentes && i.contaExistente === "ativa" && (
                       <span className="block mt-1 text-xs font-normal text-yellow-400">
                         Já existe conta ativa com este RGM: será ignorada ao aprovar.
                       </span>
                     )}
-                    {i.contaExistente === "arquivada" && (
+                    {pendentes && i.contaExistente === "arquivada" && (
                       <span className="block mt-1 text-xs font-normal text-yellow-400">
                         Conta arquivada com este RGM: será reativada com a senha de antes.
                       </span>
@@ -319,7 +352,7 @@ export function InscricoesTab({ mostrarMensagem }: Props) {
                     {i.email && <span className="block text-xs text-gray-400 break-all">{i.email}</span>}
                   </td>
                   <td className="px-4 py-3">{[i.curso, i.periodo].filter(Boolean).join(" · ") || "-"}</td>
-                  <td className="px-4 py-3">
+                  <td className="px-4 py-3 whitespace-nowrap">
                     1ª {labelDiaSemana(i.diaPedido1)}
                     <span className="block">2ª {labelDiaSemana(i.diaPedido2)}</span>
                   </td>
@@ -374,7 +407,7 @@ export function InscricoesTab({ mostrarMensagem }: Props) {
         </div>
       </Modal>
 
-      <Modal aberto={resultado !== null} onFechar={fecharResultado} titulo="Resultado da aprovação">
+      <Modal aberto={resultado !== null} onFechar={tentarFecharResultado} fecharAoClicarFora={false} titulo="Resultado da aprovação">
         {resultado && (
           <div className="flex flex-col gap-4 text-sm text-gray-300">
             <Banner texto={erroResultado} />
@@ -450,12 +483,26 @@ export function InscricoesTab({ mostrarMensagem }: Props) {
             )}
 
             <div className="flex justify-end">
-              <button type="button" onClick={fecharResultado} className={`${BOTAO} border border-gray-600 text-gray-300 hover:bg-white/10`}>
+              <button type="button" onClick={tentarFecharResultado} className={`${BOTAO} border border-gray-600 text-gray-300 hover:bg-white/10`}>
                 Fechar
               </button>
             </div>
           </div>
         )}
+      </Modal>
+
+      <Modal aberto={confirmandoFechar} onFechar={() => setConfirmandoFechar(false)} fecharAoClicarFora={false} titulo="Fechar sem baixar as senhas?">
+        <div className="flex flex-col gap-4 text-sm text-gray-300">
+          <p>Fechar sem baixar as senhas? Elas não poderão ser vistas de novo.</p>
+          <div className="flex justify-end gap-2">
+            <button type="button" onClick={() => setConfirmandoFechar(false)} className={`${BOTAO} border border-gray-600 text-gray-300 hover:bg-white/10`}>
+              Voltar
+            </button>
+            <button type="button" onClick={fecharResultado} className={BOTAO_PERIGO}>
+              Fechar mesmo assim
+            </button>
+          </div>
+        </div>
       </Modal>
     </div>
   );

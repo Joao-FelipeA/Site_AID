@@ -6,7 +6,7 @@ import { CabecalhoPagina } from "../components/CabecalhoPagina";
 import { SelectDiaSemana } from "../components/SelectDiaSemana";
 import { SelectHorarioRobotica } from "../components/SelectHorarioRobotica";
 import { api, ApiError } from "../lib/api";
-import { errosPorCampo, type ErrosPorCampo } from "../lib/erros";
+import { acentuar, errosPorCampo, type ErrosPorCampo } from "../lib/erros";
 import type { DiaSemana, HorarioRobotica } from "../lib/types";
 
 const CAMPO =
@@ -102,7 +102,7 @@ export function QueroParticipar() {
       } else if (e instanceof ApiError && e.status === 400) {
         const campos = errosPorCampo(e);
         setErros(campos);
-        setErroGeral(Object.keys(campos).length ? "Confira os campos destacados." : e.message);
+        setErroGeral(Object.keys(campos).length ? "Confira os campos destacados." : acentuar(e.message));
       } else {
         setErroGeral("Não foi possível enviar agora. Tente de novo em instantes.");
       }

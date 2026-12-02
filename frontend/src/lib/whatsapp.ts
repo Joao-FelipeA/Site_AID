@@ -1,6 +1,7 @@
 /** So os digitos do telefone, com o DDI 55 quando faltar. Null se nao der pra ligar. */
 function numeroInternacional(telefone: string): string | null {
-  const digitos = telefone.replace(/\D/g, "");
+  // O zero de tronco (083 98655-9853) nao existe no numero internacional.
+  const digitos = telefone.replace(/\D/g, "").replace(/^0+/, "");
   if (digitos.length < 10) return null;
   if (digitos.length === 10 || digitos.length === 11) return `55${digitos}`;
   return digitos;
