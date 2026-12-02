@@ -24,6 +24,7 @@ export function Header() {
   const contaRef = useRef<HTMLDivElement>(null);
 
   const logado = !!usuario;
+  const comPaineis = !!usuario?.senhaAlterada;
   const hrefPainel = usuario?.eAdmin ? "/admin" : "/dashboard";
   const primeiroNome = usuario?.nome.trim().split(/\s+/)[0] ?? "";
 
@@ -34,9 +35,13 @@ export function Header() {
   const fale: ItemNav = { chave: "fale-conosco", label: "Fale conosco", href: "/fale-conosco", icone: "chat" };
   const perfil: ItemNav = { chave: "perfil", label: "Meu perfil", href: "/perfil", icone: "person" };
 
-  const linksDesktop = logado ? [inicio, noticias, painel] : [inicio, noticias, quemSomos, fale];
-  const linksMobile = logado ? [inicio, noticias, painel, perfil, quemSomos, fale] : [inicio, noticias, quemSomos, fale];
-  const itensConta = [painel, perfil, quemSomos, fale];
+  const linksDesktop = logado ? (comPaineis ? [inicio, noticias, painel] : [inicio, noticias]) : [inicio, noticias, quemSomos, fale];
+  const linksMobile = logado
+    ? comPaineis
+      ? [inicio, noticias, painel, perfil, quemSomos, fale]
+      : [inicio, noticias, quemSomos, fale]
+    : [inicio, noticias, quemSomos, fale];
+  const itensConta = comPaineis ? [painel, perfil, quemSomos, fale] : [quemSomos, fale];
 
   function ativoItem(item: ItemNav) {
     if (item.chave === "inicio") return location.pathname === "/" && location.hash !== "#noticias";
@@ -85,9 +90,15 @@ export function Header() {
   }, [menuAberto]);
 
   function aoTeclarNoMenu(e: React.KeyboardEvent<HTMLDivElement>) {
-    if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
     const itens = Array.from(e.currentTarget.querySelectorAll<HTMLElement>('[role="menuitem"]'));
     const atual = itens.indexOf(document.activeElement as HTMLElement);
+    if (e.key === "Tab") {
+      // Tab é livre; só fecha o menu quando o foco está saindo dele.
+      const saindo = e.shiftKey ? atual <= 0 : atual === itens.length - 1;
+      if (saindo) setContaAberta(false);
+      return;
+    }
+    if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
     const proximo = e.key === "ArrowDown" ? (atual + 1) % itens.length : (atual - 1 + itens.length) % itens.length;
     e.preventDefault();
     itens[proximo]?.focus();
@@ -102,9 +113,10 @@ export function Header() {
 
   const noDoar = location.pathname === "/doacao";
   const noLogin = location.pathname === "/login";
-  const classeDoar = `inline-flex items-center gap-1.5 rounded-lg bg-cyan px-3 py-1.5 text-[0.8rem] font-headline font-semibold text-sunken transition-colors hover:bg-neon ${FOCO} ${
-    noDoar ? "bg-neon ring-2 ring-neon ring-offset-2 ring-offset-background" : ""
-  }`;
+  const classeDoar = (tamanho: string) =>
+    `inline-flex items-center gap-1.5 rounded-lg font-headline font-semibold text-sunken transition-colors ${tamanho} ${FOCO} ${
+      noDoar ? "bg-neon ring-2 ring-neon ring-offset-2 ring-offset-background" : "bg-cyan hover:bg-neon"
+    }`;
 
   function classeLink(ativo: boolean) {
     return `inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 transition-colors ${FOCO} ${
@@ -131,7 +143,7 @@ export function Header() {
             );
           })}
 
-          <Link to="/doacao" aria-current={noDoar ? "page" : undefined} className={`${classeDoar} ml-1 lg:ml-2`}>
+          <Link to="/doacao" aria-current={noDoar ? "page" : undefined} className={`${classeDoar("px-3 py-1.5 text-[0.8rem]")} ml-1 lg:ml-2`}>
             <Icone nome="favorite" className="hidden lg:inline text-[18px]" />
             <span>Doar</span>
           </Link>
@@ -149,17 +161,12 @@ export function Header() {
           )}
 
           {logado && (
-            <div
-              ref={contaRef}
-              className="relative ml-1 lg:ml-3"
-              onBlur={(e) => {
-                if (contaAberta && !e.currentTarget.contains(e.relatedTarget as Node | null)) setContaAberta(false);
-              }}
-            >
+            <div ref={contaRef} className="relative ml-1 lg:ml-3">
               <button
                 ref={gatilhoRef}
                 type="button"
                 aria-haspopup="menu"
+                aria-label={`Minha conta, ${primeiroNome}`}
                 aria-expanded={contaAberta}
                 onClick={() => setContaAberta((a) => !a)}
                 className={`flex items-center gap-2 rounded-full border border-[var(--linha)] bg-panel py-1 pl-1 pr-3 text-ice transition-colors hover:border-cyan/50 ${FOCO}`}
@@ -253,7 +260,7 @@ export function Header() {
           to="/doacao"
           aria-current={noDoar ? "page" : undefined}
           onClick={() => setMenuAberto(false)}
-          className={`${classeDoar} px-6 py-2 text-base`}
+          className={classeDoar("px-6 py-2 text-base")}
         >
           <Icone nome="favorite" className="text-[22px]" />
           Doar
@@ -270,8 +277,11 @@ export function Header() {
         ) : (
           <Link
             to="/login"
+            aria-current={noLogin ? "page" : undefined}
             onClick={() => setMenuAberto(false)}
-            className={`rounded-lg border border-cyan px-8 py-2 font-headline font-semibold text-neon transition-colors hover:bg-cyan/10 ${FOCO}`}
+            className={`rounded-lg border border-cyan px-8 py-2 font-headline font-semibold text-neon transition-colors hover:bg-cyan/10 ${FOCO} ${
+              noLogin ? "bg-cyan/15" : ""
+            }`}
           >
             Entrar
           </Link>

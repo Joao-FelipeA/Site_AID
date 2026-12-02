@@ -7,6 +7,8 @@ import { Topbar } from "./Topbar";
 /**
  * Quem está logado navega pelo menu lateral; visitantes (e quem ainda
  * precisa trocar a senha) veem o cabeçalho simples.
+ * `publica`: páginas abertas ao público (início, notícia, quem somos, doação, fale conosco)
+ * sempre usam o cabeçalho do site, mesmo com o usuário logado, sem menu lateral.
  */
 export function Layout({ children, largura = "max-w-[440px]", publica = false }: { children: ReactNode; largura?: string; publica?: boolean }) {
   const { usuario } = useAuth();

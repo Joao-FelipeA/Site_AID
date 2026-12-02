@@ -31,23 +31,35 @@ const LINK_PAGINA = "btn-outline-cyan flex items-center gap-1.5 rounded-[10px] p
 export function Inicio() {
   const { usuario } = useAuth();
   const [params] = useSearchParams();
-  const { hash } = useLocation();
+  const { hash, key } = useLocation();
   const tinhaHash = useRef(false);
+  const rolouEm = useRef(0);
+  const [assentadas, setAssentadas] = useState(0);
   const pedida = Number(params.get("pagina") ?? 1);
   const pagina = Number.isInteger(pedida) && pedida >= 1 && pedida <= MAIOR_PAGINA ? pedida : 1;
 
-  // "/#noticias" rola até as notícias; sair da âncora volta ao topo. Sem animação se o usuário pediu menos movimento.
+  // "/#noticias" rola até as notícias (a cada clique, mesmo com a âncora já ativa); sem animação se o usuário
+  // pediu menos movimento. Só volta ao topo quando a âncora some por outra navegação que não a paginação.
   useEffect(() => {
     const suave = !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     const behavior: ScrollBehavior = suave ? "smooth" : "auto";
     if (hash === "#noticias") {
       tinhaHash.current = true;
+      rolouEm.current = Date.now();
       document.getElementById("noticias")?.scrollIntoView({ behavior, block: "start" });
     } else if (tinhaHash.current) {
       tinhaHash.current = false;
-      window.scrollTo({ top: 0, behavior });
+      rolouEm.current = 0;
+      if (!voltarAoTituloAoCarregar) window.scrollTo({ top: 0, behavior });
     }
-  }, [hash]);
+  }, [hash, key]);
+
+  // Quando as notícias chegam a página cresce; refaz a rolagem se a navegação acabou de acontecer.
+  useEffect(() => {
+    if (assentadas === 0 || hash !== "#noticias" || Date.now() - rolouEm.current > 4000) return;
+    const suave = !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    document.getElementById("noticias")?.scrollIntoView({ behavior: suave ? "smooth" : "auto", block: "start" });
+  }, [assentadas, hash]);
 
   return (
     <Layout publica largura="max-w-4xl">
@@ -72,13 +84,13 @@ export function Inicio() {
       </section>
 
       {/* A chave reinicia o carregamento ao trocar de página. */}
-      <ListaDeNoticias key={pagina} pagina={pagina} />
+      <ListaDeNoticias key={pagina} pagina={pagina} aoAssentar={() => setAssentadas((n) => n + 1)} />
       <NoticiasDeFora />
     </Layout>
   );
 }
 
-function ListaDeNoticias({ pagina }: { pagina: number }) {
+function ListaDeNoticias({ pagina, aoAssentar }: { pagina: number; aoAssentar: () => void }) {
   const [dados, setDados] = useState<PaginaNoticias | null>(null);
   const [falhou, setFalhou] = useState(false);
 
@@ -95,6 +107,7 @@ function ListaDeNoticias({ pagina }: { pagina: number }) {
 
   useEffect(() => {
     if (!dados && !falhou) return;
+    aoAssentar();
     if (!voltarAoTituloAoCarregar) return;
     voltarAoTituloAoCarregar = false;
     const titulo = document.getElementById("titulo-noticias");
