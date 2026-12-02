@@ -215,11 +215,12 @@ Espaco de conversa entre quem participa do projeto: `/forum` (lista de topicos) 
   mensagens (inclusive em topico fechado) e denunciar as dos outros. Apagar a
   mensagem inicial de um topico com respostas deixa "Mensagem removida."; sem
   respostas, o topico some.
-- **Moderacao (admin):** aba **Forum** em `/admin?aba=forum`: denuncias (Ocultar ou
-  Manter), fechar/abrir/excluir topicos, remover mensagem, bloquear o autor de uma
+- **Moderacao (admin):** aba **Forum** em `/admin?aba=forum`: denuncias (Ocultar,
+  Manter, Bloquear autor), fechar/abrir/excluir topicos, remover mensagem, bloquear o autor de uma
   mensagem e bloqueio por RGM (vale mesmo se a conta for excluida e recriada; a tela
   avisa quando nao existe conta com o RGM digitado). Se quem denunciou denunciar de
-  novo depois de o admin resolver, a denuncia volta para a fila. Mensagem ocultada aparece como "Mensagem ocultada pela
+  novo depois de o admin resolver, a denuncia volta para a fila. No proprio topico o admin tambem pode Ocultar, Remover (apaga o texto
+  para sempre) e Bloquear autor, e Restaurar o que foi ocultado. Mensagem ocultada aparece como "Mensagem ocultada pela
   moderacao" e so admins veem o original.
 - **Privacidade:** o forum mostra so o nome no formato "Maria S." e a miniatura da foto
   (se houver; o forum nunca serve a foto grande); RGM, telefone, e-mail, curso e periodo nunca saem.

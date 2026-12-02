@@ -261,11 +261,10 @@ function ItemMensagem({ m, arquivada, admin, unica, aoErro, aoMudar, aoApagar, a
   const [editando, setEditando] = useState(false);
   const [texto, setTexto] = useState(m.texto);
   const [ocupado, setOcupado] = useState(false);
-  const [confirmar, setConfirmar] = useState<"apagar" | "denunciar" | "restaurar" | null>(null);
+  const [confirmar, setConfirmar] = useState<"apagar" | "denunciar" | "restaurar" | "ocultar" | "remover" | "bloquear" | null>(null);
   const [erroModal, setErroModal] = useState<string | null>(null);
 
   const visivel = m.estado === "VISIVEL";
-  const podeAgir = visivel && !arquivada;
 
   async function salvar(e: FormEvent) {
     e.preventDefault();
@@ -288,14 +287,23 @@ function ItemMensagem({ m, arquivada, admin, unica, aoErro, aoMudar, aoApagar, a
     setOcupado(true);
     setErroModal(null);
     try {
+      const admBase = `/forum/admin/mensagens/${encodeURIComponent(m.uuid)}`;
       if (confirmar === "apagar") {
         await api.delete(`/forum/mensagens/${encodeURIComponent(m.uuid)}`);
         setConfirmar(null);
         aoApagar();
-      } else if (confirmar === "restaurar") {
-        await api.post(`/forum/admin/mensagens/${encodeURIComponent(m.uuid)}/restaurar`);
+      } else if (confirmar === "remover") {
+        await api.post(`${admBase}/remover`);
+        setConfirmar(null);
+        aoApagar();
+      } else if (confirmar === "restaurar" || confirmar === "ocultar") {
+        await api.post(`${admBase}/${confirmar}`);
         setConfirmar(null);
         aoMudar();
+      } else if (confirmar === "bloquear") {
+        await api.post(`${admBase}/bloquear-autor`);
+        setConfirmar(null);
+        aoAviso(`${m.autor.nome} foi bloqueado de escrever no fórum.`);
       } else {
         await api.post(`/forum/mensagens/${encodeURIComponent(m.uuid)}/denunciar`);
         setConfirmar(null);
@@ -308,6 +316,37 @@ function ItemMensagem({ m, arquivada, admin, unica, aoErro, aoMudar, aoApagar, a
       setOcupado(false);
     }
   }
+
+  function abrirConfirmacao(c: NonNullable<typeof confirmar>) {
+    setErroModal(null);
+    setConfirmar(c);
+  }
+
+  const TITULOS = {
+    apagar: "Apagar mensagem",
+    denunciar: "Denunciar mensagem",
+    restaurar: "Restaurar mensagem",
+    ocultar: "Ocultar mensagem",
+    remover: "Remover mensagem",
+    bloquear: "Bloquear autor",
+  } as const;
+  const TEXTOS = {
+    apagar: "Apagar esta mensagem? O texto deixa de aparecer e isso não pode ser desfeito.",
+    denunciar: "Denunciar esta mensagem para a moderação? A pessoa autora não é avisada.",
+    restaurar: "Restaurar esta mensagem? O texto original volta a aparecer para todas as pessoas.",
+    ocultar: "Ocultar esta mensagem? Ela passa a aparecer como \"Mensagem ocultada pela moderação\" e só admins veem o original.",
+    remover: "Remover esta mensagem? O texto é apagado de forma permanente e não pode ser recuperado.",
+    bloquear: `Bloquear ${m.autor.nome} de escrever no fórum? Ela continua podendo ler.`,
+  } as const;
+  const ROTULOS = {
+    apagar: "Apagar",
+    denunciar: "Denunciar",
+    restaurar: "Restaurar",
+    ocultar: "Ocultar",
+    remover: "Remover",
+    bloquear: "Bloquear",
+  } as const;
+  const perigo = confirmar === "apagar" || confirmar === "remover" || confirmar === "bloquear";
 
   return (
     <>
@@ -332,7 +371,7 @@ function ItemMensagem({ m, arquivada, admin, unica, aoErro, aoMudar, aoApagar, a
             )}
             {admin && (
               <div>
-                <button type="button" className={BOTAO_NEUTRO} onClick={() => { setErroModal(null); setConfirmar("restaurar"); }}>
+                <button type="button" className={BOTAO_NEUTRO} onClick={() => abrirConfirmacao("restaurar")}>
                   Restaurar
                 </button>
               </div>
@@ -366,28 +405,47 @@ function ItemMensagem({ m, arquivada, admin, unica, aoErro, aoMudar, aoApagar, a
           </form>
         )}
 
-        {podeAgir && !editando && (
+        {visivel && !editando && (
           <div className="flex flex-wrap gap-2">
             {m.minha ? (
               <>
-                <button
-                  type="button"
-                  className={BOTAO_NEUTRO}
-                  onClick={() => {
-                    setTexto(m.texto);
-                    setEditando(true);
-                  }}
-                >
-                  Editar
-                </button>
-                <button type="button" className={BOTAO_PERIGO} onClick={() => { setErroModal(null); setConfirmar("apagar"); }}>
+                {!arquivada && (
+                  <button
+                    type="button"
+                    className={BOTAO_NEUTRO}
+                    onClick={() => {
+                      setTexto(m.texto);
+                      setEditando(true);
+                    }}
+                  >
+                    Editar
+                  </button>
+                )}
+                <button type="button" className={BOTAO_PERIGO} onClick={() => abrirConfirmacao("apagar")}>
                   Apagar
                 </button>
               </>
             ) : (
-              <button type="button" className={BOTAO_NEUTRO} onClick={() => { setErroModal(null); setConfirmar("denunciar"); }}>
-                Denunciar
-              </button>
+              <>
+                {!arquivada && (
+                  <button type="button" className={BOTAO_NEUTRO} onClick={() => abrirConfirmacao("denunciar")}>
+                    Denunciar
+                  </button>
+                )}
+                {admin && (
+                  <>
+                    <button type="button" className={BOTAO_NEUTRO} onClick={() => abrirConfirmacao("ocultar")}>
+                      Ocultar
+                    </button>
+                    <button type="button" className={BOTAO_PERIGO} onClick={() => abrirConfirmacao("remover")}>
+                      Remover
+                    </button>
+                    <button type="button" className={BOTAO_PERIGO} onClick={() => abrirConfirmacao("bloquear")}>
+                      Bloquear autor
+                    </button>
+                  </>
+                )}
+              </>
             )}
           </div>
         )}
@@ -397,15 +455,11 @@ function ItemMensagem({ m, arquivada, admin, unica, aoErro, aoMudar, aoApagar, a
       <Modal
         aberto={confirmar !== null}
         onFechar={() => !ocupado && setConfirmar(null)}
-        titulo={confirmar === "apagar" ? "Apagar mensagem" : confirmar === "restaurar" ? "Restaurar mensagem" : "Denunciar mensagem"}
+        titulo={confirmar ? TITULOS[confirmar] : ""}
       >
         <p className="text-gray-300 mb-4">
-          {confirmar === "apagar"
-            ? "Apagar esta mensagem? O texto deixa de aparecer e isso não pode ser desfeito."
-            : confirmar === "restaurar"
-              ? "Restaurar esta mensagem? O texto original volta a aparecer para todas as pessoas."
-              : "Denunciar esta mensagem para a moderação? A pessoa autora não é avisada."}
-          {confirmar === "apagar" && unica && (
+          {confirmar ? TEXTOS[confirmar] : ""}
+          {(confirmar === "apagar" || confirmar === "remover") && unica && (
             <strong className="mt-2 block text-red-300">Esta é a única mensagem do tópico: o tópico inteiro será excluído.</strong>
           )}
         </p>
@@ -414,8 +468,8 @@ function ItemMensagem({ m, arquivada, admin, unica, aoErro, aoMudar, aoApagar, a
           <button type="button" className={BOTAO_NEUTRO} disabled={ocupado} onClick={() => setConfirmar(null)}>
             Cancelar
           </button>
-          <button type="button" className={confirmar === "apagar" ? BOTAO_PERIGO : BOTAO_CIANO} disabled={ocupado} onClick={confirmarAcao}>
-            {ocupado ? "Aguarde..." : confirmar === "apagar" ? "Apagar" : confirmar === "restaurar" ? "Restaurar" : "Denunciar"}
+          <button type="button" className={perigo ? BOTAO_PERIGO : BOTAO_CIANO} disabled={ocupado} onClick={confirmarAcao}>
+            {ocupado ? "Aguarde..." : confirmar ? ROTULOS[confirmar] : ""}
           </button>
         </div>
       </Modal>

@@ -34,11 +34,18 @@ export function fotoAutorEmCache(autorUuid: string): Promise<Blob | null> {
   if (!promessa) {
     promessa = buscarFotoAutor(autorUuid);
     cacheAutores.set(autorUuid, promessa);
-    promessa.catch(() => cacheAutores.delete(autorUuid));
+    const propria = promessa;
+    const esquecer = () => {
+      // So apaga a propria entrada: um logout/login no meio pode ter posto outra no lugar.
+      if (cacheAutores.get(autorUuid) === propria) cacheAutores.delete(autorUuid);
+    };
+    propria.catch(esquecer);
     // Sem foto (404) so vale por um minuto: a pessoa pode enviar uma foto depois.
-    promessa.then((blob) => {
-      if (blob === null) setTimeout(() => cacheAutores.delete(autorUuid), 60_000);
-    }).catch(() => {});
+    propria
+      .then((blob) => {
+        if (blob === null) setTimeout(esquecer, 60_000);
+      })
+      .catch(() => {});
   }
   return promessa;
 }

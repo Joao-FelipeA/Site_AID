@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
 import { Banner } from "../../components/Banner";
 import { Modal } from "../../components/Modal";
@@ -11,6 +11,8 @@ import type { MostrarMensagem } from "./AdminDashboard";
 type Confirmacao =
   | { tipo: "ocultar"; denuncia: ForumDenuncia }
   | { tipo: "manter"; denuncia: ForumDenuncia }
+  | { tipo: "manterOculta"; denuncia: ForumDenuncia }
+  | { tipo: "bloquearAutor"; denuncia: ForumDenuncia }
   | { tipo: "fechar"; topico: ForumTopicoResumo }
   | { tipo: "excluir"; topico: ForumTopicoResumo }
   | { tipo: "desbloquear"; rgm: string }
@@ -28,29 +30,67 @@ export function ForumTab({ mostrarMensagem }: { mostrarMensagem: MostrarMensagem
   const [rgm, setRgm] = useState("");
   const [bloqueando, setBloqueando] = useState(false);
   const [erroBloqueio, setErroBloqueio] = useState<string | null>(null);
+  const [avisoBloqueio, setAvisoBloqueio] = useState<string | null>(null);
+  const [carregandoTopicos, setCarregandoTopicos] = useState(true);
+  const [erroDenuncias, setErroDenuncias] = useState<string | null>(null);
+  const [erroTopicos, setErroTopicos] = useState<string | null>(null);
+  const [erroBloqueios, setErroBloqueios] = useState<string | null>(null);
+  // Contadores de pedido: so a resposta do pedido mais novo vale.
+  const pedidoDenuncias = useRef(0);
+  const pedidoTopicos = useRef(0);
+  const pedidoBloqueios = useRef(0);
 
-  const carregar = useCallback(async () => {
+  const carregarDenuncias = useCallback(async () => {
+    const id = ++pedidoDenuncias.current;
     try {
-      const [d, t, b] = await Promise.all([
-        api.get<ForumDenuncia[]>("/forum/admin/denuncias"),
-        api.get<ForumListaTopicos>(`/forum/topicos?pagina=${paginaTopicos}`),
-        api.get<ForumBloqueio[]>("/forum/admin/bloqueios"),
-      ]);
+      const d = await api.get<ForumDenuncia[]>("/forum/admin/denuncias");
+      if (id !== pedidoDenuncias.current) return;
       setDenuncias(d);
+      setErroDenuncias(null);
+    } catch (e) {
+      if (id === pedidoDenuncias.current) setErroDenuncias(mensagemDoErro(e, "Falha ao carregar as denúncias."));
+    }
+  }, []);
+
+  const carregarBloqueios = useCallback(async () => {
+    const id = ++pedidoBloqueios.current;
+    try {
+      const b = await api.get<ForumBloqueio[]>("/forum/admin/bloqueios");
+      if (id !== pedidoBloqueios.current) return;
+      setBloqueios(b);
+      setErroBloqueios(null);
+    } catch (e) {
+      if (id === pedidoBloqueios.current) setErroBloqueios(mensagemDoErro(e, "Falha ao carregar os bloqueios."));
+    }
+  }, []);
+
+  const carregarTopicos = useCallback(async (pagina: number) => {
+    const id = ++pedidoTopicos.current;
+    setCarregandoTopicos(true);
+    try {
+      const t = await api.get<ForumListaTopicos>(`/forum/topicos?pagina=${pagina}`);
+      if (id !== pedidoTopicos.current) return;
       setTopicos(t.itens);
       setTotalPaginas(t.totalPaginas);
-      // Pagina vazia depois de excluir o ultimo item dela: volta para a ultima que existe.
-      if (t.itens.length === 0 && paginaTopicos > 1) setPaginaTopicos(Math.max(1, t.totalPaginas));
-      setBloqueios(b);
+      setErroTopicos(null);
+      // Pagina vazia depois de excluir o ultimo item dela: volta para a ultima que existe
+      // (so a lista de topicos e recarregada).
+      if (t.itens.length === 0 && pagina > 1) setPaginaTopicos(Math.max(1, t.totalPaginas));
     } catch (e) {
-      mostrarMensagem(mensagemDoErro(e, "Falha ao carregar o fórum."));
+      if (id === pedidoTopicos.current) setErroTopicos(mensagemDoErro(e, "Falha ao carregar os tópicos."));
+    } finally {
+      if (id === pedidoTopicos.current) setCarregandoTopicos(false);
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [paginaTopicos]);
+  }, []);
 
   useEffect(() => {
-    void carregar();
-  }, [carregar]);
+    void carregarDenuncias();
+    void carregarBloqueios();
+  }, [carregarDenuncias, carregarBloqueios]);
+
+  useEffect(() => {
+    void carregarTopicos(paginaTopicos);
+  }, [carregarTopicos, paginaTopicos]);
 
   function pedir(c: Confirmacao) {
     setErroModal(null);
@@ -65,7 +105,7 @@ export function ForumTab({ mostrarMensagem }: { mostrarMensagem: MostrarMensagem
       await acao();
       setConfirmacao(null);
       mostrarMensagem(sucesso, "sucesso");
-      await carregar();
+      await Promise.all([carregarDenuncias(), carregarTopicos(paginaTopicos), carregarBloqueios()]);
     } catch (e) {
       setErroModal(mensagemDoErro(e, "Não foi possível concluir a ação."));
     } finally {
@@ -86,6 +126,16 @@ export function ForumTab({ mostrarMensagem }: { mostrarMensagem: MostrarMensagem
           () => api.post(`/forum/admin/mensagens/${encodeURIComponent(confirmacao.denuncia.mensagemUuid)}/restaurar`),
           "Mensagem mantida e denúncias resolvidas.",
         );
+      case "manterOculta":
+        return executar(
+          () => api.post(`/forum/admin/mensagens/${encodeURIComponent(confirmacao.denuncia.mensagemUuid)}/ocultar`),
+          "Mensagem mantida oculta e denúncias resolvidas.",
+        );
+      case "bloquearAutor":
+        return executar(
+          () => api.post(`/forum/admin/mensagens/${encodeURIComponent(confirmacao.denuncia.mensagemUuid)}/bloquear-autor`),
+          "Autor bloqueado de escrever no fórum.",
+        );
       case "fechar":
         return executar(
           () => api.post(`/forum/admin/topicos/${encodeURIComponent(confirmacao.topico.uuid)}/fechar`),
@@ -98,17 +148,15 @@ export function ForumTab({ mostrarMensagem }: { mostrarMensagem: MostrarMensagem
     }
   }
 
-  async function alternarStatus(t: ForumTopicoResumo) {
+  async function abrirTopico(t: ForumTopicoResumo) {
     if (ocupado) return;
-    if (t.status !== "FECHADO") return pedir({ tipo: "fechar", topico: t });
-    const abrir = true;
     setOcupado(true);
     try {
-      await api.post(`/forum/admin/topicos/${encodeURIComponent(t.uuid)}/${abrir ? "abrir" : "fechar"}`);
-      mostrarMensagem(abrir ? "Tópico aberto." : "Tópico fechado.", "sucesso");
-      await carregar();
+      await api.post(`/forum/admin/topicos/${encodeURIComponent(t.uuid)}/abrir`);
+      mostrarMensagem("Tópico aberto.", "sucesso");
+      await carregarTopicos(paginaTopicos);
     } catch (e) {
-      mostrarMensagem(mensagemDoErro(e, "Não foi possível alterar o tópico."));
+      mostrarMensagem(mensagemDoErro(e, "Não foi possível abrir o tópico."));
     } finally {
       setOcupado(false);
     }
@@ -119,11 +167,16 @@ export function ForumTab({ mostrarMensagem }: { mostrarMensagem: MostrarMensagem
     if (bloqueando || !rgm.trim()) return;
     setBloqueando(true);
     setErroBloqueio(null);
+    setAvisoBloqueio(null);
     try {
-      await api.post("/forum/admin/bloqueios", { rgm: rgm.trim() });
+      const r = await api.post<{ contaExiste?: boolean } | undefined>("/forum/admin/bloqueios", { rgm: rgm.trim() });
       setRgm("");
-      mostrarMensagem("RGM bloqueado: a pessoa continua lendo, mas não escreve no fórum.", "sucesso");
-      await carregar();
+      if (r && r.contaExiste === false) {
+        setAvisoBloqueio("Nenhuma conta tem este RGM. O bloqueio foi registrado, confira se o RGM está certo.");
+      } else {
+        mostrarMensagem("RGM bloqueado: a pessoa continua lendo, mas não escreve no fórum.", "sucesso");
+      }
+      await carregarBloqueios();
     } catch (err) {
       setErroBloqueio(mensagemDoErro(err, "Não foi possível bloquear."));
     } finally {
@@ -135,6 +188,8 @@ export function ForumTab({ mostrarMensagem }: { mostrarMensagem: MostrarMensagem
     ocultar: "Ocultar mensagem",
     fechar: "Fechar tópico",
     manter: "Manter mensagem",
+    manterOculta: "Manter oculta",
+    bloquearAutor: "Bloquear autor",
     excluir: "Excluir tópico",
     desbloquear: "Desbloquear RGM",
   };
@@ -145,7 +200,8 @@ export function ForumTab({ mostrarMensagem }: { mostrarMensagem: MostrarMensagem
         <h2 id="forum-denuncias" className="font-headline text-lg text-ice">
           Denúncias abertas
         </h2>
-        {denuncias === null && <p className="text-gray-400" role="status">Carregando...</p>}
+        <Banner texto={erroDenuncias} />
+        {denuncias === null && !erroDenuncias && <p className="text-gray-400" role="status">Carregando...</p>}
         {denuncias?.length === 0 && <p className="cartao p-4 text-gray-400">Nenhuma denúncia aberta.</p>}
         <ul className="flex flex-col gap-3">
           {denuncias?.map((d) => (
@@ -162,13 +218,22 @@ export function ForumTab({ mostrarMensagem }: { mostrarMensagem: MostrarMensagem
               </div>
               <p className="whitespace-pre-wrap break-words text-ice">{d.texto}</p>
               <div className="flex flex-wrap gap-2">
-                {d.estado !== "OCULTA" && (
-                  <button type="button" className={BOTAO_PERIGO} onClick={() => pedir({ tipo: "ocultar", denuncia: d })}>
-                    Ocultar
+                {d.estado === "OCULTA" ? (
+                  <button type="button" className={BOTAO_NEUTRO} onClick={() => pedir({ tipo: "manterOculta", denuncia: d })}>
+                    Manter oculta
                   </button>
+                ) : (
+                  <>
+                    <button type="button" className={BOTAO_PERIGO} onClick={() => pedir({ tipo: "ocultar", denuncia: d })}>
+                      Ocultar
+                    </button>
+                    <button type="button" className={BOTAO_NEUTRO} onClick={() => pedir({ tipo: "manter", denuncia: d })}>
+                      Manter
+                    </button>
+                  </>
                 )}
-                <button type="button" className={BOTAO_NEUTRO} onClick={() => pedir({ tipo: "manter", denuncia: d })}>
-                  Manter
+                <button type="button" className={BOTAO_PERIGO} onClick={() => pedir({ tipo: "bloquearAutor", denuncia: d })}>
+                  Bloquear autor
                 </button>
               </div>
             </li>
@@ -180,7 +245,8 @@ export function ForumTab({ mostrarMensagem }: { mostrarMensagem: MostrarMensagem
         <h2 id="forum-topicos" className="font-headline text-lg text-ice">
           Tópicos recentes
         </h2>
-        {topicos === null && <p className="text-gray-400" role="status">Carregando...</p>}
+        <Banner texto={erroTopicos} />
+        {topicos === null && !erroTopicos && <p className="text-gray-400" role="status">Carregando...</p>}
         {topicos?.length === 0 && <p className="cartao p-4 text-gray-400">Nenhum tópico ainda.</p>}
         <ul className="flex flex-col gap-3">
           {topicos?.map((t) => (
@@ -197,7 +263,7 @@ export function ForumTab({ mostrarMensagem }: { mostrarMensagem: MostrarMensagem
                 {t.status === "FECHADO" && <span className="text-gray-300">Fechado</span>}
               </div>
               <div className="flex flex-wrap gap-2">
-                <button type="button" className={BOTAO_NEUTRO} disabled={ocupado} onClick={() => alternarStatus(t)}>
+                <button type="button" className={BOTAO_NEUTRO} disabled={ocupado} onClick={() => (t.status === "FECHADO" ? abrirTopico(t) : pedir({ tipo: "fechar", topico: t }))}>
                   {t.status === "FECHADO" ? "Abrir" : "Fechar"}
                 </button>
                 <button type="button" className={BOTAO_PERIGO} onClick={() => pedir({ tipo: "excluir", topico: t })}>
@@ -207,13 +273,14 @@ export function ForumTab({ mostrarMensagem }: { mostrarMensagem: MostrarMensagem
             </li>
           ))}
         </ul>
-        <Paginacao pagina={paginaTopicos} totalPaginas={totalPaginas} onIr={setPaginaTopicos} desabilitado={ocupado} />
+        <Paginacao pagina={paginaTopicos} totalPaginas={totalPaginas} onIr={setPaginaTopicos} desabilitado={ocupado || carregandoTopicos} />
       </section>
 
       <section aria-labelledby="forum-bloqueios" className="flex flex-col gap-3">
         <h2 id="forum-bloqueios" className="font-headline text-lg text-ice">
           Bloqueios por RGM
         </h2>
+        <Banner texto={erroBloqueios} />
         <p className="text-sm text-gray-400">
           Quem está bloqueado continua lendo o fórum, mas não escreve. O bloqueio vale pelo RGM, mesmo se a conta for recriada.
         </p>
@@ -227,6 +294,11 @@ export function ForumTab({ mostrarMensagem }: { mostrarMensagem: MostrarMensagem
           </button>
         </form>
         <Banner texto={erroBloqueio} />
+        {avisoBloqueio && (
+          <p role="status" className="rounded-md border border-yellow-500/60 bg-yellow-500/10 px-4 py-2 text-sm text-yellow-200">
+            {avisoBloqueio}
+          </p>
+        )}
         {bloqueios?.length === 0 && <p className="cartao p-4 text-gray-400">Nenhum RGM bloqueado.</p>}
         <ul className="flex flex-col gap-2">
           {bloqueios?.map((b) => (
@@ -253,6 +325,14 @@ export function ForumTab({ mostrarMensagem }: { mostrarMensagem: MostrarMensagem
         {confirmacao?.tipo === "manter" && (
           <p className="text-gray-300">A mensagem fica visível e as denúncias abertas sobre ela são dispensadas.</p>
         )}
+        {confirmacao?.tipo === "manterOculta" && (
+          <p className="text-gray-300">A mensagem continua oculta e as denúncias abertas sobre ela são resolvidas.</p>
+        )}
+        {confirmacao?.tipo === "bloquearAutor" && (
+          <p className="text-gray-300 break-words">
+            Bloquear {confirmacao.denuncia.autor.nome} de escrever no fórum? Ela continua podendo ler.
+          </p>
+        )}
         {confirmacao?.tipo === "fechar" && (
           <p className="text-gray-300 break-words">Fechar o tópico "{confirmacao.topico.titulo}"? Ninguém poderá responder até ele ser aberto de novo.</p>
         )}
@@ -273,7 +353,7 @@ export function ForumTab({ mostrarMensagem }: { mostrarMensagem: MostrarMensagem
           </button>
           <button
             type="button"
-            className={confirmacao?.tipo === "ocultar" || confirmacao?.tipo === "excluir" ? BOTAO_PERIGO : BOTAO_CIANO}
+            className={confirmacao?.tipo === "ocultar" || confirmacao?.tipo === "excluir" || confirmacao?.tipo === "bloquearAutor" ? BOTAO_PERIGO : BOTAO_CIANO}
             disabled={ocupado}
             onClick={confirmar}
           >
