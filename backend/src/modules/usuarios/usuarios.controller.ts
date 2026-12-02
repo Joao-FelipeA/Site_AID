@@ -43,9 +43,13 @@ function consumirNaOrdem(
 }
 
 function sanitizar<T extends { senha: string }>(usuario: T) {
-  // faltasDesde e interno (so alimenta o calculo de faltas): nao vai ao cliente.
-  const { senha: _senha, faltasDesde: _faltasDesde, ...resto } = usuario as T & { faltasDesde?: Date | null };
-  return resto;
+  // faltasDesde e interno (so alimenta o calculo de faltas) e fotoChave e o nome
+  // do arquivo no armazenamento: nenhum dos dois vai ao cliente.
+  const { senha: _senha, faltasDesde: _faltasDesde, fotoChave, ...resto } = usuario as T & {
+    faltasDesde?: Date | null;
+    fotoChave?: string | null;
+  };
+  return { ...resto, temFoto: Boolean(fotoChave) };
 }
 
 export async function listar(_req: Request, res: Response): Promise<void> {

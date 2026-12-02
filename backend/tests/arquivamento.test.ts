@@ -57,10 +57,12 @@ describe("arquivamento de contas", () => {
     const g = await chamar("GET", `/usuarios/${a.usuario.uuid}`, { token: admin });
     assert.equal(g.corpo.arquivado, true);
     assert.ok(g.corpo.arquivadoEm);
-    for (const campo of ["diaAula", "diaPedido1", "diaPedido2", "origemDiaAula", "horarioRobotica", "horarioRoboticaPedido", "origemHorarioRobotica", "fotoChave"]) {
+    for (const campo of ["diaAula", "diaPedido1", "diaPedido2", "origemDiaAula", "horarioRobotica", "horarioRoboticaPedido", "origemHorarioRobotica"]) {
       assert.equal(g.corpo[campo], null, campo);
     }
     assert.equal(g.corpo.interesseRobotica, false);
+    assert.equal(g.corpo.temFoto, false);
+    assert.equal((await prisma.usuario.findUniqueOrThrow({ where: { uuid: a.usuario.uuid } })).fotoChave, null);
     assert.equal(await prisma.usuario.count({ where: { diaAula: "TERCA" } }), antes - 1);
   });
 

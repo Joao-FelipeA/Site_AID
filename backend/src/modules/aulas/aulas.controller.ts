@@ -10,7 +10,10 @@ import {
 import * as aulasService from "./aulas.service";
 
 function sanitizarUsuario<T extends { senha: string }>(usuario: T) {
-  const { senha: _senha, ...resto } = usuario;
+  const { senha: _senha, fotoChave: _fotoChave, faltasDesde: _faltasDesde, ...resto } = usuario as T & {
+    fotoChave?: string | null;
+    faltasDesde?: Date | null;
+  };
   return resto;
 }
 
