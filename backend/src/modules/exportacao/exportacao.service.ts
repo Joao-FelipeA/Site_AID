@@ -49,7 +49,7 @@ export async function gerarPlanilhaSemestre(periodo: Periodo = {}): Promise<Exce
   const filtroData = Object.keys(intervalo).length ? { dataAula: intervalo } : {};
 
   const [alunos, aulas, aulasRobotica] = await Promise.all([
-    prisma.usuario.findMany({ where: { eAdmin: false }, orderBy: { nome: "asc" } }),
+    prisma.usuario.findMany({ where: { eAdmin: false, arquivado: false }, orderBy: { nome: "asc" } }),
     prisma.aula.findMany({
       where: { finalizada: true, ...filtroData },
       orderBy: { dataAula: "asc" },

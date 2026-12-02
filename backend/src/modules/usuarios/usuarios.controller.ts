@@ -5,7 +5,8 @@ import {
   atualizarUsuarioSchema,
   criarUsuarioSchema,
   esqueciSenhaSchema,
-  importarUsuariosSchema,
+  aplicarImportacaoSchema,
+  previaImportacaoSchema,
   loginSchema,
   substituirDiaAulaSchema,
   substituirRoboticaSchema,
@@ -13,6 +14,7 @@ import {
 import * as usuariosService from "./usuarios.service";
 import { criarLimitador } from "../../lib/limitador";
 import { calcularFaltas } from "./faltas";
+import { sincronizarPlanilhaFrequencia } from "../../services/frequenciaSheetService";
 
 // Por IP + RGM (adivinhacao de uma conta) e por IP (varias contas). O limite
 // por IP e folgado porque um laboratorio inteiro pode sair pelo mesmo IP.
@@ -41,7 +43,8 @@ function consumirNaOrdem(
 }
 
 function sanitizar<T extends { senha: string }>(usuario: T) {
-  const { senha: _senha, ...resto } = usuario;
+  // faltasDesde e interno (so alimenta o calculo de faltas): nao vai ao cliente.
+  const { senha: _senha, faltasDesde: _faltasDesde, ...resto } = usuario as T & { faltasDesde?: Date | null };
   return resto;
 }
 
@@ -66,8 +69,9 @@ export async function obterPerfil(req: Request, res: Response): Promise<void> {
 
 export async function criar(req: Request, res: Response): Promise<void> {
   const input = criarUsuarioSchema.parse(req.body);
-  const usuario = await usuariosService.criarUsuario(input);
-  res.status(201).json(sanitizar(usuario));
+  const { usuario, senhaTemporaria } = await usuariosService.criarUsuario(input);
+  if (senhaTemporaria) res.set("Cache-Control", "no-store");
+  res.status(201).json({ ...sanitizar(usuario), ...(senhaTemporaria ? { senhaTemporaria } : {}) });
 }
 
 export async function atualizar(req: Request, res: Response): Promise<void> {
@@ -79,6 +83,33 @@ export async function atualizar(req: Request, res: Response): Promise<void> {
 export async function remover(req: Request, res: Response): Promise<void> {
   await usuariosService.deletarUsuario(req.params.uuid);
   res.status(204).send();
+}
+
+export async function arquivar(req: Request, res: Response): Promise<void> {
+  res.json(sanitizar(await usuariosService.arquivarUsuario(req.params.uuid)));
+}
+
+export async function previaEncerrarTurma(_req: Request, res: Response): Promise<void> {
+  res.json({ total: await usuariosService.contarAtivosParaEncerrar() });
+}
+
+export async function encerrarTurma(req: Request, res: Response): Promise<void> {
+  if (req.body?.confirmar !== true) {
+    throw new AppError(400, "Confirmacao obrigatoria: envie { confirmar: true }.");
+  }
+  const arquivados = await usuariosService.encerrarTurma();
+
+  let avisoPlanilha: string | undefined;
+  try {
+    await sincronizarPlanilhaFrequencia();
+  } catch (erro) {
+    avisoPlanilha = `Turma encerrada, mas falhou ao sincronizar a planilha de frequencia: ${(erro as Error).message}`;
+  }
+  res.json({ arquivados, avisoPlanilha });
+}
+
+export async function reativar(req: Request, res: Response): Promise<void> {
+  res.json(sanitizar(await usuariosService.reativarUsuario(req.params.uuid)));
 }
 
 export async function substituirDia(req: Request, res: Response): Promise<void> {
@@ -125,12 +156,17 @@ export async function esqueciSenha(req: Request, res: Response): Promise<void> {
 }
 
 export async function resetarSenha(req: Request, res: Response): Promise<void> {
-  const { usuario, senhaPlana } = await usuariosService.resetarSenhaParaPadrao(req.params.uuid);
-  res.json({ usuario: sanitizar(usuario), senhaPlana });
+  const { usuario, senhaTemporaria } = await usuariosService.resetarSenhaParaPadrao(req.params.uuid);
+  res.set("Cache-Control", "no-store");
+  res.json({ usuario: sanitizar(usuario), senhaTemporaria });
+}
+
+export async function previaImportacao(req: Request, res: Response): Promise<void> {
+  const { spreadsheetIdOuUrl } = previaImportacaoSchema.parse(req.body);
+  res.json(await usuariosService.analisarImportacaoDaPlanilha(spreadsheetIdOuUrl));
 }
 
 export async function importar(req: Request, res: Response): Promise<void> {
-  const { spreadsheetIdOuUrl } = importarUsuariosSchema.parse(req.body);
-  const resultado = await usuariosService.importarUsuariosDaPlanilha(spreadsheetIdOuUrl);
-  res.json(resultado);
+  const { spreadsheetIdOuUrl, naoArquivar, zerarFrequencia, confirmarArquivar } = aplicarImportacaoSchema.parse(req.body);
+  res.json(await usuariosService.aplicarImportacaoDaPlanilha(spreadsheetIdOuUrl, { naoArquivar, zerarFrequencia, confirmarArquivar }));
 }

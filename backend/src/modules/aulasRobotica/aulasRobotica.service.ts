@@ -29,7 +29,7 @@ function parseDataDeSexta(dataIso: string): Date {
 
 export async function criarAulaRobotica(dataAulaIso: string, horario: HorarioRobotica) {
   const dataAula = parseDataDeSexta(dataAulaIso);
-  const qtdAluno = await prisma.usuario.count({ where: { horarioRobotica: horario } });
+  const qtdAluno = await prisma.usuario.count({ where: { horarioRobotica: horario, arquivado: false } });
 
   return prisma.aulaRobotica.create({
     data: {
@@ -48,7 +48,7 @@ export async function atualizarAulaRobotica(uuid: string, dataAulaIso: string) {
   }
 
   const dataAula = parseDataDeSexta(dataAulaIso);
-  const qtdAluno = await prisma.usuario.count({ where: { horarioRobotica: aulaAtual.horario } });
+  const qtdAluno = await prisma.usuario.count({ where: { horarioRobotica: aulaAtual.horario, arquivado: false } });
 
   return prisma.aulaRobotica.update({ where: { uuid }, data: { dataAula, qtdAluno } });
 }
@@ -75,6 +75,7 @@ export async function marcarPresencaRobotica(aulaUuid: string, usuarioUuid: stri
   }
 
   const usuario = await prisma.usuario.findUniqueOrThrow({ where: { uuid: usuarioUuid } });
+  if (usuario.arquivado) throw new AppError(403, "Conta arquivada: nao participa das aulas.");
   if (usuario.horarioRobotica !== aula.horario) {
     throw new AppError(403, "Voce nao esta matriculado neste horario de robotica.");
   }
@@ -102,6 +103,7 @@ export async function definirPresencaRoboticaAdmin(aulaUuid: string, usuarioUuid
   const aula = await prisma.aulaRobotica.findUniqueOrThrow({ where: { uuid: aulaUuid } });
   const usuario = await prisma.usuario.findUniqueOrThrow({ where: { uuid: usuarioUuid } });
 
+  if (usuario.arquivado) throw new AppError(403, "Conta arquivada: nao participa das aulas.");
   if (usuario.horarioRobotica !== aula.horario) {
     throw new AppError(403, "Aluno nao matriculado neste horario de robotica.");
   }
@@ -141,7 +143,7 @@ export async function finalizarAulaRobotica(uuid: string) {
       throw new AppError(409, "Aula ja finalizada.");
     }
 
-    const matriculados = await tx.usuario.findMany({ where: { horarioRobotica: aula.horario } });
+    const matriculados = await tx.usuario.findMany({ where: { horarioRobotica: aula.horario, arquivado: false } });
     const presentesUuids = new Set(aula.presencas.map((p) => p.usuarioUuid));
 
     const presentes = matriculados.filter((m) => presentesUuids.has(m.uuid));

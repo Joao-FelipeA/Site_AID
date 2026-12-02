@@ -26,7 +26,7 @@ function parseData(dataIso: string): Date {
 export async function criarAula(dataAulaIso: string) {
   const dataAula = parseData(dataAulaIso);
   const diaAula = diaSemanaDaData(dataAula);
-  const qtdAluno = await prisma.usuario.count({ where: { diaAula } });
+  const qtdAluno = await prisma.usuario.count({ where: { diaAula, arquivado: false } });
 
   return prisma.aula.create({
     data: {
@@ -46,7 +46,7 @@ export async function atualizarAula(uuid: string, dataAulaIso: string) {
 
   const dataAula = parseData(dataAulaIso);
   const diaAula = diaSemanaDaData(dataAula);
-  const qtdAluno = await prisma.usuario.count({ where: { diaAula } });
+  const qtdAluno = await prisma.usuario.count({ where: { diaAula, arquivado: false } });
 
   return prisma.aula.update({ where: { uuid }, data: { dataAula, diaAula, qtdAluno } });
 }
@@ -73,6 +73,7 @@ export async function marcarPresenca(aulaUuid: string, usuarioUuid: string, toke
   }
 
   const usuario = await prisma.usuario.findUniqueOrThrow({ where: { uuid: usuarioUuid } });
+  if (usuario.arquivado) throw new AppError(403, "Conta arquivada: nao participa das aulas.");
   if (usuario.diaAula !== aula.diaAula) {
     throw new AppError(403, "Voce nao esta matriculado neste dia de aula.");
   }
@@ -101,6 +102,7 @@ export async function definirPresencaAdmin(aulaUuid: string, usuarioUuid: string
   const aula = await prisma.aula.findUniqueOrThrow({ where: { uuid: aulaUuid } });
   const usuario = await prisma.usuario.findUniqueOrThrow({ where: { uuid: usuarioUuid } });
 
+  if (usuario.arquivado) throw new AppError(403, "Conta arquivada: nao participa das aulas.");
   if (usuario.diaAula !== aula.diaAula) {
     throw new AppError(403, "Aluno nao matriculado neste dia de aula.");
   }
@@ -138,7 +140,7 @@ export async function finalizarAula(uuid: string) {
       throw new AppError(409, "Aula ja finalizada.");
     }
 
-    const matriculados = await tx.usuario.findMany({ where: { diaAula: aula.diaAula } });
+    const matriculados = await tx.usuario.findMany({ where: { diaAula: aula.diaAula, arquivado: false } });
     const presentesUuids = new Set(aula.presencas.map((p) => p.usuarioUuid));
 
     const presentes = matriculados.filter((m) => presentesUuids.has(m.uuid));

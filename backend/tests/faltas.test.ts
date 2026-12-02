@@ -109,4 +109,26 @@ describe("faltas do aluno", () => {
     assert.equal(dele.faltas.aulas >= 1, true);
     assert.equal((await chamar("GET", "/usuarios", { token: aluno.token })).status, 403);
   });
+
+  it("aulas finalizadas antes de faltasDesde nao contam", async () => {
+    const aluno = await alunoDeTerca();
+    await prisma.usuario.update({
+      where: { uuid: aluno.usuario.uuid },
+      data: { dtaCriacao: new Date(Date.now() - 60 * DIA), faltasDesde: new Date(Date.now() - 2 * DIA) },
+    });
+    await aulaFinalizada(-20); // semestre anterior: ignorada
+    await aulaFinalizada(-10); // idem
+    await aulaFinalizada(1); // depois do marco: conta
+    const r = await chamar("GET", "/usuarios/me", { token: aluno.token });
+    assert.equal(r.corpo.faltas.aulas, 1);
+    assert.equal(r.corpo.faltasDesde, undefined);
+  });
+
+  it("sem faltasDesde, vale a data de criacao da conta", async () => {
+    const aluno = await alunoDeTerca();
+    await prisma.usuario.update({ where: { uuid: aluno.usuario.uuid }, data: { dtaCriacao: new Date(Date.now() - 60 * DIA) } });
+    await aulaFinalizada(-20);
+    const r = await chamar("GET", "/usuarios/me", { token: aluno.token });
+    assert.equal(r.corpo.faltas.aulas, 1);
+  });
 });

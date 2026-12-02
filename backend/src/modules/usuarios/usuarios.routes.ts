@@ -14,6 +14,9 @@ usuariosRouter.get("/me", asyncHandler(usuariosController.obterPerfil));
 usuariosRouter.put("/me/senha", asyncHandler(usuariosController.alterarSenha));
 
 usuariosRouter.get("/", exigirAdmin, asyncHandler(usuariosController.listar));
+// Antes de "/:uuid", senao "encerrar-turma" seria lido como um uuid.
+usuariosRouter.get("/encerrar-turma", exigirAdmin, asyncHandler(usuariosController.previaEncerrarTurma));
+usuariosRouter.post("/encerrar-turma", exigirAdmin, asyncHandler(usuariosController.encerrarTurma));
 usuariosRouter.get("/:uuid", exigirAdmin, asyncHandler(usuariosController.obterPorId));
 usuariosRouter.post("/", exigirAdmin, asyncHandler(usuariosController.criar));
 usuariosRouter.put("/:uuid", exigirAdmin, asyncHandler(usuariosController.atualizar));
@@ -21,4 +24,7 @@ usuariosRouter.delete("/:uuid", exigirAdmin, asyncHandler(usuariosController.rem
 usuariosRouter.put("/:uuid/dias-aula", exigirAdmin, asyncHandler(usuariosController.substituirDia));
 usuariosRouter.put("/:uuid/robotica", exigirAdmin, asyncHandler(usuariosController.substituirRobotica));
 usuariosRouter.post("/:uuid/resetar-senha", exigirAdmin, asyncHandler(usuariosController.resetarSenha));
+usuariosRouter.post("/:uuid/arquivar", exigirAdmin, asyncHandler(usuariosController.arquivar));
+usuariosRouter.post("/:uuid/reativar", exigirAdmin, asyncHandler(usuariosController.reativar));
+usuariosRouter.post("/importar/previa", exigirAdmin, asyncHandler(usuariosController.previaImportacao));
 usuariosRouter.post("/importar", exigirAdmin, asyncHandler(usuariosController.importar));

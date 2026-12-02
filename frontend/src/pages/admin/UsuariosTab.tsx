@@ -1,15 +1,17 @@
-import { useMemo, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { SeloFaltas, ordem } from "../../components/AvisoFaltas";
 import type { NivelFaltas } from "../../lib/types";
 import { Modal } from "../../components/Modal";
 import { SelectDiaSemana } from "../../components/SelectDiaSemana";
 import { SelectHorarioRobotica } from "../../components/SelectHorarioRobotica";
 import { api, ApiError } from "../../lib/api";
+import { baixarCredenciais } from "../../lib/credenciais";
 import { ORDEM_DIAS_SEMANA, formatarData, labelDiaSemana, labelOrigemDiaAula } from "../../lib/diasSemana";
 import { ORDEM_HORARIOS_ROBOTICA, labelHorarioRobotica, labelOrigemRobotica } from "../../lib/horarioRobotica";
 import type {
   DiaSemana,
   HorarioRobotica,
+  PreviaImportacao,
   ResultadoAlocacaoAluno,
   ResultadoAlocacaoRobotica,
   ResultadoImportacao,
@@ -30,7 +32,10 @@ type EstadoModal =
   | { tipo: "trocar-dias"; usuario: Usuario }
   | { tipo: "robotica"; usuario: Usuario }
   | { tipo: "importar" }
+  | { tipo: "encerrar-turma" }
   | { tipo: "relatorio-importacao"; resultado: ResultadoImportacao };
+
+type FiltroSituacao = "ativos" | "arquivados" | "todos";
 
 type ColunaOrdenacao = "dia" | "robotica";
 
@@ -53,6 +58,7 @@ export function UsuariosTab({ usuarios, recarregar, mostrarMensagem }: Props) {
   const [ordenarPor, setOrdenarPor] = useState<ColunaOrdenacao | null>(null);
   const [ordemAscendente, setOrdemAscendente] = useState(true);
   const [filtroFaltas, setFiltroFaltas] = useState<NivelFaltas>("ok");
+  const [filtroSituacao, setFiltroSituacao] = useState<FiltroSituacao>("ativos");
 
   function alternarOrdenacao(coluna: ColunaOrdenacao) {
     if (ordenarPor === coluna) {
@@ -66,6 +72,8 @@ export function UsuariosTab({ usuarios, recarregar, mostrarMensagem }: Props) {
   const usuariosOrdenados = useMemo(() => {
     // "ok" = sem filtro; os outros mostram quem esta naquela situacao ou pior.
     const copia = usuarios.filter((u) => {
+      if (filtroSituacao === "ativos" && u.arquivado) return false;
+      if (filtroSituacao === "arquivados" && !u.arquivado) return false;
       if (filtroFaltas === "ok") return true;
       const f = u.faltas;
       return !!f && Math.max(ordemFaltas(f.nivel), ordemFaltas(f.nivelRobotica)) >= ordemFaltas(filtroFaltas);
@@ -79,21 +87,42 @@ export function UsuariosTab({ usuarios, recarregar, mostrarMensagem }: Props) {
       return ordemAscendente ? diferenca : -diferenca;
     });
     return copia;
-  }, [usuarios, ordenarPor, ordemAscendente, filtroFaltas]);
+  }, [usuarios, ordenarPor, ordemAscendente, filtroFaltas, filtroSituacao]);
 
   async function resetarSenha(usuario: Usuario) {
-    if (!confirm(`Redefinir a senha de ${usuario.nome} para a senha padrão (3 letras do nome + RGM)?`)) return;
+    if (!confirm(`Redefinir a senha de ${usuario.nome} para uma senha temporária aleatória?`)) return;
     try {
-      const resultado = await api.post<{ usuario: Usuario; senhaPlana: string }>(
+      const resultado = await api.post<{ usuario: Usuario; senhaTemporaria: string }>(
         `/usuarios/${usuario.uuid}/resetar-senha`,
       );
       await recarregar();
       mostrarMensagem(
-        `Senha de ${usuario.nome} redefinida para "${resultado.senhaPlana}". Informe o aluno pessoalmente.`,
+        `Senha de ${usuario.nome} redefinida para "${resultado.senhaTemporaria}". Mostrada só agora; entregue à pessoa.`,
         "sucesso",
       );
     } catch (e) {
       mostrarMensagem(e instanceof ApiError ? e.message : "Falha ao redefinir senha.");
+    }
+  }
+
+  async function arquivarUsuario(usuario: Usuario) {
+    if (!confirm(`Arquivar ${usuario.nome}? A pessoa perde o acesso e a vaga; o histórico fica guardado e dá para reativar.`)) return;
+    try {
+      await api.post(`/usuarios/${usuario.uuid}/arquivar`);
+      await recarregar();
+      mostrarMensagem(`${usuario.nome} foi arquivado.`, "sucesso");
+    } catch (e) {
+      mostrarMensagem(e instanceof ApiError ? e.message : "Falha ao arquivar usuário.");
+    }
+  }
+
+  async function reativarUsuario(usuario: Usuario) {
+    try {
+      await api.post(`/usuarios/${usuario.uuid}/reativar`);
+      await recarregar();
+      mostrarMensagem(`${usuario.nome} foi reativado. Defina o dia de aula em "Dias", se precisar.`, "sucesso");
+    } catch (e) {
+      mostrarMensagem(e instanceof ApiError ? e.message : "Falha ao reativar usuário.");
     }
   }
 
@@ -125,6 +154,24 @@ export function UsuariosTab({ usuarios, recarregar, mostrarMensagem }: Props) {
               <option value="excedido">Acima do limite</option>
             </select>
           </label>
+          <label className="flex items-center gap-2 text-sm text-gray-400">
+            Situação
+            <select
+              value={filtroSituacao}
+              onChange={(e) => setFiltroSituacao(e.target.value as FiltroSituacao)}
+              className="rounded-[9px] border border-cyan/30 bg-black/35 px-2 py-1.5 text-sm text-ice"
+            >
+              <option value="ativos">Ativos</option>
+              <option value="arquivados">Arquivados</option>
+              <option value="todos">Todos</option>
+            </select>
+          </label>
+          <button
+            onClick={() => setModal({ tipo: "encerrar-turma" })}
+            className="bg-yellow-500/10 border border-yellow-500 text-yellow-400 hover:bg-yellow-500 hover:text-black px-4 py-2 text-xs transition-colors rounded-[9px]"
+          >
+            Encerrar turma
+          </button>
           <button
             onClick={() => setModal({ tipo: "importar" })}
             className="bg-cyan/10 border border-cyan text-cyan hover:bg-cyan hover:text-black px-4 py-2 text-xs transition-colors rounded-[9px]"
@@ -167,10 +214,10 @@ export function UsuariosTab({ usuarios, recarregar, mostrarMensagem }: Props) {
             </tr>
           </thead>
           <tbody className="divide-y divide-cyan/10">
-            {usuarios.length === 0 ? (
+            {usuariosOrdenados.length === 0 ? (
               <tr>
                 <td colSpan={8} className="px-4 py-6 text-center text-gray-500">
-                  Nenhum usuário cadastrado.
+                  {usuarios.length === 0 ? "Nenhum usuário cadastrado." : "Nenhum usuário nesta visão."}
                 </td>
               </tr>
             ) : (
@@ -178,6 +225,11 @@ export function UsuariosTab({ usuarios, recarregar, mostrarMensagem }: Props) {
                 <tr key={usuario.uuid} className="hover:bg-cyan/5 transition-colors">
                   <td className="px-4 py-3 font-mono font-bold">
                     {usuario.nome}
+                    {usuario.arquivado && (
+                      <span className="ml-2 text-xs px-2 py-0.5 rounded-full bg-gray-500/20 text-gray-300 border border-gray-500/50">
+                        Arquivado
+                      </span>
+                    )}
                     {usuario.resetSenhaSolicitado && (
                       <span
                         className="ml-2 text-xs px-2 py-0.5 rounded-full bg-yellow-500/20 text-yellow-400 border border-yellow-500/50"
@@ -189,6 +241,13 @@ export function UsuariosTab({ usuarios, recarregar, mostrarMensagem }: Props) {
                       >
                         🔔 Pediu reset
                       </span>
+                    )}
+                    {(usuario.telefone || usuario.email || usuario.curso || usuario.periodo) && (
+                      <div className="mt-1 text-xs font-normal text-gray-500">
+                        {[usuario.telefone, usuario.email, [usuario.curso, usuario.periodo].filter(Boolean).join(" · ")]
+                          .filter(Boolean)
+                          .join(" | ")}
+                      </div>
                     )}
                   </td>
                   <td className="px-4 py-2">{usuario.rgm}</td>
@@ -240,29 +299,50 @@ export function UsuariosTab({ usuarios, recarregar, mostrarMensagem }: Props) {
                     >
                       Editar
                     </button>{" "}
-                    <button
-                      onClick={() => setModal({ tipo: "trocar-dias", usuario })}
-                      className="bg-cyan/10 text-ice text-xs px-2 py-1.5 border border-cyan/40 hover:bg-cyan hover:text-black transition-colors rounded"
-                    >
-                      Dias
-                    </button>{" "}
-                    <button
-                      onClick={() => setModal({ tipo: "robotica", usuario })}
-                      className="bg-cyan/10 text-ice text-xs px-2 py-1.5 border border-cyan/40 hover:bg-cyan hover:text-black transition-colors rounded"
-                    >
-                      Robótica
-                    </button>{" "}
-                    <button
-                      onClick={() => resetarSenha(usuario)}
-                      className="bg-cyan/10 text-ice text-xs px-2 py-1.5 border border-cyan/40 hover:bg-cyan hover:text-black transition-colors rounded"
-                    >
-                      Resetar Senha
-                    </button>{" "}
+                    {!usuario.arquivado && (
+                      <>
+                        <button
+                          onClick={() => setModal({ tipo: "trocar-dias", usuario })}
+                          className="bg-cyan/10 text-ice text-xs px-2 py-1.5 border border-cyan/40 hover:bg-cyan hover:text-black transition-colors rounded"
+                        >
+                          Dias
+                        </button>{" "}
+                        <button
+                          onClick={() => setModal({ tipo: "robotica", usuario })}
+                          className="bg-cyan/10 text-ice text-xs px-2 py-1.5 border border-cyan/40 hover:bg-cyan hover:text-black transition-colors rounded"
+                        >
+                          Robótica
+                        </button>{" "}
+                        <button
+                          onClick={() => resetarSenha(usuario)}
+                          className="bg-cyan/10 text-ice text-xs px-2 py-1.5 border border-cyan/40 hover:bg-cyan hover:text-black transition-colors rounded"
+                        >
+                          Resetar Senha
+                        </button>{" "}
+                      </>
+                    )}
+                    {usuario.arquivado ? (
+                      <button
+                        onClick={() => reativarUsuario(usuario)}
+                        className="bg-neon/10 text-neon text-xs px-2 py-1.5 border border-neon hover:bg-neon hover:text-black transition-colors rounded"
+                      >
+                        Reativar
+                      </button>
+                    ) : (
+                      !usuario.eAdmin && (
+                        <button
+                          onClick={() => arquivarUsuario(usuario)}
+                          className="bg-yellow-500/10 text-yellow-400 text-xs px-2 py-1.5 border border-yellow-500/60 hover:bg-yellow-500 hover:text-black transition-colors rounded"
+                        >
+                          Arquivar
+                        </button>
+                      )
+                    )}{" "}
                     <button
                       onClick={() => removerUsuario(usuario)}
                       className="bg-red-900/30 text-red-400 text-xs px-2 py-1.5 border border-red-700 hover:bg-red-700 hover:text-white transition-colors rounded"
                     >
-                      Remover
+                      Excluir
                     </button>
                   </td>
                 </tr>
@@ -275,9 +355,15 @@ export function UsuariosTab({ usuarios, recarregar, mostrarMensagem }: Props) {
       <NovoUsuarioModal
         aberto={modal.tipo === "novo"}
         onFechar={() => setModal({ tipo: "fechado" })}
-        onCriado={async () => {
+        onCriado={async (senhaTemporaria) => {
           setModal({ tipo: "fechado" });
           await recarregar();
+          if (senhaTemporaria) {
+            mostrarMensagem(
+              `Conta criada. Senha temporária: "${senhaTemporaria}". Mostrada só agora; entregue à pessoa.`,
+              "sucesso",
+            );
+          }
         }}
       />
 
@@ -336,10 +422,29 @@ export function UsuariosTab({ usuarios, recarregar, mostrarMensagem }: Props) {
         aberto={modal.tipo === "importar"}
         onFechar={() => setModal({ tipo: "fechado" })}
         onImportado={async (resultado) => {
-          await recarregar();
+          // O resumo (e a lista unica de senhas) vem primeiro: falha ao atualizar nao pode escondê-lo.
           setModal({ tipo: "relatorio-importacao", resultado });
+          try {
+            await recarregar();
+          } catch {
+            mostrarMensagem("Importação concluída, mas não deu para atualizar a lista. Recarregue a página.");
+          }
         }}
       />
+
+      {modal.tipo === "encerrar-turma" && (
+        <EncerrarTurmaModal
+          onFechar={() => setModal({ tipo: "fechado" })}
+          onEncerrada={async (arquivados, aviso) => {
+            setModal({ tipo: "fechado" });
+            await recarregar();
+            mostrarMensagem(
+              `Turma encerrada: ${arquivados} ${arquivados === 1 ? "aluno arquivado" : "alunos arquivados"}.${aviso ? ` ${aviso}` : ""}`,
+              aviso ? "erro" : "sucesso",
+            );
+          }}
+        />
+      )}
 
       {modal.tipo === "relatorio-importacao" && (
         <RelatorioImportacaoModal resultado={modal.resultado} onFechar={() => setModal({ tipo: "fechado" })} />
@@ -357,7 +462,7 @@ function NovoUsuarioModal({
 }: {
   aberto: boolean;
   onFechar: () => void;
-  onCriado: () => void;
+  onCriado: (senhaTemporaria?: string) => void;
 }) {
   const [nome, setNome] = useState("");
   const [rgm, setRgm] = useState("");
@@ -411,9 +516,9 @@ function NovoUsuarioModal({
     }
 
     try {
-      await api.post("/usuarios", corpo);
+      const criado = await api.post<{ senhaTemporaria?: string }>("/usuarios", corpo);
       limparEFechar();
-      onCriado();
+      onCriado(criado?.senhaTemporaria);
     } catch (e) {
       setErro(e instanceof ApiError ? e.message : "Falha ao cadastrar usuário.");
     }
@@ -426,7 +531,7 @@ function NovoUsuarioModal({
         <Campo label="Nome *" value={nome} onChange={setNome} required />
         <Campo label="RGM *" value={rgm} onChange={setRgm} required />
         <Campo
-          label="Senha (opcional — padrão: 3 letras do nome + @ + 4 últimos do RGM)"
+          label="Senha (opcional — em branco, gera uma senha temporária aleatória)"
           value={senha}
           onChange={setSenha}
         />
@@ -504,13 +609,17 @@ function EditarUsuarioModal({
   const [rgm, setRgm] = useState(usuario.rgm);
   const [senha, setSenha] = useState("");
   const [eAdmin, setEAdmin] = useState(usuario.eAdmin);
+  const [telefone, setTelefone] = useState(usuario.telefone ?? "");
+  const [email, setEmail] = useState(usuario.email ?? "");
+  const [curso, setCurso] = useState(usuario.curso ?? "");
+  const [periodo, setPeriodo] = useState(usuario.periodo ?? "");
   const [erro, setErro] = useState<string | null>(null);
 
   async function salvar(evento: FormEvent) {
     evento.preventDefault();
     setErro(null);
 
-    const corpo: Record<string, unknown> = { nome, rgm, eAdmin };
+    const corpo: Record<string, unknown> = { nome, rgm, eAdmin, telefone, email, curso, periodo };
     if (senha) corpo.senha = senha;
 
     try {
@@ -528,6 +637,10 @@ function EditarUsuarioModal({
         <Campo label="Nome" value={nome} onChange={setNome} />
         <Campo label="RGM" value={rgm} onChange={setRgm} />
         <Campo label="Nova senha (deixe em branco para não alterar)" value={senha} onChange={setSenha} />
+        <Campo label="Telefone" value={telefone} onChange={setTelefone} />
+        <Campo label="E-mail" type="email" value={email} onChange={setEmail} />
+        <Campo label="Curso" value={curso} onChange={setCurso} />
+        <Campo label="Período" value={periodo} onChange={setPeriodo} />
         <label className="flex items-center gap-2 text-xs text-gray-300 mt-1">
           <input
             type="checkbox"
@@ -723,7 +836,38 @@ function RoboticaModal({
   );
 }
 
-// ---------- Importar Planilha ----------
+// ---------- Importar Planilha (prévia + aplicar) ----------
+
+function ListaPrevia({
+  titulo,
+  cor,
+  pessoas,
+  vazio,
+}: {
+  titulo: string;
+  cor: string;
+  pessoas: { nome: string; rgm: string }[];
+  vazio: string;
+}) {
+  return (
+    <details className="border border-cyan/20 rounded mb-2 bg-black/20">
+      <summary className={`cursor-pointer select-none px-3 py-2 text-xs font-bold ${cor}`}>
+        {titulo} ({pessoas.length})
+      </summary>
+      {pessoas.length === 0 ? (
+        <p className="px-3 pb-2 text-xs text-gray-500">{vazio}</p>
+      ) : (
+        <ul className="px-3 pb-2 text-xs text-gray-300 max-h-40 overflow-y-auto">
+          {pessoas.map((p) => (
+            <li key={p.rgm}>
+              <span className="font-mono">{p.nome}</span> <span className="text-gray-500">({p.rgm})</span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </details>
+  );
+}
 
 function ImportarPlanilhaModal({
   aberto,
@@ -735,82 +879,310 @@ function ImportarPlanilhaModal({
   onImportado: (resultado: ResultadoImportacao) => void;
 }) {
   const [spreadsheetIdOuUrl, setSpreadsheetIdOuUrl] = useState("");
+  const [previa, setPrevia] = useState<PreviaImportacao | null>(null);
+  const [mantidos, setMantidos] = useState<Set<string>>(new Set());
+  const [zerarFrequencia, setZerarFrequencia] = useState(false);
   const [carregando, setCarregando] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
+  const [dadosMudaram, setDadosMudaram] = useState(false);
+  const requisicaoPrevia = useRef(0);
+
+  function reiniciar() {
+    setPrevia(null);
+    setMantidos(new Set());
+    setZerarFrequencia(false);
+    setErro(null);
+    setDadosMudaram(false);
+  }
 
   function limparEFechar() {
+    requisicaoPrevia.current++;
     setSpreadsheetIdOuUrl("");
-    setErro(null);
+    reiniciar();
+    setCarregando(false);
     onFechar();
   }
 
-  async function importar(evento: FormEvent) {
-    evento.preventDefault();
-    setErro(null);
-
-    if (!confirm("Confirma? Todos os alunos atuais serão apagados e substituídos pelos dessa planilha.")) return;
-
+  async function gerarPrevia(evento?: FormEvent) {
+    evento?.preventDefault();
+    reiniciar();
+    const minha = ++requisicaoPrevia.current;
     setCarregando(true);
     try {
-      const resultado = await api.post<ResultadoImportacao>("/usuarios/importar", { spreadsheetIdOuUrl });
+      const resposta = await api.post<PreviaImportacao>("/usuarios/importar/previa", { spreadsheetIdOuUrl });
+      if (minha === requisicaoPrevia.current) setPrevia(resposta);
+    } catch (e) {
+      if (minha === requisicaoPrevia.current) setErro(e instanceof ApiError ? e.message : "Falha ao ler a planilha.");
+    } finally {
+      if (minha === requisicaoPrevia.current) setCarregando(false);
+    }
+  }
+
+  async function aplicar() {
+    if (!previa) return;
+    setErro(null);
+    setCarregando(true);
+    try {
+      const resultado = await api.post<ResultadoImportacao>("/usuarios/importar", {
+        spreadsheetIdOuUrl,
+        naoArquivar: [...mantidos],
+        // Tudo o que a prévia mostrou: se algo novo entrar na fila de arquivar, o servidor recusa (409).
+        confirmarArquivar: previa.arquivar.map((p) => p.uuid),
+        zerarFrequencia,
+      });
       setSpreadsheetIdOuUrl("");
+      reiniciar();
       onImportado(resultado);
     } catch (e) {
+      if (e instanceof ApiError && e.status === 409) setDadosMudaram(true);
       setErro(e instanceof ApiError ? e.message : "Falha ao importar planilha.");
     } finally {
       setCarregando(false);
     }
   }
 
+  function alternarMantido(rgm: string) {
+    setMantidos((atual) => {
+      const novo = new Set(atual);
+      if (novo.has(rgm)) novo.delete(rgm);
+      else novo.add(rgm);
+      return novo;
+    });
+  }
+
+  const aArquivar = previa ? previa.arquivar.length - previa.arquivar.filter((p) => mantidos.has(p.rgm)).length : 0;
+
   return (
     <Modal aberto={aberto} onFechar={limparEFechar} titulo="Importar Planilha de Alunos">
-      {erro && <div className="text-red-400 text-xs mb-2">{erro}</div>}
-      <div className="bg-red-500/10 border border-red-500/40 rounded p-3 mb-3">
-        <p className="text-red-300 text-xs leading-relaxed">
-          ⚠️ Isso vai <strong>apagar todos os alunos atuais</strong> e criar novos a partir dessa planilha.
-          Contas de administrador não são afetadas. Não pode ser desfeito.
-        </p>
-      </div>
-      <form onSubmit={importar} className="flex flex-col gap-3">
-        <div>
-          <label className="block text-xs text-gray-400 mb-1">
-            ID ou link da planilha *
-          </label>
-          <input
-            type="text"
-            required
-            placeholder="https://docs.google.com/spreadsheets/d/..."
-            value={spreadsheetIdOuUrl}
-            onChange={(e) => setSpreadsheetIdOuUrl(e.target.value)}
-            className="bg-sunken border border-cyan/40 text-cyan text-sm rounded block w-full p-2"
-          />
-          <p className="text-xs text-gray-500 mt-1">
-            A planilha precisa estar pública: Compartilhar → Acesso geral → "Qualquer pessoa com o link"
-            (Leitor).
+      {erro && (
+        <div role="alert" className="text-red-400 text-xs mb-2">
+          {erro}
+          {dadosMudaram && (
+            <button
+              type="button"
+              onClick={() => gerarPrevia()}
+              disabled={carregando}
+              className="ml-2 underline text-cyan hover:text-white disabled:opacity-60"
+            >
+              Refazer a prévia
+            </button>
+          )}
+        </div>
+      )}
+
+      {!previa ? (
+        <form onSubmit={gerarPrevia} className="flex flex-col gap-3">
+          <div className="bg-cyan/10 border border-cyan/30 rounded p-3">
+            <p className="text-ice text-xs leading-relaxed">
+              Nada é apagado. Primeiro você vê uma <strong>prévia</strong> do que muda: quem será criado, atualizado,
+              reativado ou arquivado. Quem tem o mesmo RGM é atualizado, não duplicado.
+            </p>
+          </div>
+          <div>
+            <label htmlFor="planilha-id" className="block text-xs text-gray-400 mb-1">
+              ID ou link da planilha *
+            </label>
+            <input
+              id="planilha-id"
+              type="text"
+              required
+              placeholder="https://docs.google.com/spreadsheets/d/..."
+              value={spreadsheetIdOuUrl}
+              onChange={(e) => setSpreadsheetIdOuUrl(e.target.value)}
+              className="bg-sunken border border-cyan/40 text-cyan text-sm rounded block w-full p-2"
+            />
+            <p className="text-xs text-gray-500 mt-1">
+              A planilha precisa estar pública: Compartilhar → Acesso geral → "Qualquer pessoa com o link"
+              (Leitor). Colunas: Nome, RGM, Dia1, Dia2, InteresseRobotica, HorarioRobotica, Telefone, Email, Curso,
+              Periodo.
+            </p>
+          </div>
+          <div className="flex gap-2 mt-2">
+            <button
+              type="submit"
+              disabled={carregando}
+              className="flex-1 bg-cyan/20 text-cyan border border-cyan hover:bg-cyan hover:text-black text-xs py-2 transition-colors rounded disabled:opacity-60"
+            >
+              {carregando ? "Lendo a planilha..." : "Ver prévia"}
+            </button>
+            <button
+              type="button"
+              onClick={limparEFechar}
+              className="flex-1 bg-gray-800 text-gray-400 border border-gray-600 hover:bg-gray-700 text-xs py-2 transition-colors rounded"
+            >
+              Cancelar
+            </button>
+          </div>
+        </form>
+      ) : (
+        <div className="flex flex-col">
+          <p className="text-xs text-gray-400 mb-3">
+            Confira o que vai acontecer. Alunos já cadastrados têm nome e dia vindos da planilha; telefone, e-mail,
+            curso e período só preenchem o que estiver vazio. Quem está na planilha mas com a robótica vazia ou
+            inválida perde o horário de robótica que tinha.
           </p>
+
+          <ListaPrevia titulo="Serão criados" cor="text-neon" pessoas={previa.criar} vazio="Ninguém novo." />
+          <ListaPrevia titulo="Serão atualizados" cor="text-cyan" pessoas={previa.atualizar} vazio="Ninguém." />
+          <ListaPrevia titulo="Serão reativados" cor="text-purple-300" pessoas={previa.reativar} vazio="Ninguém." />
+
+          <div className="border border-yellow-500/40 rounded mb-2 bg-black/20">
+            <p className="px-3 py-2 text-xs font-bold text-yellow-400">
+              Serão arquivados ({aArquivar} de {previa.arquivar.length})
+            </p>
+            {previa.arquivar.length === 0 ? (
+              <p className="px-3 pb-2 text-xs text-gray-500">Ninguém: todos os alunos ativos estão na planilha.</p>
+            ) : (
+              <>
+                <p className="px-3 pb-1 text-xs text-gray-500">
+                  Estão cadastrados mas não aparecem na planilha. Marque "Manter ativa" para quem deve continuar.
+                </p>
+                <ul className="px-3 pb-2 text-xs text-gray-300 max-h-48 overflow-y-auto">
+                  {previa.arquivar.map((p) => (
+                    <li key={p.uuid} className="flex items-center justify-between gap-2 py-0.5">
+                      <span>
+                        <span className="font-mono">{p.nome}</span> <span className="text-gray-500">({p.rgm})</span>
+                      </span>
+                      <label className="flex items-center gap-1 whitespace-nowrap">
+                        <input
+                          type="checkbox"
+                          checked={mantidos.has(p.rgm)}
+                          onChange={() => alternarMantido(p.rgm)}
+                          aria-label={`Manter ${p.nome} ativa`}
+                          className="rounded border-cyan/40 bg-sunken"
+                        />
+                        Manter ativa
+                      </label>
+                    </li>
+                  ))}
+                </ul>
+              </>
+            )}
+          </div>
+
+          {previa.invalidas.length > 0 && (
+            <div className="text-red-400 text-xs mb-2 border border-red-500/30 rounded p-3 bg-red-500/10">
+              <p className="font-bold mb-1">Linhas inválidas ({previa.invalidas.length}), serão ignoradas:</p>
+              <ul className="list-disc list-inside max-h-32 overflow-y-auto">
+                {previa.invalidas.map((li) => (
+                  <li key={li.linha}>
+                    Linha {li.linha}: {li.motivo}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+
+          <label className="flex items-center gap-2 text-xs text-gray-300 mt-2">
+            <input
+              type="checkbox"
+              checked={zerarFrequencia}
+              onChange={(e) => setZerarFrequencia(e.target.checked)}
+              className="rounded border-cyan/40 bg-sunken"
+            />
+            Zerar a frequência (início de semestre)
+          </label>
+
+          <div className="flex gap-2 mt-4">
+            <button
+              type="button"
+              onClick={aplicar}
+              disabled={carregando || dadosMudaram}
+              className="flex-1 bg-neon/20 text-neon border border-neon hover:bg-neon hover:text-black text-xs py-2 transition-colors rounded disabled:opacity-60"
+            >
+              {carregando ? "Aplicando..." : "Aplicar"}
+            </button>
+            <button
+              type="button"
+              onClick={reiniciar}
+              disabled={carregando}
+              className="flex-1 bg-gray-800 text-gray-400 border border-gray-600 hover:bg-gray-700 text-xs py-2 transition-colors rounded"
+            >
+              Voltar
+            </button>
+          </div>
         </div>
-        <div className="flex gap-2 mt-2">
-          <button
-            type="submit"
-            disabled={carregando}
-            className="flex-1 bg-cyan/20 text-cyan border border-cyan hover:bg-cyan hover:text-black text-xs py-2 transition-colors rounded disabled:opacity-60"
-          >
-            {carregando ? "Importando..." : "Importar e Substituir"}
-          </button>
-          <button
-            type="button"
-            onClick={limparEFechar}
-            className="flex-1 bg-gray-800 text-gray-400 border border-gray-600 hover:bg-gray-700 text-xs py-2 transition-colors rounded"
-          >
-            Cancelar
-          </button>
-        </div>
-      </form>
+      )}
     </Modal>
   );
 }
 
-// ---------- Relatório de Importação ----------
+// ---------- Encerrar turma ----------
+
+function EncerrarTurmaModal({
+  onFechar,
+  onEncerrada,
+}: {
+  onFechar: () => void;
+  onEncerrada: (arquivados: number, avisoPlanilha?: string) => void;
+}) {
+  const [total, setTotal] = useState<number | null>(null);
+  const [carregando, setCarregando] = useState(false);
+  const [erro, setErro] = useState<string | null>(null);
+
+  useEffect(() => {
+    let ativo = true;
+    api
+      .get<{ total: number }>("/usuarios/encerrar-turma")
+      .then((r) => ativo && setTotal(r.total))
+      .catch((e) => ativo && setErro(e instanceof ApiError ? e.message : "Falha ao contar os alunos."));
+    return () => {
+      ativo = false;
+    };
+  }, []);
+
+  async function confirmar() {
+    setErro(null);
+    setCarregando(true);
+    try {
+      const r = await api.post<{ arquivados: number; avisoPlanilha?: string }>("/usuarios/encerrar-turma", {
+        confirmar: true,
+      });
+      onEncerrada(r.arquivados, r.avisoPlanilha);
+    } catch (e) {
+      setErro(e instanceof ApiError ? e.message : "Falha ao encerrar a turma.");
+      setCarregando(false);
+    }
+  }
+
+  return (
+    <Modal aberto onFechar={onFechar} titulo="Encerrar turma" corTitulo="text-yellow-400">
+      {erro && (
+        <div role="alert" className="text-red-400 text-xs mb-2">
+          {erro}
+        </div>
+      )}
+      <p className="text-sm text-gray-300 mb-1">
+        {total === null
+          ? "Contando os alunos..."
+          : `Serão arquivados ${total} ${total === 1 ? "aluno" : "alunos"}. Os administradores não são afetados.`}
+      </p>
+      <p className="text-xs text-gray-500">
+        Os alunos perdem o acesso e as vagas. O histórico fica guardado e dá para reativar cada pessoa depois.
+      </p>
+      <div className="flex gap-2 mt-4">
+        <button
+          type="button"
+          onClick={confirmar}
+          disabled={carregando || total === null || total === 0}
+          className="flex-1 bg-yellow-500/20 text-yellow-400 border border-yellow-500 hover:bg-yellow-500 hover:text-black text-xs py-2 transition-colors rounded disabled:opacity-60"
+        >
+          {carregando ? "Encerrando..." : "Encerrar turma"}
+        </button>
+        <button
+          type="button"
+          onClick={onFechar}
+          disabled={carregando}
+          className="flex-1 bg-gray-800 text-gray-400 border border-gray-600 hover:bg-gray-700 text-xs py-2 transition-colors rounded"
+        >
+          Cancelar
+        </button>
+      </div>
+    </Modal>
+  );
+}
+
+// ---------- Resumo da Importação ----------
 
 function RelatorioImportacaoModal({
   resultado,
@@ -819,22 +1191,41 @@ function RelatorioImportacaoModal({
   resultado: ResultadoImportacao;
   onFechar: () => void;
 }) {
+  const contagens: { valor: number; label: string; cor: string }[] = [
+    { valor: resultado.criados, label: "Criados", cor: "text-neon border-neon/30" },
+    { valor: resultado.atualizados, label: "Atualizados", cor: "text-cyan border-cyan/30" },
+    { valor: resultado.reativados, label: "Reativados", cor: "text-purple-300 border-purple-400/30" },
+    { valor: resultado.arquivados, label: "Arquivados", cor: "text-yellow-400 border-yellow-500/30" },
+  ];
+
   return (
-    <Modal aberto onFechar={onFechar} titulo="Relatório de Importação">
-      <div className="grid grid-cols-3 gap-2 text-center mb-4">
-        <div className="bg-black/25 border border-cyan/20 rounded p-2">
-          <div className="text-lg text-cyan font-mono">{resultado.totalNaPlanilha}</div>
-          <div className="text-xs text-gray-400 ">Na planilha</div>
-        </div>
-        <div className="bg-black/25 border border-red-500/30 rounded p-2">
-          <div className="text-lg text-red-400 font-mono">{resultado.totalApagados}</div>
-          <div className="text-xs text-gray-400 ">Apagados</div>
-        </div>
-        <div className="bg-black/25 border border-neon/30 rounded p-2">
-          <div className="text-lg text-neon font-mono">{resultado.totalImportadosAgora}</div>
-          <div className="text-xs text-gray-400 ">Importados agora</div>
-        </div>
+    <Modal aberto onFechar={onFechar} titulo="Resumo da Importação">
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-center mb-4">
+        {contagens.map((c) => (
+          <div key={c.label} className={`bg-black/25 border rounded p-2 ${c.cor}`}>
+            <div className="text-lg font-mono">{c.valor}</div>
+            <div className="text-xs text-gray-400">{c.label}</div>
+          </div>
+        ))}
       </div>
+
+      {resultado.credenciais.length > 0 && (
+        <div className="bg-yellow-500/10 border border-yellow-500/40 rounded p-3 mb-4">
+          <p className="text-yellow-300 text-xs leading-relaxed mb-2">
+            {resultado.credenciais.length}{" "}
+            {resultado.credenciais.length === 1 ? "conta nova recebeu" : "contas novas receberam"} uma senha temporária.
+            Esta lista aparece só agora: baixe e entregue às pessoas antes de fechar.
+          </p>
+          <button
+            type="button"
+            onClick={() => baixarCredenciais(resultado.credenciais)}
+            className="w-full bg-yellow-500/20 text-yellow-300 border border-yellow-500 hover:bg-yellow-500 hover:text-black text-xs py-2 transition-colors rounded"
+          >
+            Baixar lista de senhas
+          </button>
+        </div>
+      )}
+
       <div className="overflow-x-auto border border-cyan/20 rounded mb-4">
         <table className="w-full text-left text-xs text-gray-300">
           <thead className="bg-black/25 text-cyan text-xs">
@@ -850,7 +1241,7 @@ function RelatorioImportacaoModal({
             {resultado.relatorio.length === 0 ? (
               <tr>
                 <td colSpan={5} className="px-2 py-3 text-center text-gray-500">
-                  Nenhum usuário novo importado.
+                  Nenhuma matrícula nova ou alterada.
                 </td>
               </tr>
             ) : (

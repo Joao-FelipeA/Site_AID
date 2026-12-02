@@ -46,6 +46,11 @@ export interface Usuario {
   origemHorarioRobotica: OrigemHorarioRobotica | null;
   frequenciaRobotica: number;
   eAdmin: boolean;
+  arquivado: boolean;
+  telefone: string | null;
+  email: string | null;
+  curso: string | null;
+  periodo: string | null;
   dtaCriacao: string;
   dtaAtualizacao: string;
   /** Vem de /usuarios/me e da lista do admin. */
@@ -172,10 +177,35 @@ export interface NoticiaAdmin {
   atualizadaEm: string;
 }
 
+export interface PessoaPrevia {
+  nome: string;
+  rgm: string;
+}
+
+export interface PessoaArquivar extends PessoaPrevia {
+  uuid: string;
+}
+
+export interface PreviaImportacao {
+  criar: PessoaPrevia[];
+  atualizar: PessoaPrevia[];
+  reativar: PessoaPrevia[];
+  arquivar: PessoaArquivar[];
+  invalidas: LinhaImportacaoInvalida[];
+}
+
+export interface CredencialImportacao {
+  nome: string;
+  rgm: string;
+  senhaTemporaria: string;
+}
+
 export interface ResultadoImportacao {
-  totalNaPlanilha: number;
-  totalApagados: number;
-  totalImportadosAgora: number;
-  relatorio: RelatorioImportacaoUsuario[];
+  criados: number;
+  atualizados: number;
+  reativados: number;
+  arquivados: number;
+  credenciais: CredencialImportacao[];
   linhasInvalidas: LinhaImportacaoInvalida[];
+  relatorio: RelatorioImportacaoUsuario[];
 }

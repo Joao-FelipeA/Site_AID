@@ -33,11 +33,11 @@ senha assim que possivel via `PUT /usuarios/:uuid`.
 
 Duas coisas separadas:
 
-**Importar alunos** (`POST /usuarios/importar`) le uma planilha **publica**
+**Importar alunos** (`POST /usuarios/importar/previa` e `POST /usuarios/importar`) le uma planilha **publica**
 direto (export CSV do Google Sheets), sem credencial nenhuma. O admin cola
 o ID ou o link da planilha no painel a cada importacao. A planilha precisa
 estar compartilhada como "Qualquer pessoa com o link" (Leitor). Colunas:
-`Nome | RGM | Dia1 | Dia2 | InteresseRobotica | HorarioRobotica`
+`Nome | RGM | Dia1 | Dia2 | InteresseRobotica | HorarioRobotica | Telefone | Email | Curso | Periodo`
 a partir da linha 2 (`Dia1`/`Dia2` aceitam texto livre como
 "Segunda-Feira", "terca", "QUI" etc. e sao as duas opcoes de dia do
 aluno, nao os dias finais - ver regra abaixo; sexta nao e mais uma opcao
@@ -46,6 +46,17 @@ valida). As 2 ultimas colunas sao opcionais e independentes das demais:
 incluindo vazio, conta como sem interesse - e nesse caso o valor de
 `HorarioRobotica` e ignorado, mesmo que esteja preenchido);
 `HorarioRobotica` aceita texto livre tipo "14:00", "14h" ou "H14".
+`Telefone`, `Email`, `Curso` e `Periodo` sao opcionais.
+
+**Atencao: a importacao deixou de apagar alunos.** Fluxo em 2 passos:
+`/importar/previa` devolve `{criar, atualizar, reativar, arquivar, invalidas}`
+sem gravar nada; `/importar` aplica (corpo: `spreadsheetIdOuUrl`,
+`naoArquivar` = RGMs a manter ativos, `confirmarArquivar` = uuids da lista
+`arquivar` vista na previa, `zerarFrequencia`). Se a lista de quem seria
+arquivado mudou desde a previa, a resposta e 409 e nada e feito. A resposta
+traz `criados`, `atualizados`, `reativados`, `arquivados`, `linhasInvalidas`,
+`relatorio` e `credenciais` (`nome`, `rgm`, `senhaTemporaria` das contas
+novas, mostradas so nessa resposta).
 
 **Exportar doacoes/frequencia** (planilhas privadas, escritas pelo sistema)
 precisam de uma conta de servico:
@@ -61,11 +72,20 @@ precisam de uma conta de servico:
 ## Regras de negocio implementadas
 
 - **Sem auto-cadastro**: usuarios comuns entram via importacao de uma
-  planilha publica (`POST /usuarios/importar`, admin). Senha padrao = 3
-  primeiras letras do nome + `@` + 4 ultimos digitos do RGM (hash
-  bcrypt). Cada importacao **substitui todos os alunos**: apaga todos os
-  usuarios nao-admin e cria de novo a partir da planilha (idempotente por
-  design - reflete sempre o estado atual da planilha, nao acumula).
+  planilha publica (`POST /usuarios/importar`, admin). Contas novas (importacao,
+  criacao pelo admin) e redefinicoes recebem uma **senha temporaria
+  aleatoria** (hash bcrypt), devolvida uma unica vez em `senhaTemporaria`.
+  A importacao **nao apaga ninguem**: o RGM identifica a pessoa, quem ja
+  existe e atualizado, quem estava arquivado e reativado e quem sumiu da
+  planilha e arquivado (salvo `naoArquivar`). Em quem e atualizado, nome e
+  dia vem da planilha, o slot de robotica e limpo se a celula estiver vazia
+  ou invalida, e telefone/email/curso/periodo so preenchem campos vazios.
+- **Arquivamento**: conta arquivada ainda faz login (perfil e historico), mas
+  nao ocupa vaga, nao marca presenca, nao recebe dia/robotica ate ser
+  reativada e fica fora das listas e exportacoes; o historico e mantido.
+  `POST /usuarios/:uuid/arquivar` e `/reativar`; `GET`/`POST
+  /usuarios/encerrar-turma` (o POST exige `{ confirmar: true }`) arquiva
+  todos os alunos, sem afetar administradores.
 - **Capacidade por dia, 1 dia final por aluno**: cada dia util (Seg-Qui;
   sexta e exclusiva para robotica, nao entra na alocacao de aula normal)
   comporta no maximo `CAPACIDADE_MAXIMA_POR_DIA` (padrao 15) alunos. Cada
@@ -128,7 +148,9 @@ precisam de uma conta de servico:
   admin e as respostas de erro nunca ficam em cache.
 
 - **Faltas**: falta = aula (ou horario de robotica) finalizada do aluno, a partir
-  do dia em que a conta dele existe, sem registro de presenca. `GET /usuarios/me`
+  de `faltasDesde` (ou do dia em que a conta dele existe, se nulo), sem registro
+  de presenca. `faltasDesde` e interno (nao vai ao cliente) e e marcado ao
+  reativar, trocar dia/robotica, zerar frequencia na importacao e arquivar. `GET /usuarios/me`
   e a lista do admin trazem `faltas` com a contagem de aulas e de robotica
   (separadas), o `limite` (`FALTAS_LIMITE`, padrao 3) e o `nivel`: `ok`,
   `atencao` (falta uma para o limite), `limite` ou `excedido`. O aluno so ve a
@@ -170,7 +192,11 @@ numa publicacao**, porque muita hospedagem apaga o disco a cada deploy.
 | GET/PUT/DELETE | /usuarios/:uuid | admin | detalhe / editar / remover |
 | PUT | /usuarios/:uuid/dias-aula | admin | trocar o dia de aula do aluno (recebe as 2 opcoes) |
 | PUT | /usuarios/:uuid/robotica | admin | trocar interesse/horario de robotica do aluno |
-| POST | /usuarios/importar | admin | substitui todos os alunos pelos da planilha publica (`spreadsheetIdOuUrl`) |
+| POST | /usuarios/importar/previa | admin | simula a importacao da planilha publica, sem gravar |
+| POST | /usuarios/importar | admin | aplica a importacao (cria/atualiza/reativa/arquiva; nao apaga) |
+| POST | /usuarios/:uuid/arquivar, /reativar | admin | arquivar / reativar conta |
+| GET/POST | /usuarios/encerrar-turma | admin | contar / arquivar todos os alunos (`{ confirmar: true }`) |
+| POST | /usuarios/:uuid/resetar-senha | admin | nova senha temporaria aleatoria (devolvida uma vez) |
 | GET/POST | /aulas | admin | listar / criar aula |
 | GET/PUT/DELETE | /aulas/:uuid | admin | detalhe / editar / remover |
 | GET | /aulas/:uuid/qrcode | admin | gerar QR code da aula |

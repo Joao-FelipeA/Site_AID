@@ -71,10 +71,18 @@ model Usuario {
   origemHorarioRobotica  OrigemHorarioRobotica? @map("origem_horario_robotica")
   frequenciaRobotica     Int                    @default(0) @map("frequencia_robotica")
   eAdmin                 Boolean                @default(false) @map("e_admin")
+  telefone               String?
+  email                  String?
+  curso                  String?
+  periodo                String?
+  fotoChave              String?                @map("foto_chave")
+  arquivado              Boolean                @default(false)
+  arquivadoEm            DateTime?              @map("arquivado_em")
+  faltasDesde            DateTime?              @map("faltas_desde")
   dtaCriacao             DateTime               @default(now()) @map("dta_criacao")
   dtaAtualizacao         DateTime               @updatedAt @map("dta_atualizacao")
 
-  presencas         Presenca[]
+  presencas        Presenca[]
   presencasRobotica PresencaRobotica[]
 
   @@map("usuario")
