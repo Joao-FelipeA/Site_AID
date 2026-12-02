@@ -1,5 +1,6 @@
 import { Request, Response } from "express";
 import { AppError } from "../../lib/appError";
+import { criarLimitadorPresenca } from "../../lib/chamada";
 import {
   atualizarAulaRoboticaSchema,
   criarAulaRoboticaSchema,
@@ -7,6 +8,9 @@ import {
   marcarPresencaRoboticaSchema,
 } from "./aulasRobotica.schema";
 import * as aulasRoboticaService from "./aulasRobotica.service";
+
+/** 20 tentativas de presenca por minuto por aluno. */
+const presencaPorAluno = criarLimitadorPresenca();
 
 function sanitizarUsuario<T extends { senha: string }>(usuario: T) {
   const { senha: _senha, fotoChave: _fotoChave, faltasDesde: _faltasDesde, ...resto } = usuario as T & {
@@ -45,13 +49,21 @@ export async function remover(req: Request, res: Response): Promise<void> {
   res.status(204).send();
 }
 
-export async function qrcode(req: Request, res: Response): Promise<void> {
-  const resultado = await aulasRoboticaService.gerarQrCodeDaAulaRobotica(req.params.uuid);
-  res.json(resultado);
+export async function abrirChamada(req: Request, res: Response): Promise<void> {
+  res.json(await aulasRoboticaService.abrirChamada(req.params.uuid));
+}
+
+export async function fecharChamada(req: Request, res: Response): Promise<void> {
+  res.json(await aulasRoboticaService.fecharChamada(req.params.uuid));
+}
+
+export async function codigoChamada(req: Request, res: Response): Promise<void> {
+  res.json(await aulasRoboticaService.codigoDaChamadaAtual(req.params.uuid));
 }
 
 export async function marcarPresenca(req: Request, res: Response): Promise<void> {
   if (!req.usuario) throw new AppError(401, "Nao autenticado.");
+  presencaPorAluno.consumir(req.usuario.sub);
   const { token } = marcarPresencaRoboticaSchema.parse(req.body);
   const presenca = await aulasRoboticaService.marcarPresencaRobotica(req.params.uuid, req.usuario.sub, token);
   res.status(201).json(presenca);

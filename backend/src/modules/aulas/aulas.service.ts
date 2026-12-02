@@ -1,10 +1,15 @@
-import { Prisma } from "@prisma/client";
 import { prisma } from "../../lib/prisma";
 import { AppError } from "../../lib/appError";
 import { gerarTokenQrCode } from "../../lib/qrcode";
-import { JANELA_SEGUNDOS, codigoDaChamada, janelaDe, segundosAteTrocar, validarCodigo } from "../../lib/presencaCodigo";
+import {
+  exigirAulaNaoFinalizadaParaAbrir,
+  exigirChamadaAberta,
+  exigirFinalizacaoEfetuada,
+  gravarPresencaComChamadaAberta as gravarPresencaCondicional,
+  respostaDoCodigo,
+  validarTentativaDePresenca,
+} from "../../lib/chamada";
 import { diaSemanaDaData } from "../../utils/diasSemana";
-import { env } from "../../config/env";
 
 export function listarAulas() {
   return prisma.aula.findMany({ orderBy: { dataAula: "desc" } });
@@ -59,7 +64,7 @@ export function deletarAula(uuid: string) {
 
 export async function abrirChamada(uuid: string) {
   const aula = await prisma.aula.findUniqueOrThrow({ where: { uuid } });
-  if (aula.finalizada) throw new AppError(409, "Aula ja finalizada nao pode abrir chamada.");
+  exigirAulaNaoFinalizadaParaAbrir(aula);
   return prisma.aula.update({ where: { uuid }, data: { chamadaAberta: true } });
 }
 
@@ -70,17 +75,9 @@ export function fecharChamada(uuid: string) {
 /** Codigo da janela atual + dados para a tela do professor. So com a chamada aberta. */
 export async function codigoDaChamadaAtual(uuid: string, agoraMs: number = Date.now()) {
   const aula = await prisma.aula.findUniqueOrThrow({ where: { uuid } });
-  if (aula.finalizada || !aula.chamadaAberta) throw new AppError(409, "A chamada nao esta aberta.");
+  exigirChamadaAberta(aula);
   const presentes = await prisma.presenca.count({ where: { aulaUuid: uuid } });
-  const codigo = codigoDaChamada(uuid, janelaDe(agoraMs));
-  return {
-    url: `${env.frontendUrl}/presenca-confirmar?aula=${uuid}&token=${codigo}`,
-    expiraEm: new Date(agoraMs + segundosAteTrocar(agoraMs) * 1000).toISOString(),
-    janelaSegundos: JANELA_SEGUNDOS,
-    agora: new Date(agoraMs).toISOString(),
-    presentes,
-    aberta: true as const,
-  };
+  return respostaDoCodigo("presenca-confirmar", uuid, presentes, agoraMs);
 }
 
 export async function marcarPresenca(
@@ -91,15 +88,7 @@ export async function marcarPresenca(
 ) {
   const aula = await prisma.aula.findUniqueOrThrow({ where: { uuid: aulaUuid } });
 
-  if (aula.finalizada) {
-    throw new AppError(409, "Esta aula ja foi finalizada.");
-  }
-  if (!aula.chamadaAberta) {
-    throw new AppError(409, "A chamada nao esta aberta.");
-  }
-  const situacao = validarCodigo(aulaUuid, token, agoraMs);
-  if (situacao === "vencido") throw new AppError(400, "QR vencido. Escaneie o QR da tela de novo.");
-  if (situacao === "invalido") throw new AppError(400, "QR code invalido para esta aula.");
+  validarTentativaDePresenca(aula, aulaUuid, token, agoraMs);
 
   const usuario = await prisma.usuario.findUniqueOrThrow({ where: { uuid: usuarioUuid } });
   if (usuario.arquivado) throw new AppError(403, "Conta arquivada: nao participa das aulas.");
@@ -117,27 +106,16 @@ export async function marcarPresenca(
   return gravarPresencaComChamadaAberta(aulaUuid, usuarioUuid);
 }
 
-/**
- * Grava a presenca so se a aula continua aberta (nao finalizada e com chamada aberta) NO MOMENTO
- * da gravacao. O update condicional trava a linha da aula, serializando com finalizar/fechar; se
- * nao casar, tudo e desfeito. Violacao de unicidade vira 409 de presenca ja registrada.
- */
-export async function gravarPresencaComChamadaAberta(aulaUuid: string, usuarioUuid: string) {
-  try {
-    return await prisma.$transaction(async (tx) => {
-      const { count } = await tx.aula.updateMany({
+/** Grava a presenca so se a aula continua aberta NO MOMENTO da gravacao (ver lib/chamada). */
+export function gravarPresencaComChamadaAberta(aulaUuid: string, usuarioUuid: string) {
+  return gravarPresencaCondicional((fn) => prisma.$transaction(fn), {
+    reservarVaga: (tx) =>
+      tx.aula.updateMany({
         where: { uuid: aulaUuid, finalizada: false, chamadaAberta: true },
         data: { qtdPresenca: { increment: 1 } },
-      });
-      if (count === 0) throw new AppError(409, "A chamada nao esta aberta.");
-      return tx.presenca.create({ data: { aulaUuid, usuarioUuid } });
-    });
-  } catch (erro) {
-    if (erro instanceof Prisma.PrismaClientKnownRequestError && erro.code === "P2002") {
-      throw new AppError(409, "Presenca ja registrada para esta aula.");
-    }
-    throw erro;
-  }
+      }),
+    criarPresenca: (tx) => tx.presenca.create({ data: { aulaUuid, usuarioUuid } }),
+  });
 }
 
 /**
@@ -183,16 +161,12 @@ export async function definirPresencaAdmin(aulaUuid: string, usuarioUuid: string
 
 export async function finalizarAula(uuid: string) {
   return prisma.$transaction(async (tx) => {
-    // Vira a aula ANTES de ler as presencas: o update trava a linha e serializa com as
-    // confirmacoes em andamento (as que ainda nao commitaram falham no updateMany condicional).
+    // Vira a aula ANTES de ler as presencas (ver exigirFinalizacaoEfetuada em lib/chamada).
     const { count } = await tx.aula.updateMany({
       where: { uuid, finalizada: false },
       data: { finalizada: true, chamadaAberta: false },
     });
-    if (count === 0) {
-      await tx.aula.findUniqueOrThrow({ where: { uuid } }); // 404 se nao existe
-      throw new AppError(409, "Aula ja finalizada.");
-    }
+    await exigirFinalizacaoEfetuada(count, () => tx.aula.findUniqueOrThrow({ where: { uuid } }));
     const aula = await tx.aula.findUniqueOrThrow({ where: { uuid }, include: { presencas: true } });
 
     const matriculados = await tx.usuario.findMany({ where: { diaAula: aula.diaAula, arquivado: false } });

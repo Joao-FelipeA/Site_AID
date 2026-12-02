@@ -1,9 +1,16 @@
 import { DiaSemana, HorarioRobotica } from "@prisma/client";
 import { prisma } from "../../lib/prisma";
 import { AppError } from "../../lib/appError";
-import { gerarQrCodeDataUrl, gerarTokenQrCode } from "../../lib/qrcode";
+import { gerarTokenQrCode } from "../../lib/qrcode";
+import {
+  exigirAulaNaoFinalizadaParaAbrir,
+  exigirChamadaAberta,
+  exigirFinalizacaoEfetuada,
+  gravarPresencaComChamadaAberta as gravarPresencaCondicional,
+  respostaDoCodigo,
+  validarTentativaDePresenca,
+} from "../../lib/chamada";
 import { diaSemanaDaData } from "../../utils/diasSemana";
-import { env } from "../../config/env";
 
 export function listarAulasRobotica() {
   return prisma.aulaRobotica.findMany({ orderBy: { dataAula: "desc" } });
@@ -57,22 +64,33 @@ export function deletarAulaRobotica(uuid: string) {
   return prisma.aulaRobotica.delete({ where: { uuid } });
 }
 
-export async function gerarQrCodeDaAulaRobotica(uuid: string) {
+export async function abrirChamada(uuid: string) {
   const aula = await prisma.aulaRobotica.findUniqueOrThrow({ where: { uuid } });
-  const url = `${env.frontendUrl}/presenca-confirmar-robotica?aula=${aula.uuid}&token=${aula.qrCodePresenca}`;
-  const qrCodeDataUrl = await gerarQrCodeDataUrl(url);
-  return { token: aula.qrCodePresenca, url, qrCodeDataUrl };
+  exigirAulaNaoFinalizadaParaAbrir(aula);
+  return prisma.aulaRobotica.update({ where: { uuid }, data: { chamadaAberta: true } });
 }
 
-export async function marcarPresencaRobotica(aulaUuid: string, usuarioUuid: string, token: string) {
+export function fecharChamada(uuid: string) {
+  return prisma.aulaRobotica.update({ where: { uuid }, data: { chamadaAberta: false } });
+}
+
+/** Codigo da janela atual + dados para a tela do professor. So com a chamada aberta. */
+export async function codigoDaChamadaAtual(uuid: string, agoraMs: number = Date.now()) {
+  const aula = await prisma.aulaRobotica.findUniqueOrThrow({ where: { uuid } });
+  exigirChamadaAberta(aula);
+  const presentes = await prisma.presencaRobotica.count({ where: { aulaRoboticaUuid: uuid } });
+  return respostaDoCodigo("presenca-confirmar-robotica", uuid, presentes, agoraMs);
+}
+
+export async function marcarPresencaRobotica(
+  aulaUuid: string,
+  usuarioUuid: string,
+  token: string,
+  agoraMs: number = Date.now(),
+) {
   const aula = await prisma.aulaRobotica.findUniqueOrThrow({ where: { uuid: aulaUuid } });
 
-  if (aula.qrCodePresenca !== token) {
-    throw new AppError(400, "QR code invalido para esta aula.");
-  }
-  if (aula.finalizada) {
-    throw new AppError(409, "Esta aula ja foi finalizada.");
-  }
+  validarTentativaDePresenca(aula, aulaUuid, token, agoraMs);
 
   const usuario = await prisma.usuario.findUniqueOrThrow({ where: { uuid: usuarioUuid } });
   if (usuario.arquivado) throw new AppError(403, "Conta arquivada: nao participa das aulas.");
@@ -87,10 +105,18 @@ export async function marcarPresencaRobotica(aulaUuid: string, usuarioUuid: stri
     throw new AppError(409, "Presenca ja registrada para esta aula.");
   }
 
-  return prisma.$transaction(async (tx) => {
-    const presenca = await tx.presencaRobotica.create({ data: { aulaRoboticaUuid: aulaUuid, usuarioUuid } });
-    await tx.aulaRobotica.update({ where: { uuid: aulaUuid }, data: { qtdPresenca: { increment: 1 } } });
-    return presenca;
+  return gravarPresencaRoboticaComChamadaAberta(aulaUuid, usuarioUuid);
+}
+
+/** Grava a presenca so se a aula continua aberta NO MOMENTO da gravacao (ver lib/chamada). */
+export function gravarPresencaRoboticaComChamadaAberta(aulaUuid: string, usuarioUuid: string) {
+  return gravarPresencaCondicional((fn) => prisma.$transaction(fn), {
+    reservarVaga: (tx) =>
+      tx.aulaRobotica.updateMany({
+        where: { uuid: aulaUuid, finalizada: false, chamadaAberta: true },
+        data: { qtdPresenca: { increment: 1 } },
+      }),
+    criarPresenca: (tx) => tx.presencaRobotica.create({ data: { aulaRoboticaUuid: aulaUuid, usuarioUuid } }),
   });
 }
 
@@ -138,10 +164,13 @@ export async function definirPresencaRoboticaAdmin(aulaUuid: string, usuarioUuid
 
 export async function finalizarAulaRobotica(uuid: string) {
   return prisma.$transaction(async (tx) => {
+    // Vira a aula ANTES de ler as presencas (ver exigirFinalizacaoEfetuada em lib/chamada).
+    const { count } = await tx.aulaRobotica.updateMany({
+      where: { uuid, finalizada: false },
+      data: { finalizada: true, chamadaAberta: false },
+    });
+    await exigirFinalizacaoEfetuada(count, () => tx.aulaRobotica.findUniqueOrThrow({ where: { uuid } }));
     const aula = await tx.aulaRobotica.findUniqueOrThrow({ where: { uuid }, include: { presencas: true } });
-    if (aula.finalizada) {
-      throw new AppError(409, "Aula ja finalizada.");
-    }
 
     const matriculados = await tx.usuario.findMany({ where: { horarioRobotica: aula.horario, arquivado: false } });
     const presentesUuids = new Set(aula.presencas.map((p) => p.usuarioUuid));
@@ -155,7 +184,7 @@ export async function finalizarAulaRobotica(uuid: string) {
 
     const aulaFinalizada = await tx.aulaRobotica.update({
       where: { uuid },
-      data: { finalizada: true, qtdPresenca: presentes.length },
+      data: { qtdPresenca: presentes.length },
     });
 
     return { aula: aulaFinalizada, presentes, ausentes };

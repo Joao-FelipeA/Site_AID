@@ -1,6 +1,6 @@
 import { Request, Response } from "express";
 import { AppError } from "../../lib/appError";
-import { criarLimitador } from "../../lib/limitador";
+import { criarLimitadorPresenca } from "../../lib/chamada";
 import { sincronizarPlanilhaFrequencia } from "../../services/frequenciaSheetService";
 import {
   atualizarAulaSchema,
@@ -11,7 +11,7 @@ import {
 import * as aulasService from "./aulas.service";
 
 /** 20 tentativas de presenca por minuto por aluno. */
-const presencaPorAluno = criarLimitador(20, 60_000);
+const presencaPorAluno = criarLimitadorPresenca();
 
 function sanitizarUsuario<T extends { senha: string }>(usuario: T) {
   const { senha: _senha, fotoChave: _fotoChave, faltasDesde: _faltasDesde, ...resto } = usuario as T & {
