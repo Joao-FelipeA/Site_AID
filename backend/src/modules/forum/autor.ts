@@ -27,6 +27,7 @@ export async function exigirPodeEscrever(
   if (!usuario) throw new AppError(401, "Token de autenticacao invalido ou expirado.");
   if (usuario.arquivado) throw new AppError(403, "Conta arquivada: nao pode escrever no forum.");
   const bloqueio = await prisma.forumBloqueio.findUnique({ where: { rgm: usuario.rgm }, select: { rgm: true } });
-  if (bloqueio) throw new AppError(403, "Voce nao pode escrever no forum.");
+  // Admin ignora bloqueio: quem modera nunca fica de fora (bloquear admin ja e recusado na criacao).
+  if (bloqueio && !usuario.eAdmin) throw new AppError(403, "Voce nao pode escrever no forum.");
   return { id: usuario.uuid, nome: usuario.nome, rgm: usuario.rgm, eAdmin: usuario.eAdmin };
 }

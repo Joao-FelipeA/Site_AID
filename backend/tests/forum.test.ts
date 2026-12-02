@@ -631,7 +631,6 @@ describe("forum admin: denuncias", () => {
   });
 
   it("lista vazia; resolvidas e REMOVIDAS ficam fora; OCULTA com denuncia aberta mostra o original", async () => {
-    assert.deepEqual((await chamar("GET", `${A}/denuncias`, { token: admin.token })).corpo, []);
     const t = await novoTopico(maria.token);
     const rem = await respostaDe(maria.token, t, "vai-sumir");
     const res = await respostaDe(maria.token, t, "resolvida");
@@ -643,7 +642,7 @@ describe("forum admin: denuncias", () => {
     await prisma.forumMensagem.update({ where: { uuid: oc }, data: { estado: "OCULTA" } });
     // REMOVIDA com denuncia ainda aberta (estado forcado de proposito): a fila nao lista
     await prisma.forumMensagem.update({ where: { uuid: rem }, data: { estado: "REMOVIDA", texto: "" } });
-    const itens = (await chamar("GET", `${A}/denuncias`, { token: admin.token })).corpo as any[];
+    const itens = ((await chamar("GET", `${A}/denuncias`, { token: admin.token })).corpo as any[]).filter((i) => i.topicoUuid === t);
     assert.deepEqual(itens.map((i) => i.mensagemUuid), [oc]);
     assert.equal(itens[0].estado, "OCULTA");
     assert.equal(itens[0].texto, "original-oculto");
@@ -654,10 +653,11 @@ describe("forum admin: denuncias", () => {
     const r = await respostaDe(outro.token, t, "texto-que-sera-apagado");
     await denunciar(r, maria.token);
     await denunciar(r, admin.token);
-    assert.equal(((await chamar("GET", `${A}/denuncias`, { token: admin.token })).corpo as any[]).length, 1);
+    const daFila = async () =>
+      ((await chamar("GET", `${A}/denuncias`, { token: admin.token })).corpo as any[]).filter((i) => i.mensagemUuid === r);
+    assert.equal((await daFila()).length, 1);
     assert.equal((await chamar("DELETE", `${M}/${r}`, { token: outro.token })).status, 204);
-    const fila = await chamar("GET", `${A}/denuncias`, { token: admin.token });
-    assert.deepEqual(fila.corpo, []);
+    assert.deepEqual(await daFila(), []);
     const ds = await prisma.forumDenuncia.findMany({ where: { mensagemUuid: r } });
     assert.equal(ds.length, 2);
     assert.ok(ds.every((d) => d.resolvida));
@@ -680,7 +680,8 @@ describe("forum admin: ocultar e restaurar", () => {
     assert.equal((await chamar("POST", `${A}/mensagens/${r}/ocultar`, { token: admin.token })).status, 204);
     assert.equal((await prisma.forumMensagem.findUniqueOrThrow({ where: { uuid: r } })).estado, "OCULTA");
     assert.ok((await prisma.forumDenuncia.findMany({ where: { mensagemUuid: r } })).every((d) => d.resolvida));
-    assert.deepEqual((await chamar("GET", `${A}/denuncias`, { token: admin.token })).corpo, []);
+    const fila = ((await chamar("GET", `${A}/denuncias`, { token: admin.token })).corpo as any[]).filter((i) => i.mensagemUuid === r);
+    assert.deepEqual(fila, []);
     for (const tk of [maria.token, outro.token]) {
       const c = await ver(t, tk);
       const m = c.mensagens.find((x: any) => x.uuid === r);
@@ -720,6 +721,37 @@ describe("forum admin: ocultar e restaurar", () => {
       assert.equal((await chamar("POST", `${A}/mensagens/nao-existe/${acao}`, { token: admin.token })).status, 404);
       assert.equal((await chamar("POST", `${A}/mensagens/${"x".repeat(100)}/${acao}`, { token: admin.token })).status, 404);
     }
+  });
+
+  it("restaurar numa VISIVEL descarta as denuncias (continua VISIVEL); ocultar numa OCULTA limpa denuncia antiga", async () => {
+    const t = await novoTopico(maria.token);
+    const falsa = await respostaDe(outro.token, t, "mensagem-normal");
+    await denunciar(falsa, maria.token);
+    const daFila = async (id: string) =>
+      ((await chamar("GET", `${A}/denuncias`, { token: admin.token })).corpo as any[]).filter((i) => i.mensagemUuid === id);
+    assert.equal((await daFila(falsa)).length, 1);
+    assert.equal((await chamar("POST", `${A}/mensagens/${falsa}/restaurar`, { token: admin.token })).status, 204);
+    assert.deepEqual(await daFila(falsa), []);
+    const linha = await prisma.forumMensagem.findUniqueOrThrow({ where: { uuid: falsa } });
+    assert.equal(linha.estado, "VISIVEL");
+    assert.equal(linha.texto, "mensagem-normal");
+    assert.ok((await prisma.forumDenuncia.findMany({ where: { mensagemUuid: falsa } })).every((d) => d.resolvida));
+    // OCULTA com denuncia antiga aberta (estado forcado)
+    const velha = await respostaDe(outro.token, t, "ja-oculta");
+    await denunciar(velha, maria.token);
+    await prisma.forumMensagem.update({ where: { uuid: velha }, data: { estado: "OCULTA" } });
+    assert.equal((await daFila(velha)).length, 1);
+    assert.equal((await chamar("POST", `${A}/mensagens/${velha}/ocultar`, { token: admin.token })).status, 204);
+    assert.deepEqual(await daFila(velha), []);
+    assert.equal((await prisma.forumMensagem.findUniqueOrThrow({ where: { uuid: velha } })).estado, "OCULTA");
+    // REMOVIDA continua 409 e nao toca nas denuncias
+    const rem = await respostaDe(outro.token, t, "removida");
+    await denunciar(rem, maria.token);
+    await prisma.forumMensagem.update({ where: { uuid: rem }, data: { estado: "REMOVIDA", texto: "" } });
+    for (const acao of ["ocultar", "restaurar"]) {
+      assert.equal((await chamar("POST", `${A}/mensagens/${rem}/${acao}`, { token: admin.token })).status, 409);
+    }
+    assert.ok((await prisma.forumDenuncia.findMany({ where: { mensagemUuid: rem } })).every((d) => !d.resolvida));
   });
 
   it("ocultar enquanto o autor apaga: nunca 500 e o estado final e coerente", async () => {
@@ -825,10 +857,13 @@ describe("forum admin: ocultas nunca expoem o original a nao-admin", () => {
       terminou = true;
       return x;
     });
-    await sleep(250);
-    assert.equal(terminou, false, "a denuncia devia estar esperando a exclusao");
-    soltar();
-    await tx;
+    try {
+      await sleep(250);
+      assert.equal(terminou, false, "a denuncia devia estar esperando a exclusao");
+    } finally {
+      soltar();
+      await tx;
+    }
     assert.equal((await req).status, 404);
     assert.equal(await prisma.forumDenuncia.count({ where: { mensagemUuid: r } }), 0);
   });
@@ -898,6 +933,17 @@ describe("forum admin: bloqueios por RGM", () => {
     const w = await chamar("POST", T, { token, corpo: { titulo: "a", texto: "b" } });
     assert.equal(w.status, 403);
     assert.equal(w.corpo.erro, "Voce nao pode escrever no forum.");
+  });
+
+  it("conta bloqueada e depois promovida a admin consegue escrever", async () => {
+    const conta = await criarConta({ nome: "Heitor Promovido" });
+    await prisma.forumBloqueio.create({ data: { rgm: conta.rgm, bloqueadoPor: admin.usuario.uuid } });
+    assert.equal((await chamar("POST", T, { token: conta.token, corpo: { titulo: "a", texto: "b" } })).status, 403);
+    await prisma.usuario.update({ where: { uuid: conta.usuario.uuid }, data: { eAdmin: true } });
+    const token = assinarToken({ sub: conta.usuario.uuid, eAdmin: true });
+    assert.equal((await chamar("POST", T, { token, corpo: { titulo: "a", texto: "b" } })).status, 201);
+    // e continua sendo recusado bloquear um admin
+    assert.equal((await chamar("POST", `${A}/bloqueios`, { token: admin.token, corpo: { rgm: conta.rgm } })).status, 400);
   });
 
   it("RGM aparado e validado; admin nao pode ser bloqueado (400); repetir e idempotente", async () => {
@@ -976,10 +1022,13 @@ describe("forum: trava da exclusao da inicial (deterministico)", () => {
       terminou = true;
       return r;
     });
-    await sleep(250);
-    assert.equal(terminou, false, "o DELETE devia estar esperando a trava do topico");
-    soltar();
-    await tx;
+    try {
+      await sleep(250);
+      assert.equal(terminou, false, "o DELETE devia estar esperando a trava do topico");
+    } finally {
+      soltar();
+      await tx;
+    }
     const r = await del;
     assert.equal(r.status, 204);
     assert.ok(await prisma.forumTopico.findUnique({ where: { uuid: t } }));

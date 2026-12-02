@@ -321,7 +321,7 @@ export async function listarDenuncias() {
 }
 
 /**
- * VISIVEL -> OCULTA (resolve as denuncias na mesma transacao). Ja OCULTA: no-op.
+ * VISIVEL -> OCULTA (resolve as denuncias na mesma transacao). Ja OCULTA: so resolve denuncias antigas.
  * REMOVIDA: 409, nada muda. UPDATE condicional: se o autor apagar no meio, vira 409, nunca 500.
  */
 export async function ocultarMensagem(uuid: string): Promise<void> {
@@ -337,10 +337,12 @@ export async function ocultarMensagem(uuid: string): Promise<void> {
     const m = await tx.forumMensagem.findUnique({ where: { uuid }, select: { estado: true } });
     if (!m) throw new AppError(404, "Mensagem nao encontrada.");
     if (m.estado === EstadoMensagem.REMOVIDA) throw new AppError(409, "Mensagem ja removida pelo autor.");
+    // Ja OCULTA: nada a mudar, mas denuncias antigas ainda abertas se resolvem.
+    await tx.forumDenuncia.updateMany({ where: { mensagemUuid: uuid, resolvida: false }, data: { resolvida: true } });
   });
 }
 
-/** So OCULTA -> VISIVEL. Ja VISIVEL: no-op. REMOVIDA: 409 (o texto nao existe mais). */
+/** So OCULTA -> VISIVEL. Ja VISIVEL: so resolve as denuncias abertas (descartar). REMOVIDA: 409 (o texto nao existe mais). */
 export async function restaurarMensagem(uuid: string): Promise<void> {
   await prisma.$transaction(async (tx) => {
     const { count } = await tx.forumMensagem.updateMany({
@@ -351,6 +353,8 @@ export async function restaurarMensagem(uuid: string): Promise<void> {
     const m = await tx.forumMensagem.findUnique({ where: { uuid }, select: { estado: true } });
     if (!m) throw new AppError(404, "Mensagem nao encontrada.");
     if (m.estado === EstadoMensagem.REMOVIDA) throw new AppError(409, "Mensagem ja removida pelo autor.");
+    // Ja VISIVEL: restaurar tambem serve para descartar denuncias de uma mensagem denunciada sem motivo.
+    await tx.forumDenuncia.updateMany({ where: { mensagemUuid: uuid, resolvida: false }, data: { resolvida: true } });
   });
 }
 
