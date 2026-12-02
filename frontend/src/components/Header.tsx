@@ -119,32 +119,32 @@ export function Header() {
     }`;
 
   function classeLink(ativo: boolean) {
-    return `inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 transition-colors ${FOCO} ${
-      ativo ? "bg-cyan/15 font-medium text-white" : "text-gray-400 hover:bg-cyan/10 hover:text-white"
+    return `inline-flex h-9 items-center gap-1.5 rounded-lg px-2.5 transition-colors ${FOCO} ${
+      ativo ? "bg-cyan/15 font-semibold text-white" : "font-medium text-gray-400 hover:bg-cyan/10 hover:text-white"
     }`;
   }
 
   return (
     <>
-      <header className="print:hidden w-full flex justify-between items-center gap-3 px-6 md:px-8 lg:px-12 py-3 border-b border-[rgba(0,212,255,0.15)] bg-background/50 backdrop-blur-xl z-50">
+      <header className="print:hidden w-full flex justify-between items-center gap-3 px-6 lg:px-8 xl:px-12 py-3 border-b border-[rgba(0,212,255,0.15)] bg-background/50 backdrop-blur-xl z-50">
         <Marca />
 
         <nav
           aria-label="Principal"
-          className="hidden md:flex gap-1 lg:gap-2 text-[0.8rem] font-headline font-semibold items-center"
+          className="hidden lg:flex gap-1 xl:gap-2 text-[0.8rem] font-headline items-center whitespace-nowrap"
         >
           {linksDesktop.map((item) => {
             const ativo = ativoItem(item);
             return (
               <Link key={item.chave} to={item.href} aria-current={ativo ? "page" : undefined} className={classeLink(ativo)}>
-                <Icone nome={item.icone} className="hidden lg:inline text-[18px]" />
+                <Icone nome={item.icone} className="hidden xl:inline text-[18px]" />
                 <span>{item.label}</span>
               </Link>
             );
           })}
 
-          <Link to="/doacao" aria-current={noDoar ? "page" : undefined} className={`${classeDoar("px-3 py-1.5 text-[0.8rem]")} ml-1 lg:ml-2`}>
-            <Icone nome="favorite" className="hidden lg:inline text-[18px]" />
+          <Link to="/doacao" aria-current={noDoar ? "page" : undefined} className={`${classeDoar("h-9 px-3 text-[0.8rem]")} ml-1 xl:ml-2`}>
+            <Icone nome="favorite" className="hidden xl:inline text-[18px]" />
             <span>Doar</span>
           </Link>
 
@@ -152,7 +152,7 @@ export function Header() {
             <Link
               to="/login"
               aria-current={noLogin ? "page" : undefined}
-              className={`ml-1 inline-flex items-center rounded-lg border border-cyan px-3 py-1.5 text-[0.8rem] text-neon transition-colors hover:bg-cyan/10 ${FOCO} ${
+              className={`ml-1 inline-flex h-9 items-center rounded-lg border border-cyan px-3 text-[0.8rem] font-semibold text-neon transition-colors hover:bg-cyan/10 ${FOCO} ${
                 noLogin ? "bg-cyan/15" : ""
               }`}
             >
@@ -161,7 +161,7 @@ export function Header() {
           )}
 
           {logado && (
-            <div ref={contaRef} className="relative ml-1 lg:ml-3">
+            <div ref={contaRef} className="relative ml-1 xl:ml-3">
               <button
                 ref={gatilhoRef}
                 type="button"
@@ -187,6 +187,7 @@ export function Header() {
                       key={item.chave}
                       to={item.href}
                       role="menuitem"
+                      aria-current={location.pathname === item.href ? "page" : undefined}
                       onClick={() => setContaAberta(false)}
                       className={`flex items-center gap-2 rounded-lg px-3 py-2 text-ice transition-colors hover:bg-cyan/15 ${FOCO}`}
                     >
@@ -214,7 +215,7 @@ export function Header() {
           aria-label={menuAberto ? "Fechar menu" : "Abrir menu"}
           aria-expanded={menuAberto}
           aria-controls="menu-mobile"
-          className={`md:hidden flex flex-col justify-center items-center gap-[6px] p-3 z-50 border border-cyan/30 rounded ${FOCO}`}
+          className={`lg:hidden flex flex-col justify-center items-center gap-[6px] p-3 z-50 border border-cyan/30 rounded ${FOCO}`}
           onClick={() => setMenuAberto((a) => !a)}
         >
           <span
@@ -229,7 +230,7 @@ export function Header() {
 
       <div
         id="menu-mobile"
-        className={`print:hidden fixed inset-0 bg-background/95 backdrop-blur-xl z-40 flex flex-col items-center justify-center gap-5 overflow-y-auto py-20 transition-all duration-300 md:hidden ${
+        className={`print:hidden fixed inset-0 bg-background/95 backdrop-blur-xl z-40 flex flex-col items-center justify-center gap-5 overflow-y-auto py-20 transition-all duration-300 lg:hidden ${
           menuAberto ? "opacity-100 pointer-events-auto" : "invisible opacity-0 pointer-events-none"
         }`}
       >
@@ -248,7 +249,7 @@ export function Header() {
               aria-current={ativo ? "page" : undefined}
               onClick={() => setMenuAberto(false)}
               className={`flex items-center gap-2 rounded-lg px-4 py-1.5 font-headline text-lg transition-colors hover:text-white ${FOCO} ${
-                ativo ? "bg-cyan/15 font-medium text-white" : "font-semibold text-gray-400"
+                ativo ? "bg-cyan/15 font-semibold text-white" : "font-medium text-gray-400"
               }`}
             >
               <Icone nome={item.icone} className="text-[22px]" />
@@ -269,9 +270,9 @@ export function Header() {
           <button
             type="button"
             onClick={sair}
-            className={`flex items-center gap-2 rounded-lg border border-red-500/30 px-6 py-2 font-headline text-sm text-red-300 transition-colors hover:text-red-200 ${FOCO}`}
+            className={`flex items-center gap-2 rounded-lg px-4 py-1.5 font-headline text-lg font-medium text-red-300 transition-colors hover:text-red-200 ${FOCO}`}
           >
-            <Icone nome="logout" className="text-[20px]" />
+            <Icone nome="logout" className="text-[22px]" />
             Sair
           </button>
         ) : (
