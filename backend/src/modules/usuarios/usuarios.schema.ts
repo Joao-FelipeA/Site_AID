@@ -51,7 +51,7 @@ export const criarUsuarioSchema = z
     nome: z.string().trim().min(1, "Nome e obrigatorio."),
     rgm: z.string().trim().min(1, "RGM e obrigatorio."),
     eAdmin: z.boolean().optional().default(false),
-    /** Se omitido, a senha padrao (3 letras do nome + 4 digitos do RGM) e usada. */
+    /** Se omitido, uma senha temporaria aleatoria e gerada e devolvida. */
     senha: z.string().min(4).optional(),
     diaPedido1: diaUtilRegularEnum.optional(),
     diaPedido2: diaUtilRegularEnum.optional(),

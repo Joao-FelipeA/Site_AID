@@ -67,8 +67,8 @@ export async function obterPerfil(req: Request, res: Response): Promise<void> {
 
 export async function criar(req: Request, res: Response): Promise<void> {
   const input = criarUsuarioSchema.parse(req.body);
-  const usuario = await usuariosService.criarUsuario(input);
-  res.status(201).json(sanitizar(usuario));
+  const { usuario, senhaTemporaria } = await usuariosService.criarUsuario(input);
+  res.status(201).json({ ...sanitizar(usuario), ...(senhaTemporaria ? { senhaTemporaria } : {}) });
 }
 
 export async function atualizar(req: Request, res: Response): Promise<void> {
@@ -153,8 +153,8 @@ export async function esqueciSenha(req: Request, res: Response): Promise<void> {
 }
 
 export async function resetarSenha(req: Request, res: Response): Promise<void> {
-  const { usuario, senhaPlana } = await usuariosService.resetarSenhaParaPadrao(req.params.uuid);
-  res.json({ usuario: sanitizar(usuario), senhaPlana });
+  const { usuario, senhaTemporaria } = await usuariosService.resetarSenhaParaPadrao(req.params.uuid);
+  res.json({ usuario: sanitizar(usuario), senhaTemporaria });
 }
 
 export async function importar(req: Request, res: Response): Promise<void> {

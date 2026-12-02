@@ -2,7 +2,7 @@ import { DiaSemana, HorarioRobotica, Prisma, PrismaClient } from "@prisma/client
 import { prisma } from "../../lib/prisma";
 import { AppError } from "../../lib/appError";
 import { assinarToken } from "../../lib/jwt";
-import { compararSenha, gerarSenhaPadrao, hashSenha } from "../../lib/senha";
+import { compararSenha, gerarSenhaPadrao, gerarSenhaTemporaria, hashSenha } from "../../lib/senha";
 import { parseDiaSemana } from "../../utils/diasSemana";
 import { parseHorarioRobotica, parseInteresseRobotica } from "../../utils/horarioRobotica";
 import { baixarPlanilhaPublicaComoCsv } from "../../lib/planilhaPublica";
@@ -86,8 +86,8 @@ export function obterUsuarioPorId(uuid: string) {
 }
 
 export async function criarUsuario(input: CriarUsuarioInput) {
-  const senhaPlana = input.senha ?? gerarSenhaPadrao(input.nome, input.rgm);
-  const senhaHash = await hashSenha(senhaPlana);
+  const senhaTemporaria = input.senha ? null : gerarSenhaTemporaria();
+  const senhaHash = await hashSenha(input.senha ?? (senhaTemporaria as string));
 
   return prisma.$transaction(async (tx) => {
     let dadosDia: ReturnType<typeof dadosDoResultadoAlocacao> | {} = {};
@@ -127,7 +127,7 @@ export async function criarUsuario(input: CriarUsuarioInput) {
       },
     });
 
-    return usuario;
+    return { usuario, senhaTemporaria };
   });
 }
 
@@ -189,11 +189,11 @@ export async function solicitarResetSenha(rgm: string): Promise<void> {
   });
 }
 
-/** Admin: redefine a senha do usuario de volta pro padrao (3 letras do nome + 4 digitos do RGM). */
+/** Admin: redefine a senha do usuario para uma temporaria aleatoria (devolvida uma unica vez). */
 export async function resetarSenhaParaPadrao(uuid: string) {
-  const usuarioAtual = await prisma.usuario.findUniqueOrThrow({ where: { uuid } });
-  const senhaPlana = gerarSenhaPadrao(usuarioAtual.nome, usuarioAtual.rgm);
-  const senhaHash = await hashSenha(senhaPlana);
+  await prisma.usuario.findUniqueOrThrow({ where: { uuid } });
+  const senhaTemporaria = gerarSenhaTemporaria();
+  const senhaHash = await hashSenha(senhaTemporaria);
 
   const usuario = await prisma.usuario.update({
     where: { uuid },
@@ -205,7 +205,7 @@ export async function resetarSenhaParaPadrao(uuid: string) {
     },
   });
 
-  return { usuario, senhaPlana };
+  return { usuario, senhaTemporaria };
 }
 
 /** Conta arquivada nao recebe vaga: precisa ser reativada antes. */

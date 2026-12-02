@@ -82,14 +82,14 @@ export function UsuariosTab({ usuarios, recarregar, mostrarMensagem }: Props) {
   }, [usuarios, ordenarPor, ordemAscendente, filtroFaltas]);
 
   async function resetarSenha(usuario: Usuario) {
-    if (!confirm(`Redefinir a senha de ${usuario.nome} para a senha padrão (3 letras do nome + RGM)?`)) return;
+    if (!confirm(`Redefinir a senha de ${usuario.nome} para uma senha temporária aleatória?`)) return;
     try {
-      const resultado = await api.post<{ usuario: Usuario; senhaPlana: string }>(
+      const resultado = await api.post<{ usuario: Usuario; senhaTemporaria: string }>(
         `/usuarios/${usuario.uuid}/resetar-senha`,
       );
       await recarregar();
       mostrarMensagem(
-        `Senha de ${usuario.nome} redefinida para "${resultado.senhaPlana}". Informe o aluno pessoalmente.`,
+        `Senha de ${usuario.nome} redefinida para "${resultado.senhaTemporaria}". Mostrada só agora; entregue à pessoa.`,
         "sucesso",
       );
     } catch (e) {
@@ -275,9 +275,15 @@ export function UsuariosTab({ usuarios, recarregar, mostrarMensagem }: Props) {
       <NovoUsuarioModal
         aberto={modal.tipo === "novo"}
         onFechar={() => setModal({ tipo: "fechado" })}
-        onCriado={async () => {
+        onCriado={async (senhaTemporaria) => {
           setModal({ tipo: "fechado" });
           await recarregar();
+          if (senhaTemporaria) {
+            mostrarMensagem(
+              `Conta criada. Senha temporária: "${senhaTemporaria}". Mostrada só agora; entregue à pessoa.`,
+              "sucesso",
+            );
+          }
         }}
       />
 
@@ -357,7 +363,7 @@ function NovoUsuarioModal({
 }: {
   aberto: boolean;
   onFechar: () => void;
-  onCriado: () => void;
+  onCriado: (senhaTemporaria?: string) => void;
 }) {
   const [nome, setNome] = useState("");
   const [rgm, setRgm] = useState("");
@@ -411,9 +417,9 @@ function NovoUsuarioModal({
     }
 
     try {
-      await api.post("/usuarios", corpo);
+      const criado = await api.post<{ senhaTemporaria?: string }>("/usuarios", corpo);
       limparEFechar();
-      onCriado();
+      onCriado(criado?.senhaTemporaria);
     } catch (e) {
       setErro(e instanceof ApiError ? e.message : "Falha ao cadastrar usuário.");
     }
@@ -426,7 +432,7 @@ function NovoUsuarioModal({
         <Campo label="Nome *" value={nome} onChange={setNome} required />
         <Campo label="RGM *" value={rgm} onChange={setRgm} required />
         <Campo
-          label="Senha (opcional — padrão: 3 letras do nome + @ + 4 últimos do RGM)"
+          label="Senha (opcional — em branco, gera uma senha temporária aleatória)"
           value={senha}
           onChange={setSenha}
         />

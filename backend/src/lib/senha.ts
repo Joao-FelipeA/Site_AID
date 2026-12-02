@@ -1,4 +1,5 @@
 import bcrypt from "bcryptjs";
+import { randomInt } from "node:crypto";
 
 const SALT_ROUNDS = 10;
 
@@ -19,4 +20,14 @@ export function hashSenha(senhaPlana: string): Promise<string> {
 
 export function compararSenha(senhaPlana: string, hash: string): Promise<boolean> {
   return bcrypt.compare(senhaPlana, hash);
+}
+
+// Sem 0 O 1 l I: a senha e lida/ditada pelo admin e digitada pela pessoa.
+const ALFABETO_TEMPORARIA = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789";
+
+/** Senha temporaria aleatoria (10 caracteres) para contas novas e redefinicoes. */
+export function gerarSenhaTemporaria(): string {
+  let senha = "";
+  for (let i = 0; i < 10; i++) senha += ALFABETO_TEMPORARIA[randomInt(ALFABETO_TEMPORARIA.length)];
+  return senha;
 }
