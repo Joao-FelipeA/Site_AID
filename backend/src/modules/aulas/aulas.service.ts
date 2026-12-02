@@ -26,7 +26,7 @@ function parseData(dataIso: string): Date {
 export async function criarAula(dataAulaIso: string) {
   const dataAula = parseData(dataAulaIso);
   const diaAula = diaSemanaDaData(dataAula);
-  const qtdAluno = await prisma.usuario.count({ where: { diaAula } });
+  const qtdAluno = await prisma.usuario.count({ where: { diaAula, arquivado: false } });
 
   return prisma.aula.create({
     data: {
@@ -46,7 +46,7 @@ export async function atualizarAula(uuid: string, dataAulaIso: string) {
 
   const dataAula = parseData(dataAulaIso);
   const diaAula = diaSemanaDaData(dataAula);
-  const qtdAluno = await prisma.usuario.count({ where: { diaAula } });
+  const qtdAluno = await prisma.usuario.count({ where: { diaAula, arquivado: false } });
 
   return prisma.aula.update({ where: { uuid }, data: { dataAula, diaAula, qtdAluno } });
 }

@@ -26,6 +26,7 @@ async function obterOcupacaoAtual(client: ClientOuTx, excluirUsuarioUuid?: strin
     _count: { _all: true },
     where: {
       diaAula: { not: null },
+      arquivado: false,
       ...(excluirUsuarioUuid ? { uuid: { not: excluirUsuarioUuid } } : {}),
     },
   });
@@ -46,6 +47,7 @@ async function obterOcupacaoRoboticaAtual(
     _count: { _all: true },
     where: {
       horarioRobotica: { not: null },
+      arquivado: false,
       ...(excluirUsuarioUuid ? { uuid: { not: excluirUsuarioUuid } } : {}),
     },
   });
@@ -206,6 +208,12 @@ export async function resetarSenhaParaPadrao(uuid: string) {
   return { usuario, senhaPlana };
 }
 
+/** Conta arquivada nao recebe vaga: precisa ser reativada antes. */
+async function exigirContaAtiva(tx: ClientOuTx, uuid: string, mensagem: string): Promise<void> {
+  const conta = await tx.usuario.findUniqueOrThrow({ where: { uuid }, select: { arquivado: true } });
+  if (conta.arquivado) throw new AppError(409, mensagem);
+}
+
 /**
  * Troca o dia de aula do usuario: libera o dia atual dele (se tiver) antes
  * de recalcular a ocupacao, tenta a 1a opcao pedida, depois a 2a, e realoca
@@ -213,6 +221,7 @@ export async function resetarSenhaParaPadrao(uuid: string) {
  */
 export async function substituirDiaAula(uuid: string, diaPedido1: DiaSemana, diaPedido2: DiaSemana) {
   return prisma.$transaction(async (tx) => {
+    await exigirContaAtiva(tx, uuid, "Conta arquivada: reative antes de alterar o dia de aula.");
     const ocupacao = await obterOcupacaoAtual(tx, uuid);
     const { resultados } = alocarDias(
       [{ chave: uuid, diaPedido1, diaPedido2 }],
@@ -237,6 +246,7 @@ export async function substituirDiaAula(uuid: string, diaPedido1: DiaSemana, dia
  */
 export async function substituirRobotica(uuid: string, interesse: boolean, horarioPedido: HorarioRobotica | null) {
   return prisma.$transaction(async (tx) => {
+    await exigirContaAtiva(tx, uuid, "Conta arquivada: reative antes de alterar a robotica.");
     if (!interesse || !horarioPedido) {
       const usuario = await tx.usuario.update({
         where: { uuid },
@@ -268,7 +278,7 @@ export async function substituirRobotica(uuid: string, interesse: boolean, horar
  * arquivados. `chavesDeFoto` recebe as fotos a apagar: quem chama as apaga
  * (removerArquivo) so depois que a transacao confirmar.
  */
-export async function arquivarUsuarios(tx: Tx, uuids: string[], chavesDeFoto: string[] = []): Promise<number> {
+export async function arquivarUsuarios(tx: Tx, uuids: string[], chavesDeFoto: string[]): Promise<number> {
   const alvos = await tx.usuario.findMany({
     where: { uuid: { in: uuids }, eAdmin: false, arquivado: false },
     select: { uuid: true, fotoChave: true },

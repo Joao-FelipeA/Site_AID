@@ -136,7 +136,8 @@ describe("arquivamento de contas", () => {
       assert.ok(nomes.includes("Aluno Arq Dentro"), nome);
       assert.ok(!nomes.includes("Aluno Arq Fora"), nome);
     }
-    assert.ok(b.usuario.uuid);
+    const dentro = await chamar("GET", `/usuarios/${b.usuario.uuid}`, { token: admin });
+    assert.equal(dentro.corpo.arquivado, false);
   });
 
   it("reativar devolve o acesso sem vaga", async () => {
@@ -155,5 +156,80 @@ describe("arquivamento de contas", () => {
     const outro = await criarConta();
     assert.equal((await chamar("POST", `/usuarios/${a.usuario.uuid}/arquivar`, { token: outro.token })).status, 403);
     assert.equal((await chamar("POST", `/usuarios/${a.usuario.uuid}/reativar`, { token: outro.token })).status, 403);
+  });
+});
+
+describe("arquivado nao volta a ocupar vaga", () => {
+  beforeEach(async () => {
+    await prisma.presenca.deleteMany();
+    await prisma.presencaRobotica.deleteMany();
+    await prisma.aula.deleteMany();
+    await prisma.aulaRobotica.deleteMany();
+    await prisma.usuario.deleteMany({ where: { eAdmin: false } });
+  });
+
+  async function arquivado() {
+    const a = await alunoMatriculado();
+    await chamar("POST", `/usuarios/${a.usuario.uuid}/arquivar`, { token: admin });
+    return a;
+  }
+
+  it("trocar dia ou robotica de conta arquivada da 409 e nao muda nada", async () => {
+    const a = await arquivado();
+    const d = await chamar("PUT", `/usuarios/${a.usuario.uuid}/dias-aula`, {
+      token: admin,
+      corpo: { diaPedido1: "TERCA", diaPedido2: "QUARTA" },
+    });
+    assert.equal(d.status, 409);
+    const r = await chamar("PUT", `/usuarios/${a.usuario.uuid}/robotica`, {
+      token: admin,
+      corpo: { interesse: true, horarioPedido: "H14" },
+    });
+    assert.equal(r.status, 409);
+    const u = await prisma.usuario.findUniqueOrThrow({ where: { uuid: a.usuario.uuid } });
+    assert.equal(u.diaAula, null);
+    assert.equal(u.horarioRobotica, null);
+    const aula = await chamar("POST", "/aulas", { token: admin, corpo: { dataAula: "2027-03-02T15:00:00.000Z" } });
+    assert.equal(aula.corpo.qtdAluno, 0);
+  });
+
+  it("contagens e finalizar ignoram arquivado mesmo com vaga gravada", async () => {
+    const a = await alunoMatriculado("Aluno Arq Fantasma");
+    const b = await alunoMatriculado("Aluno Arq Ativo");
+    // Estado "impossivel" de proposito: arquivado mas ainda com dia e horario.
+    await prisma.usuario.update({ where: { uuid: a.usuario.uuid }, data: { arquivado: true, arquivadoEm: new Date() } });
+
+    const aula = await chamar("POST", "/aulas", { token: admin, corpo: { dataAula: "2027-03-02T15:00:00.000Z" } });
+    assert.equal(aula.corpo.qtdAluno, 1);
+    const rob = await chamar("POST", "/aulas-robotica", {
+      token: admin,
+      corpo: { dataAula: "2027-03-05T15:00:00.000Z", horario: "H14" },
+    });
+    assert.equal(rob.status, 201);
+    assert.equal(rob.corpo.qtdAluno, 1);
+
+    const fin = await chamar("POST", `/aulas-robotica/${rob.corpo.uuid}/finalizar`, { token: admin });
+    assert.equal(fin.status, 200);
+    assert.deepEqual(fin.corpo.ausentes.map((u: any) => u.uuid), [b.usuario.uuid]);
+  });
+
+  it("robotica: arquivado leva 403 arquivada no QR e na presenca manual", async () => {
+    const a = await alunoMatriculado();
+    await prisma.usuario.update({ where: { uuid: a.usuario.uuid }, data: { arquivado: true, arquivadoEm: new Date() } });
+    const rob = await prisma.aulaRobotica.create({
+      data: { dataAula: new Date("2027-03-05T15:00:00.000Z"), horario: "H14", qrCodePresenca: `qr-rob-arq-${Date.now()}` },
+    });
+    const p = await chamar("POST", `/aulas-robotica/${rob.uuid}/presenca`, {
+      token: a.token,
+      corpo: { token: rob.qrCodePresenca },
+    });
+    assert.equal(p.status, 403);
+    assert.match(JSON.stringify(p.corpo), /arquivada/);
+    const pa = await chamar("PUT", `/aulas-robotica/${rob.uuid}/presenca-admin`, {
+      token: admin,
+      corpo: { usuarioUuid: a.usuario.uuid, presente: true },
+    });
+    assert.equal(pa.status, 403);
+    assert.match(JSON.stringify(pa.corpo), /arquivada/);
   });
 });
