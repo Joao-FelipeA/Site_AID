@@ -350,9 +350,23 @@ export async function login(rgm: string, senhaPlana: string) {
   return { token, usuario };
 }
 
+
 export interface LinhaImportacaoInvalida {
   linha: number;
   motivo: string;
+}
+
+export interface Pessoa {
+  nome: string;
+  rgm: string;
+}
+
+export interface PreviaImportacao {
+  criar: Pessoa[];
+  atualizar: Pessoa[];
+  reativar: Pessoa[];
+  arquivar: (Pessoa & { uuid: string })[];
+  invalidas: LinhaImportacaoInvalida[];
 }
 
 export interface RelatorioImportacaoUsuario {
@@ -367,59 +381,72 @@ export interface RelatorioImportacaoUsuario {
   origemRobotica: string | null;
 }
 
-export interface ResultadoImportacao {
-  totalNaPlanilha: number;
-  totalApagados: number;
-  totalImportadosAgora: number;
-  relatorio: RelatorioImportacaoUsuario[];
-  linhasInvalidas: LinhaImportacaoInvalida[];
+export interface CredencialImportacao {
+  nome: string;
+  rgm: string;
+  senhaTemporaria: string;
 }
+
+export interface ResultadoImportacao {
+  criados: number;
+  atualizados: number;
+  reativados: number;
+  arquivados: number;
+  credenciais: CredencialImportacao[];
+  linhasInvalidas: LinhaImportacaoInvalida[];
+  relatorio: RelatorioImportacaoUsuario[];
+}
+
+export interface OpcoesImportacao {
+  /** RGMs de alunos ausentes da planilha que devem continuar ativos. */
+  naoArquivar?: string[];
+  zerarFrequencia?: boolean;
+}
+
+interface AlunoPlanilha {
+  linha: number;
+  nome: string;
+  rgm: string;
+  diaPedido1: DiaSemana;
+  diaPedido2: DiaSemana;
+  horarioRoboticaPedido: HorarioRobotica | null;
+  telefone: string | null;
+  email: string | null;
+  curso: string | null;
+  periodo: string | null;
+}
+
+const NENHUM_ALUNO = "A planilha nao tem nenhum aluno valido. Nada foi alterado.";
+
+const textoOuNulo = (valor: string | undefined): string | null => valor?.trim() || null;
 
 /**
- * Le uma planilha publica do Google Sheets (colunas Nome | RGM | Dia1 |
- * Dia2 | InteresseRobotica | HorarioRobotica, a partir da linha 2) via
- * export CSV publico, e SUBSTITUI TODOS os alunos (nao-admin) pelos da
- * planilha: apaga todos e cria novos, alocando cada um em 1 dia final
- * (tenta Dia1, depois Dia2, ou realoca) e, se houver interesse em
- * robotica, em 1 horario final tambem. As 2 ultimas colunas sao opcionais:
- * se ausentes ou invalidas, o aluno e importado normalmente, so sem
- * robotica. Contas de administrador nao sao afetadas.
+ * Le as linhas (a 1a e o cabecalho). Colunas: Nome | RGM | Dia1 | Dia2 |
+ * InteresseRobotica | HorarioRobotica | Telefone | Email | Curso | Periodo.
+ * As 2 de robotica e as 4 de contato sao opcionais. O RGM e aparado, mas
+ * mantem zeros a esquerda.
  */
-export async function importarUsuariosDaPlanilha(spreadsheetIdOuUrl: string): Promise<ResultadoImportacao> {
-  return importarLinhas(await baixarPlanilhaPublicaComoCsv(spreadsheetIdOuUrl));
-}
-
-/** Mesma importacao, a partir das linhas ja lidas (a 1a e o cabecalho). */
-export async function importarLinhas(todasLinhas: string[][]): Promise<ResultadoImportacao> {
-  const linhas = todasLinhas.slice(1); // pula o cabecalho
-
-  const novos: {
-    nome: string;
-    rgm: string;
-    diaPedido1: DiaSemana;
-    diaPedido2: DiaSemana;
-    horarioRoboticaPedido: HorarioRobotica | null;
-  }[] = [];
-  const linhasInvalidas: LinhaImportacaoInvalida[] = [];
+function lerLinhasDaPlanilha(todasLinhas: string[][]): { alunos: AlunoPlanilha[]; invalidas: LinhaImportacaoInvalida[] } {
+  const alunos: AlunoPlanilha[] = [];
+  const invalidas: LinhaImportacaoInvalida[] = [];
   const rgmsVistos = new Set<string>();
-  let totalPreenchidas = 0;
 
-  linhas.forEach((linha, index) => {
-    const [nome, rgm, dia1Texto, dia2Texto, interesseRoboticaTexto, horarioRoboticaTexto] = linha;
+  todasLinhas.slice(1).forEach((linha, index) => {
+    const [nome, rgm, dia1Texto, dia2Texto, interesseRoboticaTexto, horarioRoboticaTexto, telefone, email, curso, periodo] =
+      linha;
     if (!nome?.trim() && !rgm?.trim()) return; // linha em branco
 
-    totalPreenchidas += 1;
     const numeroLinha = index + 2;
 
     if (!nome?.trim() || !rgm?.trim() || !dia1Texto?.trim() || !dia2Texto?.trim()) {
-      linhasInvalidas.push({ linha: numeroLinha, motivo: "Colunas obrigatorias ausentes (Nome, RGM, Dia1, Dia2)." });
+      invalidas.push({ linha: numeroLinha, motivo: "Colunas obrigatorias ausentes (Nome, RGM, Dia1, Dia2)." });
       return;
     }
 
     const rgmLimpo = rgm.trim();
 
     if (rgmsVistos.has(rgmLimpo)) {
-      linhasInvalidas.push({ linha: numeroLinha, motivo: "RGM duplicado dentro da propria planilha." });
+      invalidas.push({ linha: numeroLinha, motivo: "RGM duplicado dentro da propria planilha." });
       return;
     }
 
@@ -445,88 +472,225 @@ export async function importarLinhas(todasLinhas: string[][]): Promise<Resultado
       }
 
       rgmsVistos.add(rgmLimpo);
-      novos.push({ nome: nome.trim(), rgm: rgmLimpo, diaPedido1, diaPedido2, horarioRoboticaPedido });
+      alunos.push({
+        linha: numeroLinha,
+        nome: nome.trim(),
+        rgm: rgmLimpo,
+        diaPedido1,
+        diaPedido2,
+        horarioRoboticaPedido,
+        telefone: textoOuNulo(telefone),
+        email: textoOuNulo(email),
+        curso: textoOuNulo(curso),
+        periodo: textoOuNulo(periodo),
+      });
     } catch (erro) {
-      linhasInvalidas.push({ linha: numeroLinha, motivo: (erro as Error).message });
+      invalidas.push({ linha: numeroLinha, motivo: (erro as Error).message });
     }
   });
 
-  // A importacao apaga todos os alunos: sem ninguem pra colocar no lugar,
-  // quase certamente e a planilha errada.
-  if (novos.length === 0) {
-    throw new AppError(400, "A planilha nao tem nenhum aluno valido. Nada foi apagado.");
+  return { alunos, invalidas };
+}
+
+type UsuarioBanco = Prisma.UsuarioGetPayload<Record<string, never>>;
+
+interface AnaliseImportacao {
+  previa: PreviaImportacao;
+  alunos: AlunoPlanilha[];
+  existentes: Map<string, UsuarioBanco>;
+  /** Ativos nao administradores que nao estao na planilha (antes do naoArquivar). */
+  ausentes: UsuarioBanco[];
+}
+
+/** Compara a planilha com o banco. So le: nao grava nada. */
+async function analisar(client: ClientOuTx, todasLinhas: string[][]): Promise<AnaliseImportacao> {
+  const { alunos: lidos, invalidas } = lerLinhasDaPlanilha(todasLinhas);
+
+  const admins = await client.usuario.findMany({ where: { eAdmin: true }, select: { rgm: true } });
+  const rgmsAdmin = new Set(admins.map((a) => a.rgm));
+  const alunos = lidos.filter((a) => {
+    if (!rgmsAdmin.has(a.rgm)) return true;
+    invalidas.push({ linha: a.linha, motivo: "RGM pertence a um administrador e nao pode ser importado." });
+    return false;
+  });
+  invalidas.sort((a, b) => a.linha - b.linha);
+
+  // Nada valido quase certamente e a planilha errada: nao mexe em ninguem.
+  if (alunos.length === 0) throw new AppError(400, NENHUM_ALUNO);
+
+  const rgmsPlanilha = new Set(alunos.map((a) => a.rgm));
+  const existentes = new Map(
+    (await client.usuario.findMany({ where: { rgm: { in: [...rgmsPlanilha] } } })).map((u) => [u.rgm, u]),
+  );
+  const ausentes = (
+    await client.usuario.findMany({ where: { eAdmin: false, arquivado: false }, orderBy: { nome: "asc" } })
+  ).filter((u) => !rgmsPlanilha.has(u.rgm));
+
+  const previa: PreviaImportacao = { criar: [], atualizar: [], reativar: [], arquivar: [], invalidas };
+  for (const a of alunos) {
+    const existente = existentes.get(a.rgm);
+    const pessoa = { nome: a.nome, rgm: a.rgm };
+    if (!existente) previa.criar.push(pessoa);
+    else if (existente.arquivado) previa.reativar.push(pessoa);
+    else previa.atualizar.push(pessoa);
   }
+  previa.arquivar = ausentes.map((u) => ({ uuid: u.uuid, nome: u.nome, rgm: u.rgm }));
 
-  const { resultados } = alocarDias(
-    novos.map((n) => ({ chave: n.rgm, diaPedido1: n.diaPedido1, diaPedido2: n.diaPedido2 })),
-    ocupacaoVazia(),
-    env.capacidadeMaximaPorDia,
-  );
-  const resultadoPorRgm = new Map(resultados.map((r) => [r.chave, r]));
+  return { previa, alunos, existentes, ausentes };
+}
 
-  const interessadosRobotica = novos.filter((n) => n.horarioRoboticaPedido);
-  const { resultados: resultadosRobotica } = alocarHorariosRobotica(
-    interessadosRobotica.map((n) => ({ chave: n.rgm, horarioPedido: n.horarioRoboticaPedido as HorarioRobotica })),
-    ocupacaoRoboticaVazia(),
-    env.capacidadeMaximaRobotica,
-  );
-  const resultadoRoboticaPorRgm = new Map(resultadosRobotica.map((r) => [r.chave, r]));
+/** Etapa 1: mostra o que a importacao faria, sem gravar nada. */
+export async function analisarImportacao(linhas: string[][]): Promise<PreviaImportacao> {
+  return (await analisar(prisma, linhas)).previa;
+}
 
-  // Hash de senha (bcrypt) e demais dados sao computados FORA da transacao:
-  // bcrypt e lento (~50-100ms cada) e, com dezenas de alunos, rodar isso
-  // sequencialmente dentro de uma transacao interativa do Prisma estoura o
-  // timeout padrao (5s), principalmente com latencia de rede ate o banco.
-  const senhasPorRgm = new Map(
+export async function analisarImportacaoDaPlanilha(spreadsheetIdOuUrl: string): Promise<PreviaImportacao> {
+  return analisarImportacao(await baixarPlanilhaPublicaComoCsv(spreadsheetIdOuUrl));
+}
+
+/**
+ * Etapa 2: aplica. A planilha manda no RGM: quem esta nela e criado,
+ * atualizado ou reativado; quem nao esta e ARQUIVADO (nunca apagado, o
+ * historico fica), exceto os RGMs de `naoArquivar`, que continuam ativos e
+ * ocupam vaga na alocacao. Dados de contato so preenchem campos vazios, e a
+ * senha so e definida (temporaria) para contas criadas.
+ */
+export async function aplicarImportacao(
+  linhas: string[][],
+  opcoes: OpcoesImportacao = {},
+): Promise<ResultadoImportacao> {
+  const poupados = new Set((opcoes.naoArquivar ?? []).map((r) => r.trim()));
+
+  // bcrypt e lento: os hashes saem ANTES da transacao, so para quem sera criado.
+  const preliminar = await analisar(prisma, linhas);
+  const novos = preliminar.alunos.filter((a) => !preliminar.existentes.has(a.rgm));
+  const senhas = new Map(
     await Promise.all(
-      novos.map(
-        async (novo) => [novo.rgm, await hashSenha(gerarSenhaPadrao(novo.nome, novo.rgm))] as const,
-      ),
+      novos.map(async (a) => {
+        const senhaTemporaria = gerarSenhaTemporaria();
+        return [a.rgm, { senhaTemporaria, hash: await hashSenha(senhaTemporaria) }] as const;
+      }),
     ),
   );
 
-  const relatorio: RelatorioImportacaoUsuario[] = novos.map((novo) => {
-    const resultado = resultadoPorRgm.get(novo.rgm);
-    const resultadoRobotica = resultadoRoboticaPorRgm.get(novo.rgm);
-    return {
-      nome: novo.nome,
-      rgm: novo.rgm,
-      diaPedido1: novo.diaPedido1,
-      diaPedido2: novo.diaPedido2,
-      diaAula: resultado?.diaAula ?? null,
-      origem: resultado?.origem ?? null,
-      interesseRobotica: !!novo.horarioRoboticaPedido,
-      horarioRobotica: resultadoRobotica?.horario ?? null,
-      origemRobotica: resultadoRobotica?.origem ?? null,
-    };
-  });
+  const fotos: string[] = [];
+  const resultado = await transacao(async (tx) => {
+    const { previa, alunos, existentes, ausentes } = await analisar(tx, linhas);
 
-  const dadosParaCriar = novos.map((novo) => {
-    const resultado = resultadoPorRgm.get(novo.rgm);
-    const resultadoRobotica = resultadoRoboticaPorRgm.get(novo.rgm);
-    return {
-      nome: novo.nome,
-      rgm: novo.rgm,
-      senha: senhasPorRgm.get(novo.rgm) as string,
-      ...(resultado ? dadosDoResultadoAlocacao(resultado) : {}),
-      ...(resultadoRobotica ? dadosDoResultadoRobotica(resultadoRobotica) : {}),
-    };
-  });
+    const mantidos = ausentes.filter((u) => poupados.has(u.rgm));
+    const aArquivar = ausentes.filter((u) => !poupados.has(u.rgm));
+    const arquivados = await arquivarUsuarios(tx, aArquivar.map((u) => u.uuid), fotos);
 
-  // Dentro da transacao so sobra 1 delete + 1 insert em lote (bem rapido),
-  // em vez de N creates sequenciais.
-  const totalApagados = await prisma.$transaction(async (tx) => {
-    const apagados = await tx.usuario.deleteMany({ where: { eAdmin: false } });
-    if (dadosParaCriar.length > 0) {
-      await tx.usuario.createMany({ data: dadosParaCriar });
+    const ocupacaoDias = ocupacaoVazia();
+    const ocupacaoRobotica = ocupacaoRoboticaVazia();
+    for (const u of mantidos) {
+      if (u.diaAula) ocupacaoDias[u.diaAula] += 1;
+      if (u.horarioRobotica) ocupacaoRobotica[u.horarioRobotica] += 1;
     }
-    return apagados.count;
+
+    const { resultados } = alocarDias(
+      alunos.map((a) => ({ chave: a.rgm, diaPedido1: a.diaPedido1, diaPedido2: a.diaPedido2 })),
+      ocupacaoDias,
+      env.capacidadeMaximaPorDia,
+    );
+    const diaPorRgm = new Map(resultados.map((r) => [r.chave, r]));
+
+    const interessados = alunos.filter((a) => a.horarioRoboticaPedido);
+    const { resultados: resultadosRobotica } = alocarHorariosRobotica(
+      interessados.map((a) => ({ chave: a.rgm, horarioPedido: a.horarioRoboticaPedido as HorarioRobotica })),
+      ocupacaoRobotica,
+      env.capacidadeMaximaRobotica,
+    );
+    const roboticaPorRgm = new Map(resultadosRobotica.map((r) => [r.chave, r]));
+
+    const credenciais: CredencialImportacao[] = [];
+    const relatorio: RelatorioImportacaoUsuario[] = [];
+
+    for (const a of alunos) {
+      const dia = diaPorRgm.get(a.rgm);
+      const robotica = roboticaPorRgm.get(a.rgm);
+      const dadosAlocacao = {
+        ...(dia ? dadosDoResultadoAlocacao(dia) : { diaPedido1: a.diaPedido1, diaPedido2: a.diaPedido2, diaAula: null, origemDiaAula: null }),
+        ...(robotica
+          ? dadosDoResultadoRobotica(robotica)
+          : { interesseRobotica: false, horarioRoboticaPedido: null, horarioRobotica: null, origemHorarioRobotica: null }),
+      };
+
+      const existente = existentes.get(a.rgm);
+      if (existente) {
+        await tx.usuario.update({
+          where: { uuid: existente.uuid },
+          data: {
+            nome: a.nome,
+            ...dadosAlocacao,
+            ...(existente.arquivado ? { arquivado: false, arquivadoEm: null } : {}),
+            // So preenche o que esta vazio: o que o aluno digitou prevalece.
+            ...(!existente.telefone && a.telefone ? { telefone: a.telefone } : {}),
+            ...(!existente.email && a.email ? { email: a.email } : {}),
+            ...(!existente.curso && a.curso ? { curso: a.curso } : {}),
+            ...(!existente.periodo && a.periodo ? { periodo: a.periodo } : {}),
+          },
+        });
+      } else {
+        let senha = senhas.get(a.rgm);
+        if (!senha) {
+          const senhaTemporaria = gerarSenhaTemporaria();
+          senha = { senhaTemporaria, hash: await hashSenha(senhaTemporaria) };
+        }
+        await tx.usuario.create({
+          data: {
+            nome: a.nome,
+            rgm: a.rgm,
+            senha: senha.hash,
+            senhaAlterada: false,
+            telefone: a.telefone,
+            email: a.email,
+            curso: a.curso,
+            periodo: a.periodo,
+            ...dadosAlocacao,
+          },
+        });
+        credenciais.push({ nome: a.nome, rgm: a.rgm, senhaTemporaria: senha.senhaTemporaria });
+      }
+
+      relatorio.push({
+        nome: a.nome,
+        rgm: a.rgm,
+        diaPedido1: a.diaPedido1,
+        diaPedido2: a.diaPedido2,
+        diaAula: dia?.diaAula ?? null,
+        origem: dia?.origem ?? null,
+        interesseRobotica: !!a.horarioRoboticaPedido,
+        horarioRobotica: robotica?.horario ?? null,
+        origemRobotica: robotica?.origem ?? null,
+      });
+    }
+
+    if (opcoes.zerarFrequencia) {
+      await tx.usuario.updateMany({
+        where: { arquivado: false, eAdmin: false },
+        data: { frequencia: 0, frequenciaRobotica: 0 },
+      });
+    }
+
+    return {
+      criados: previa.criar.length,
+      atualizados: previa.atualizar.length,
+      reativados: previa.reativar.length,
+      arquivados,
+      credenciais,
+      linhasInvalidas: previa.invalidas,
+      relatorio,
+    };
   });
 
-  return {
-    totalNaPlanilha: totalPreenchidas,
-    totalApagados,
-    totalImportadosAgora: novos.length,
-    relatorio,
-    linhasInvalidas,
-  };
+  await Promise.all(fotos.map(removerArquivo));
+  return resultado;
+}
+
+export async function aplicarImportacaoDaPlanilha(
+  spreadsheetIdOuUrl: string,
+  opcoes: OpcoesImportacao = {},
+): Promise<ResultadoImportacao> {
+  return aplicarImportacao(await baixarPlanilhaPublicaComoCsv(spreadsheetIdOuUrl), opcoes);
 }

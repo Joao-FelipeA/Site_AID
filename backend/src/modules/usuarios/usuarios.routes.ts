@@ -26,4 +26,5 @@ usuariosRouter.put("/:uuid/robotica", exigirAdmin, asyncHandler(usuariosControll
 usuariosRouter.post("/:uuid/resetar-senha", exigirAdmin, asyncHandler(usuariosController.resetarSenha));
 usuariosRouter.post("/:uuid/arquivar", exigirAdmin, asyncHandler(usuariosController.arquivar));
 usuariosRouter.post("/:uuid/reativar", exigirAdmin, asyncHandler(usuariosController.reativar));
+usuariosRouter.post("/importar/previa", exigirAdmin, asyncHandler(usuariosController.previaImportacao));
 usuariosRouter.post("/importar", exigirAdmin, asyncHandler(usuariosController.importar));

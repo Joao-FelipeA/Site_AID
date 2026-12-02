@@ -117,3 +117,11 @@ export const importarUsuariosSchema = z.object({
   spreadsheetIdOuUrl: z.string().trim().min(1, "Informe o ID ou o link da planilha."),
 });
 export type ImportarUsuariosInput = z.infer<typeof importarUsuariosSchema>;
+
+export const previaImportacaoSchema = importarUsuariosSchema;
+
+export const aplicarImportacaoSchema = importarUsuariosSchema.extend({
+  naoArquivar: z.array(z.string().trim().min(1).max(40, "RGM invalido.")).max(2000).optional(),
+  zerarFrequencia: z.boolean().optional(),
+});
+export type AplicarImportacaoInput = z.infer<typeof aplicarImportacaoSchema>;

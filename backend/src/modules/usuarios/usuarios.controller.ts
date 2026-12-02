@@ -5,7 +5,8 @@ import {
   atualizarUsuarioSchema,
   criarUsuarioSchema,
   esqueciSenhaSchema,
-  importarUsuariosSchema,
+  aplicarImportacaoSchema,
+  previaImportacaoSchema,
   loginSchema,
   substituirDiaAulaSchema,
   substituirRoboticaSchema,
@@ -157,8 +158,12 @@ export async function resetarSenha(req: Request, res: Response): Promise<void> {
   res.json({ usuario: sanitizar(usuario), senhaTemporaria });
 }
 
+export async function previaImportacao(req: Request, res: Response): Promise<void> {
+  const { spreadsheetIdOuUrl } = previaImportacaoSchema.parse(req.body);
+  res.json(await usuariosService.analisarImportacaoDaPlanilha(spreadsheetIdOuUrl));
+}
+
 export async function importar(req: Request, res: Response): Promise<void> {
-  const { spreadsheetIdOuUrl } = importarUsuariosSchema.parse(req.body);
-  const resultado = await usuariosService.importarUsuariosDaPlanilha(spreadsheetIdOuUrl);
-  res.json(resultado);
+  const { spreadsheetIdOuUrl, naoArquivar, zerarFrequencia } = aplicarImportacaoSchema.parse(req.body);
+  res.json(await usuariosService.aplicarImportacaoDaPlanilha(spreadsheetIdOuUrl, { naoArquivar, zerarFrequencia }));
 }

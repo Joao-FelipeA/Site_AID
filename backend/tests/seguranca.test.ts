@@ -141,17 +141,16 @@ describe("origem e cabecalhos", () => {
 });
 
 describe("protecao de dados e erros", () => {
-  it("importacao sem nenhuma linha valida nao apaga os alunos", async () => {
+  it("importacao sem nenhuma linha valida nao arquiva os alunos", async () => {
     const { usuario } = await criarConta();
-    await assert.rejects(
-      () =>
-        usuariosService.importarLinhas([
-          ["Nome", "RGM", "Dia1", "Dia2"],
-          ["Fulano", "1", "xx", "yy"],
-        ]),
-      /nenhum aluno/i,
-    );
-    assert.ok(await prisma.usuario.findUnique({ where: { uuid: usuario.uuid } }));
+    const linhas = [
+      ["Nome", "RGM", "Dia1", "Dia2"],
+      ["Fulano", "1", "xx", "yy"],
+    ];
+    await assert.rejects(() => usuariosService.analisarImportacao(linhas), /nenhum aluno/i);
+    await assert.rejects(() => usuariosService.aplicarImportacao(linhas, {}), /nenhum aluno/i);
+    const u = await prisma.usuario.findUniqueOrThrow({ where: { uuid: usuario.uuid } });
+    assert.equal(u.arquivado, false);
   });
 
   it("aula no fim de semana responde 400, nao 500", async () => {
