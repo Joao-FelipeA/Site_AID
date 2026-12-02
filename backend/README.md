@@ -169,6 +169,13 @@ precisam de uma conta de servico:
   (uma pendente por RGM) existe so no SQL da migracao, pois o Prisma nao o
   expressa; `prisma migrate diff` nao acusa divergencia. Nao o remova em
   migracoes futuras.
+- **Inscricoes publicas** (`POST /inscricoes`, sem login): limite de **10
+  envios validos por hora por IP** (envios invalidos nao contam; contador em
+  memoria, some ao reiniciar). **Em producao (Render) defina `TRUST_PROXY=1`**:
+  sem isso `req.ip` e o IP do proxy e o site inteiro divide um unico limite
+  (e, com um valor maior que o real, o IP pode ser forjado por
+  `X-Forwarded-For`). Tambem ha teto de 500 pendentes (503) e campo de isca
+  `site`.
 - **Administradores**: todo `POST/PUT/DELETE` em `/usuarios` exige
   `e_admin = true` no token. Admins podem criar contas comuns ou admin e
   editar qualquer usuario.

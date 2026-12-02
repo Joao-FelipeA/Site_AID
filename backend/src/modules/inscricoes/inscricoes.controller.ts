@@ -12,8 +12,11 @@ export async function status(_req: Request, res: Response) {
 }
 
 export async function criar(req: Request, res: Response) {
-  svc.consumirEnvio(req.ip ?? "desconhecido");
+  const ip = req.ip ?? "desconhecido";
+  svc.verificarEnvio(ip);
   const dados = novaInscricaoSchema.parse(req.body);
+  // Sem await entre verificar e consumir: requisicoes em paralelo nao furam o limite.
+  svc.consumirEnvio(ip);
   await svc.receberInscricao(dados);
   res.status(201).json({ recebida: true });
 }

@@ -23,7 +23,7 @@ export const novaInscricaoSchema = z
     interesseRobotica: z.boolean().optional().default(false),
     horarioRoboticaPedido: z.nativeEnum(HorarioRobotica).optional(),
     /** Isca: campo escondido no formulario; so robo preenche. */
-    site: z.string().max(500).optional(),
+    site: z.unknown().optional(),
   })
   .refine((d) => d.diaPedido1 !== d.diaPedido2, {
     message: "A 1a e a 2a opcao de dia devem ser diferentes.",

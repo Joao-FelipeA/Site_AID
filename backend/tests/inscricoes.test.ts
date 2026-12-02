@@ -6,6 +6,8 @@ import {
   limparDecididasAntigas,
   limitesInscricao,
   reiniciarLimitadorInscricoes,
+  consumirEnvio,
+  verificarEnvio,
 } from "../src/modules/inscricoes/inscricoes.service";
 
 usarServidor();
@@ -116,9 +118,66 @@ describe("inscricoes publicas", () => {
     assert.equal(await total(), 1);
   });
 
-  it("6o envio na hora do mesmo IP -> 429", async () => {
-    for (let i = 0; i < 5; i++) assert.equal((await chamar("POST", P, { corpo: corpo() })).status, 201);
+  it("11o envio valido na hora do mesmo IP -> 429", async () => {
+    for (let i = 0; i < 10; i++) assert.equal((await chamar("POST", P, { corpo: corpo() })).status, 201);
     assert.equal((await chamar("POST", P, { corpo: corpo() })).status, 429);
+  });
+
+  it("envios invalidos nao contam no limite", async () => {
+    for (let i = 0; i < 15; i++) {
+      assert.equal((await chamar("POST", P, { corpo: { ...corpo(), email: "x" } })).status, 400);
+    }
+    for (let i = 0; i < 10; i++) assert.equal((await chamar("POST", P, { corpo: corpo() })).status, 201);
+    assert.equal((await chamar("POST", P, { corpo: corpo() })).status, 429);
+  });
+
+  it("IPs distintos tem contadores separados", () => {
+    for (let i = 0; i < 10; i++) consumirEnvio("1.1.1.1");
+    assert.throws(() => verificarEnvio("1.1.1.1"), { status: 429 });
+    assert.doesNotThrow(() => verificarEnvio("2.2.2.2"));
+    assert.doesNotThrow(() => consumirEnvio("2.2.2.2"));
+  });
+
+  it("X-Forwarded-For nao zera o contador com trust proxy 0", async () => {
+    for (let i = 0; i < 10; i++) {
+      const r = await chamar("POST", P, { corpo: corpo(), headers: { "X-Forwarded-For": `10.0.0.${i}` } });
+      assert.equal(r.status, 201);
+    }
+    const r = await chamar("POST", P, { corpo: corpo(), headers: { "X-Forwarded-For": "10.9.9.9" } });
+    assert.equal(r.status, 429);
+  });
+
+  it("caractere nulo em campo -> 400 sem gravar", async () => {
+    for (const campo of ["nome", "rgm", "telefone", "email", "curso", "periodo"]) {
+      const r = await chamar("POST", P, { corpo: { ...corpo(), [campo]: "a\u0000b" } });
+      assert.equal(r.status, 400, campo);
+    }
+    assert.equal(await total(), 0);
+  });
+
+  it("campo extra (status, usuarioUuid) nao e gravado", async () => {
+    const r = await chamar("POST", P, { corpo: corpo({ rgm: "extra1", status: "APROVADA", dtaDecisao: "2020-01-01" }) });
+    assert.equal(r.status, 201);
+    const linha = await prisma.inscricao.findFirstOrThrow({ where: { rgm: "extra1" } });
+    assert.equal(linha.status, "PENDENTE");
+    assert.equal(linha.dtaDecisao, null);
+  });
+
+  it("isca com valor nao textual tambem finge sucesso sem gravar", async () => {
+    for (const site of [1, true, { a: 1 }, ["x"], "bot"]) {
+      const r = await chamar("POST", P, { corpo: corpo({ site }) });
+      assert.equal(r.status, 201, JSON.stringify(site));
+      assert.deepEqual(r.corpo, { recebida: true });
+    }
+    assert.equal(await total(), 0);
+  });
+
+  it("GET status e POST nao escrevem na configuracao", async () => {
+    const antes = await prisma.configuracaoInscricao.findUniqueOrThrow({ where: { id: 1 } });
+    await chamar("GET", `${P}/status`);
+    await chamar("POST", P, { corpo: corpo() });
+    const depois = await prisma.configuracaoInscricao.findUniqueOrThrow({ where: { id: 1 } });
+    assert.equal(depois.dtaAtualizacao.getTime(), antes.dtaAtualizacao.getTime());
   });
 
   it("teto de pendentes -> 503", async () => {
@@ -145,12 +204,10 @@ describe("inscricoes publicas", () => {
       { nome: "" },
     ];
     for (const ruim of ruins) {
-      reiniciarLimitadorInscricoes(); // cada envio conta no limite por IP, valido ou nao
       const r = await chamar("POST", P, { corpo: { ...corpo(), ...ruim } });
       assert.equal(r.status, 400, JSON.stringify(ruim));
     }
     assert.equal(await total(), 0);
-    reiniciarLimitadorInscricoes();
     const ok = await chamar("POST", P, { corpo: corpo({ interesseRobotica: true, horarioRoboticaPedido: "H14" }) });
     assert.equal(ok.status, 201, JSON.stringify(ok.corpo));
   });

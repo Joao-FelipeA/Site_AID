@@ -8,7 +8,7 @@ import type { NovaInscricaoInput } from "./inscricoes.schema";
 export const limitesInscricao = { maxPendentes: 500 };
 
 const DIAS_RETENCAO_DECIDIDAS = 90;
-const ENVIOS_POR_HORA = 5;
+const ENVIOS_POR_HORA = 10;
 
 let limitadorEnvio = criarLimitador(ENVIOS_POR_HORA, 60 * 60 * 1000);
 
@@ -17,18 +17,20 @@ export function reiniciarLimitadorInscricoes(): void {
   limitadorEnvio = criarLimitador(ENVIOS_POR_HORA, 60 * 60 * 1000);
 }
 
-/** Conta a tentativa do IP; lanca 429 se passou de 5 na hora. */
+/** Barra (429) o IP que ja usou os 10 envios da hora, sem contar. */
+export function verificarEnvio(ip: string): void {
+  limitadorEnvio.verificar(ip);
+}
+
+/** Conta um envio valido do IP; lanca 429 se passou de 10 na hora. */
 export function consumirEnvio(ip: string): void {
   limitadorEnvio.consumir(ip);
 }
 
 export async function inscricoesAbertas(): Promise<boolean> {
-  const c = await prisma.configuracaoInscricao.upsert({
-    where: { id: 1 },
-    update: {},
-    create: { id: 1, aberta: false },
-  });
-  return c.aberta;
+  // A migracao cria a linha 1; rotas publicas nunca escrevem.
+  const c = await prisma.configuracaoInscricao.findUnique({ where: { id: 1 } });
+  return c?.aberta ?? false;
 }
 
 export async function definirAbertas(aberta: boolean): Promise<boolean> {
@@ -38,6 +40,12 @@ export async function definirAbertas(aberta: boolean): Promise<boolean> {
     create: { id: 1, aberta },
   });
   return c.aberta;
+}
+
+/** Qualquer valor presente e nao vazio na isca denuncia robo, seja qual for o tipo. */
+function iscaPreenchida(site: unknown): boolean {
+  if (site === undefined || site === null || site === false) return false;
+  return typeof site === "string" ? site.trim() !== "" : true;
 }
 
 /**
@@ -59,7 +67,7 @@ export async function receberInscricao(dados: NovaInscricaoInput): Promise<void>
   if (pendentes >= limitesInscricao.maxPendentes) {
     throw new AppError(503, "Inscricoes temporariamente indisponiveis.");
   }
-  if (dados.site || conta || duplicata) return;
+  if (iscaPreenchida(dados.site) || conta || duplicata) return;
 
   try {
     await prisma.inscricao.create({

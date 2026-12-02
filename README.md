@@ -191,6 +191,9 @@ e na barra do topo.
    o servidor de iniciar.
 3. Defina `TRUST_PROXY` (em hospedagem gerenciada, normalmente `1`); precisa
    ser um numero inteiro (0 ou mais), senao o servidor nao inicia.
+   **No Render use `TRUST_PROXY=1`**: sem isso o limite de inscricoes por IP
+   (10 envios por hora) passa a valer para o site inteiro, pois todos aparecem
+   com o IP do proxy.
 4. Para os materiais e as imagens das noticias, crie um bucket **privado**
    no Supabase Storage e defina `SUPABASE_URL`, `SUPABASE_SERVICE_KEY`,
    `SUPABASE_BUCKET` e `MAX_UPLOAD_MB` (conforme o limite do plano; vale
