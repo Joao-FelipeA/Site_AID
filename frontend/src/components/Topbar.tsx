@@ -57,7 +57,7 @@ export function Topbar({ onAbrirMenu }: { onAbrirMenu: () => void }) {
 
       {usuario?.eAdmin ? (
         <>
-          <form onSubmit={pesquisar} role="search" className="flex-1 max-w-xl flex items-center gap-2 rounded-[10px] border border-cyan/20 bg-black/35 px-3 focus-within:border-cyan">
+          <form onSubmit={pesquisar} role="search" className="hidden sm:flex flex-1 max-w-xl items-center gap-2 rounded-[10px] border border-cyan/20 bg-black/35 px-3 focus-within:border-cyan">
             <Icone nome="search" className="text-[19px] text-gray-500" />
             <input
               ref={campo}
@@ -70,7 +70,14 @@ export function Topbar({ onAbrirMenu }: { onAbrirMenu: () => void }) {
               className="w-full min-w-0 bg-transparent py-2 text-sm focus:outline-none placeholder:text-gray-500"
             />
           </form>
-          <div className="relative ml-auto">
+          <Link
+            to="/planejamento?aba=pesquisa"
+            aria-label="Pesquisar no planejamento"
+            className="sm:hidden ml-auto flex rounded-lg border border-cyan/25 p-2 text-cyan"
+          >
+            <Icone nome="search" />
+          </Link>
+          <div className="relative sm:ml-auto">
             <button
               onClick={() => setNovoAberto((a) => !a)}
               aria-expanded={novoAberto}
@@ -107,10 +114,9 @@ export function Topbar({ onAbrirMenu }: { onAbrirMenu: () => void }) {
         to="/perfil"
         aria-label="Meu perfil"
         title={usuario?.nome}
-        className={`flex items-center gap-2 min-w-0 ${usuario?.eAdmin ? "" : "ml-auto"}`}
+        className={`lg:hidden flex items-center shrink-0 ${usuario?.eAdmin ? "" : "ml-auto"}`}
       >
         <Avatar tamanho="mini" />
-        <span className="hidden md:block max-w-[10rem] truncate text-sm text-ice">{usuario?.nome}</span>
       </Link>
     </header>
   );

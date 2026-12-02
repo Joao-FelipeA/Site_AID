@@ -53,9 +53,15 @@ export function Perfil() {
     setOcupado(true);
     try {
       await enviarFoto(arquivo);
-      await recarregarUsuario();
     } catch (e) {
       setErroFoto(e instanceof ApiError ? e.message : "Falha ao enviar a foto.");
+      setOcupado(false);
+      return;
+    }
+    try {
+      await recarregarUsuario();
+    } catch {
+      setErroFoto("Foto enviada, mas não foi possível atualizar a tela. Recarregue a página.");
     } finally {
       setOcupado(false);
     }
@@ -67,13 +73,24 @@ export function Perfil() {
     setOcupado(true);
     try {
       await removerFoto();
-      await recarregarUsuario();
     } catch (e) {
       setErroFoto(e instanceof ApiError ? e.message : "Falha ao remover a foto.");
+      setOcupado(false);
+      return;
+    }
+    try {
+      await recarregarUsuario();
+    } catch {
+      setErroFoto("Foto removida, mas não foi possível atualizar a tela. Recarregue a página.");
     } finally {
       setOcupado(false);
     }
   }
+
+  const editar = (definir: (v: string) => void) => (v: string) => {
+    definir(v);
+    setOkDados(null);
+  };
 
   async function salvar(evento: FormEvent) {
     evento.preventDefault();
@@ -81,7 +98,12 @@ export function Perfil() {
     setOkDados(null);
     setSalvando(true);
     try {
-      atualizarUsuario(await atualizarPerfil({ telefone, email, curso, periodo }));
+      const novo = await atualizarPerfil({ telefone, email, curso, periodo });
+      atualizarUsuario(novo);
+      setTelefone(novo.telefone ?? "");
+      setEmail(novo.email ?? "");
+      setCurso(novo.curso ?? "");
+      setPeriodo(novo.periodo ?? "");
       setOkDados("Dados salvos.");
     } catch (e) {
       setErroDados(e instanceof ApiError ? e.message : "Falha ao salvar os dados.");
@@ -139,10 +161,10 @@ export function Perfil() {
           <p className="text-ice">{usuario.rgm}</p>
         </div>
 
-        <Campo id="perfil-telefone" rotulo="Telefone" valor={telefone} onChange={setTelefone} tipo="tel" />
-        <Campo id="perfil-email" rotulo="E-mail" valor={email} onChange={setEmail} tipo="email" />
-        <Campo id="perfil-curso" rotulo="Curso" valor={curso} onChange={setCurso} />
-        <Campo id="perfil-periodo" rotulo="Período" valor={periodo} onChange={setPeriodo} />
+        <Campo id="perfil-telefone" rotulo="Telefone" valor={telefone} onChange={editar(setTelefone)} tipo="tel" />
+        <Campo id="perfil-email" rotulo="E-mail" valor={email} onChange={editar(setEmail)} tipo="email" />
+        <Campo id="perfil-curso" rotulo="Curso" valor={curso} onChange={editar(setCurso)} />
+        <Campo id="perfil-periodo" rotulo="Período" valor={periodo} onChange={editar(setPeriodo)} />
 
         <Banner texto={erroDados} tipo="erro" />
         <Banner texto={okDados} tipo="sucesso" />
