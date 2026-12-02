@@ -137,14 +137,14 @@ export function Header() {
             const ativo = ativoItem(item);
             return (
               <Link key={item.chave} to={item.href} aria-current={ativo ? "page" : undefined} className={classeLink(ativo)}>
-                <Icone nome={item.icone} className="hidden xl:inline text-[18px]" />
+                <span className="hidden xl:inline-flex"><Icone nome={item.icone} className="text-[18px]" /></span>
                 <span>{item.label}</span>
               </Link>
             );
           })}
 
           <Link to="/doacao" aria-current={noDoar ? "page" : undefined} className={`${classeDoar("h-9 px-3 text-[0.8rem]")} ml-1 xl:ml-2`}>
-            <Icone nome="favorite" className="hidden xl:inline text-[18px]" />
+            <span className="hidden xl:inline-flex"><Icone nome="favorite" className="text-[18px]" /></span>
             <span>Doar</span>
           </Link>
 
