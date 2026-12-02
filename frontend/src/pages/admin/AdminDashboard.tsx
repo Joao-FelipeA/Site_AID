@@ -45,8 +45,9 @@ export function AdminDashboard() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const totalAdmins = usuarios.filter((u) => u.eAdmin).length;
-  const totalFrequencia = usuarios.reduce((soma, u) => soma + u.frequencia, 0);
+  const ativos = usuarios.filter((u) => !u.arquivado);
+  const totalAdmins = ativos.filter((u) => u.eAdmin).length;
+  const totalFrequencia = ativos.reduce((soma, u) => soma + u.frequencia, 0);
 
   return (
     <Layout largura="max-w-[1400px]">
@@ -56,7 +57,7 @@ export function AdminDashboard() {
 
         {aba === "usuarios" && (
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-            <Metrica valor={usuarios.filter((u) => !u.arquivado).length} label="Usuários ativos" icone="group" />
+            <Metrica valor={ativos.length} label="Usuários ativos" icone="group" />
             <Metrica valor={totalAdmins} label="Administradores" icone="shield_person" />
             <Metrica valor={totalFrequencia} label="Presenças somadas" icone="how_to_reg" />
           </div>
@@ -65,8 +66,8 @@ export function AdminDashboard() {
         {aba === "usuarios" && (
           <UsuariosTab usuarios={usuarios} recarregar={recarregarUsuarios} mostrarMensagem={mostrarMensagem} />
         )}
-        {aba === "aulas" && <AulasTab usuarios={usuarios} mostrarMensagem={mostrarMensagem} />}
-        {aba === "robotica" && <AulaRoboticaTab usuarios={usuarios} mostrarMensagem={mostrarMensagem} />}
+        {aba === "aulas" && <AulasTab usuarios={ativos} mostrarMensagem={mostrarMensagem} />}
+        {aba === "robotica" && <AulaRoboticaTab usuarios={ativos} mostrarMensagem={mostrarMensagem} />}
         {aba === "doacoes" && <DoacoesTab mostrarMensagem={mostrarMensagem} />}
         {aba === "noticias" && <NoticiasTab mostrarMensagem={mostrarMensagem} />}
       </div>

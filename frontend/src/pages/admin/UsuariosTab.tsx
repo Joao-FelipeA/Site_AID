@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { SeloFaltas, ordem } from "../../components/AvisoFaltas";
 import type { NivelFaltas } from "../../lib/types";
 import { Modal } from "../../components/Modal";
@@ -422,8 +422,13 @@ export function UsuariosTab({ usuarios, recarregar, mostrarMensagem }: Props) {
         aberto={modal.tipo === "importar"}
         onFechar={() => setModal({ tipo: "fechado" })}
         onImportado={async (resultado) => {
-          await recarregar();
+          // O resumo (e a lista unica de senhas) vem primeiro: falha ao atualizar nao pode escondê-lo.
           setModal({ tipo: "relatorio-importacao", resultado });
+          try {
+            await recarregar();
+          } catch {
+            mostrarMensagem("Importação concluída, mas não deu para atualizar a lista. Recarregue a página.");
+          }
         }}
       />
 
@@ -880,6 +885,7 @@ function ImportarPlanilhaModal({
   const [carregando, setCarregando] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
   const [dadosMudaram, setDadosMudaram] = useState(false);
+  const requisicaoPrevia = useRef(0);
 
   function reiniciar() {
     setPrevia(null);
@@ -890,21 +896,25 @@ function ImportarPlanilhaModal({
   }
 
   function limparEFechar() {
+    requisicaoPrevia.current++;
     setSpreadsheetIdOuUrl("");
     reiniciar();
+    setCarregando(false);
     onFechar();
   }
 
   async function gerarPrevia(evento?: FormEvent) {
     evento?.preventDefault();
     reiniciar();
+    const minha = ++requisicaoPrevia.current;
     setCarregando(true);
     try {
-      setPrevia(await api.post<PreviaImportacao>("/usuarios/importar/previa", { spreadsheetIdOuUrl }));
+      const resposta = await api.post<PreviaImportacao>("/usuarios/importar/previa", { spreadsheetIdOuUrl });
+      if (minha === requisicaoPrevia.current) setPrevia(resposta);
     } catch (e) {
-      setErro(e instanceof ApiError ? e.message : "Falha ao ler a planilha.");
+      if (minha === requisicaoPrevia.current) setErro(e instanceof ApiError ? e.message : "Falha ao ler a planilha.");
     } finally {
-      setCarregando(false);
+      if (minha === requisicaoPrevia.current) setCarregando(false);
     }
   }
 
