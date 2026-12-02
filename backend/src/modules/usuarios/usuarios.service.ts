@@ -182,13 +182,16 @@ async function removerFotos(bases: string[]): Promise<void> {
 }
 
 export async function deletarUsuario(uuid: string) {
-  const alvo = await prisma.usuario.findUnique({ where: { uuid }, select: { fotoChave: true } });
   const excluido = await prisma.usuario.delete({ where: { uuid } });
-  if (alvo?.fotoChave) await removerFotos([alvo.fotoChave]);
+  if (excluido.fotoChave) await removerFotos([excluido.fotoChave]);
   return excluido;
 }
 
-/** Contato do proprio aluno; nome, RGM e perfil de administrador so o admin muda. */
+/**
+ * Contato do proprio aluno; nome, RGM e perfil de administrador so o admin muda.
+ * Conta arquivada ainda pode editar o proprio contato (ela consegue entrar; so
+ * foto, vaga e presenca ficam bloqueadas).
+ */
 export function atualizarPerfilProprio(uuid: string, dados: AtualizarPerfilInput) {
   const data: Prisma.UsuarioUpdateInput = {};
   if (dados.telefone !== undefined) data.telefone = dados.telefone;
@@ -360,6 +363,9 @@ export async function substituirRobotica(uuid: string, interesse: boolean, horar
  * (removerArquivo) so depois que a transacao confirmar.
  */
 export async function arquivarUsuarios(tx: Tx, uuids: string[], chavesDeFoto: string[]): Promise<number> {
+  // Trava as linhas antes de ler a foto: um envio concorrente espera o commit e
+  // nao troca a fotoChave entre a leitura e o UPDATE (a chave apagada e a que estava la).
+  await tx.$queryRaw`SELECT uuid FROM usuario WHERE uuid = ANY(${uuids}::text[]) FOR UPDATE`;
   const alvos = await tx.usuario.findMany({
     where: { uuid: { in: uuids }, eAdmin: false, arquivado: false },
     select: { uuid: true, fotoChave: true },

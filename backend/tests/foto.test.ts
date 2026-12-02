@@ -160,6 +160,7 @@ describe("rotas da foto", () => {
     assert.equal(mini.headers.get("content-type"), "image/webp");
     assert.equal(mini.headers.get("cache-control"), "private, max-age=300");
     assert.equal(mini.headers.get("x-content-type-options"), "nosniff");
+    assert.equal(mini.headers.get("vary"), "Authorization");
     const m = await sharp(mini.bytes).metadata();
     assert.deepEqual([m.width, m.height], [96, 96]);
 
@@ -208,8 +209,10 @@ describe("rotas da foto", () => {
     const antiga = (await fotoDe(c.usuario.uuid)).fotoChave!;
     const original = gravadorDeFoto.salvar;
     let chamadas = 0;
+    const recebidas: string[] = [];
     const falso = mock.method(gravadorDeFoto, "salvar", async (chave: string, conteudo: Buffer) => {
       chamadas += 1;
+      recebidas.push(chave);
       if (chamadas === 2) throw new AppError(502, "Nao foi possivel guardar o arquivo.");
       return original(chave, conteudo);
     });
@@ -221,6 +224,29 @@ describe("rotas da foto", () => {
     }
     assert.equal((await fotoDe(c.usuario.uuid)).fotoChave, antiga);
     for (const k of ambas(antiga)) assert.ok(await existe(k), k);
+    assert.equal(recebidas.length, 2);
+    assert.ok(!(await existe(recebidas[0])), "copia parcial deveria ter sido apagada");
+  });
+
+  it("mudanca concorrente da foto durante o envio: 409 e copias novas apagadas", async () => {
+    const c = await criarConta();
+    const original = gravadorDeFoto.salvar;
+    const recebidas: string[] = [];
+    const outra = novaChaveDeFoto();
+    const falso = mock.method(gravadorDeFoto, "salvar", async (chave: string, conteudo: Buffer) => {
+      recebidas.push(chave);
+      await original(chave, conteudo);
+      // Outro envio "ganha" no meio: o registro passa a apontar para outra chave.
+      await prisma.usuario.update({ where: { uuid: c.usuario.uuid }, data: { fotoChave: outra } });
+    });
+    try {
+      const r = await chamarBruto("PUT", "/usuarios/me/foto", { token: c.token, corpo: await jpg(100, 100) });
+      assert.equal(r.status, 409);
+    } finally {
+      falso.mock.restore();
+    }
+    assert.equal((await fotoDe(c.usuario.uuid)).fotoChave, outra);
+    for (const k of recebidas) assert.ok(!(await existe(k)), k);
   });
 
   it("DELETE zera e remove os arquivos; repetir da 204", async () => {
@@ -296,6 +322,9 @@ describe("PUT /usuarios/me", () => {
     assert.equal(r.corpo.curso, "Engenharia");
     assert.equal(r.corpo.periodo, "3");
     assert.ok(!("senha" in r.corpo) && !("fotoChave" in r.corpo));
+    const me = await chamar("GET", "/usuarios/me", { token: c.token });
+    assert.deepEqual(r.corpo, me.corpo);
+    assert.ok("faltas" in r.corpo);
     const l = await chamar("PUT", "/usuarios/me", { token: c.token, corpo: { telefone: "" } });
     assert.equal(l.corpo.telefone, null);
     assert.equal(l.corpo.email, "a@b.com");

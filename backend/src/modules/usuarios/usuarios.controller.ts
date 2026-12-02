@@ -75,7 +75,9 @@ export async function obterPerfil(req: Request, res: Response): Promise<void> {
 export async function atualizarPerfil(req: Request, res: Response): Promise<void> {
   if (!req.usuario) throw new AppError(401, "Nao autenticado.");
   const dados = atualizarPerfilSchema.parse(req.body);
-  res.json(sanitizar(await usuariosService.atualizarPerfilProprio(req.usuario.sub, dados)));
+  await usuariosService.atualizarPerfilProprio(req.usuario.sub, dados);
+  // Mesmo formato do GET /usuarios/me, para o front trocar o estado pela resposta.
+  await obterPerfil(req, res);
 }
 
 export async function enviarFoto(req: Request, res: Response): Promise<void> {
@@ -89,7 +91,7 @@ export async function obterFoto(req: Request, res: Response): Promise<void> {
   if (!req.usuario) throw new AppError(401, "Nao autenticado.");
   const tamanho = req.query.tamanho === "mini" ? "mini" : "perfil";
   const conteudo = await usuariosService.lerFoto(req.usuario.sub, tamanho);
-  res.set({ "Content-Type": "image/webp", "Cache-Control": "private, max-age=300" });
+  res.set({ "Content-Type": "image/webp", "Cache-Control": "private, max-age=300", Vary: "Authorization" });
   res.end(conteudo);
 }
 

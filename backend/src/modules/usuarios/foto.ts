@@ -18,13 +18,11 @@ export const chavesDaFoto = (base: string) => ({ mini: `${base}-mini.webp`, perf
 
 export async function processarFoto(bytes: Buffer): Promise<{ mini: Buffer; perfil: Buffer }> {
   if (!tipoDaImagem(bytes)) throw new AppError(400, "Envie uma imagem PNG, JPG ou WebP.");
-  const gerar = (tamanho: number) =>
-    sharp(bytes, { limitInputPixels: LIMITE_PIXELS, failOn: "error" })
-      .rotate()
-      .resize(tamanho, tamanho, { fit: "cover", position: "centre" })
-      .webp({ quality: 80 })
-      .toBuffer();
   try {
+    // Decodifica uma vez so; cada tamanho sai de um clone do mesmo decodificador.
+    const base = sharp(bytes, { limitInputPixels: LIMITE_PIXELS, failOn: "error" }).rotate();
+    const gerar = (tamanho: number) =>
+      base.clone().resize(tamanho, tamanho, { fit: "cover", position: "centre" }).webp({ quality: 80 }).toBuffer();
     const [mini, perfil] = await Promise.all([gerar(TAMANHO_MINI), gerar(TAMANHO_PERFIL)]);
     return { mini, perfil };
   } catch {
