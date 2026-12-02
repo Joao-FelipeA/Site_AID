@@ -118,8 +118,10 @@ de `DATABASE_URL`. Veja `backend/.env.example` para o formato de cada uma.
   **senha temporária aleatória**, mostrada uma única vez numa lista que o
   admin baixa em CSV.
 - **Encerrar turma**: arquiva todos os alunos de uma vez (administradores
-  não são afetados). Arquivado perde acesso e vaga, mas o histórico fica e
-  dá para reativar. A tela de usuários filtra Ativos / Arquivados / Todos.
+  não são afetados). Conta arquivada ainda entra no sistema (perfil e histórico), mas não tem
+  vaga, não marca presença e fica fora das listas e exportações; dá para
+  reativar. As faltas recomeçam do zero na reativação, na troca de dia e ao
+  zerar a frequência. A tela de usuários filtra Ativos / Arquivados / Todos.
 - **Exportar doações/frequência**: planilhas privadas, escritas pelo
   sistema via conta de serviço do Google (credenciais em `.env`,
   opcional — o app funciona sem isso, só não sincroniza essas planilhas).

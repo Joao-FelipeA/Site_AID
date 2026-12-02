@@ -199,4 +199,46 @@ describe("importacao em duas etapas", () => {
     assert.equal(u.telefone, "1199");
     assert.equal(u.periodo, "3");
   });
+
+describe("importacao e faltasDesde", () => {
+  it("trocar de dia pela importacao reinicia; manter o dia nao", async () => {
+    const mudou = await aluno("Ana", "1", { diaAula: "TERCA", diaPedido1: "TERCA" });
+    const igual = await aluno("Bia", "2", { diaAula: "SEGUNDA", diaPedido1: "SEGUNDA", diaPedido2: "TERCA" });
+    await svc.aplicarImportacao([CAB, L("Ana", "1"), L("Bia", "2")], {});
+    const a = await prisma.usuario.findUniqueOrThrow({ where: { uuid: mudou.uuid } });
+    const b = await prisma.usuario.findUniqueOrThrow({ where: { uuid: igual.uuid } });
+    assert.equal(a.diaAula, "SEGUNDA");
+    assert.ok(a.faltasDesde);
+    assert.equal(b.diaAula, "SEGUNDA");
+    assert.equal(b.faltasDesde, null);
+  });
+
+  it("reativar pela importacao e zerarFrequencia reiniciam; aulas antigas deixam de contar", async () => {
+    const velho = new Date(Date.now() - 90 * 86_400_000);
+    const a = await aluno("Ana", "1", { dtaCriacao: velho, diaAula: "SEGUNDA", diaPedido1: "SEGUNDA", diaPedido2: "TERCA" });
+    const c = await aluno("Cai", "3", { dtaCriacao: velho, arquivado: true, arquivadoEm: new Date() });
+    await prisma.aula.create({
+      data: { dataAula: new Date(Date.now() - 30 * 86_400_000), diaAula: "SEGUNDA", qrCodePresenca: "qr-imp-fd", finalizada: true },
+    });
+    const { calcularFaltas } = await import("../src/modules/usuarios/faltas");
+    const antes = await calcularFaltas([a]);
+    assert.equal(antes.get(a.uuid)?.aulas, 1);
+
+    await svc.aplicarImportacao([CAB, L("Ana", "1"), L("Cai", "3")], { zerarFrequencia: true });
+    const a2 = await prisma.usuario.findUniqueOrThrow({ where: { uuid: a.uuid } });
+    const c2 = await prisma.usuario.findUniqueOrThrow({ where: { uuid: c.uuid } });
+    assert.ok(a2.faltasDesde);
+    assert.ok(c2.faltasDesde);
+    assert.equal((await calcularFaltas([a2])).get(a.uuid)?.aulas, 0);
+    assert.equal((await calcularFaltas([c2])).get(c.uuid)?.aulas, 0);
+  });
+
+  it("zerarFrequencia sozinha reinicia quem manteve o dia", async () => {
+    const a = await aluno("Ana", "1", { diaAula: "SEGUNDA", diaPedido1: "SEGUNDA", diaPedido2: "TERCA" });
+    await svc.aplicarImportacao([CAB, L("Ana", "1")], {});
+    assert.equal((await prisma.usuario.findUniqueOrThrow({ where: { uuid: a.uuid } })).faltasDesde, null);
+    await svc.aplicarImportacao([CAB, L("Ana", "1")], { zerarFrequencia: true });
+    assert.ok((await prisma.usuario.findUniqueOrThrow({ where: { uuid: a.uuid } })).faltasDesde);
+  });
+});
 });

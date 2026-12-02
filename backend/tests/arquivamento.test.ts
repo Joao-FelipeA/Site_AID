@@ -295,4 +295,51 @@ describe("arquivado nao volta a ocupar vaga", () => {
     assert.equal(pa.status, 403);
     assert.match(JSON.stringify(pa.corpo), /arquivada/);
   });
+
+describe("faltasDesde", () => {
+  it("reativar e atribuir dia: aulas antigas nao viram falta", async () => {
+    const a = await alunoMatriculado();
+    await prisma.usuario.update({ where: { uuid: a.usuario.uuid }, data: { dtaCriacao: new Date(Date.now() - 90 * 86_400_000) } });
+    const antiga = await prisma.aula.create({
+      data: { dataAula: new Date(Date.now() - 30 * 86_400_000), diaAula: "TERCA", qrCodePresenca: `qr-fd-${Date.now()}`, finalizada: true },
+    });
+    assert.ok(antiga.uuid);
+    const antes = await chamar("GET", "/usuarios/me", { token: a.token });
+    assert.equal(antes.corpo.faltas.aulas, 1);
+
+    await chamar("POST", `/usuarios/${a.usuario.uuid}/arquivar`, { token: admin });
+    assert.ok((await prisma.usuario.findUniqueOrThrow({ where: { uuid: a.usuario.uuid } })).faltasDesde);
+    await chamar("POST", `/usuarios/${a.usuario.uuid}/reativar`, { token: admin });
+    const d = await chamar("PUT", `/usuarios/${a.usuario.uuid}/dias-aula`, {
+      token: admin,
+      corpo: { diaPedido1: "TERCA", diaPedido2: "QUARTA" },
+    });
+    assert.equal(d.status, 200);
+    const depois = await chamar("GET", "/usuarios/me", { token: a.token });
+    assert.equal(depois.corpo.faltas.aulas, 0);
+  });
+
+  it("admin trocar o dia reinicia a contagem; repetir o mesmo dia nao", async () => {
+    const a = await alunoMatriculado();
+    const id = a.usuario.uuid;
+    await chamar("PUT", `/usuarios/${id}/dias-aula`, { token: admin, corpo: { diaPedido1: "TERCA", diaPedido2: "QUARTA" } });
+    assert.equal((await prisma.usuario.findUniqueOrThrow({ where: { uuid: id } })).faltasDesde, null);
+    await chamar("PUT", `/usuarios/${id}/dias-aula`, { token: admin, corpo: { diaPedido1: "QUARTA", diaPedido2: "TERCA" } });
+    assert.ok((await prisma.usuario.findUniqueOrThrow({ where: { uuid: id } })).faltasDesde);
+  });
+
+  it("admin trocar a robotica reinicia a contagem", async () => {
+    const a = await alunoMatriculado();
+    await chamar("PUT", `/usuarios/${a.usuario.uuid}/robotica`, { token: admin, corpo: { interesse: false } });
+    assert.ok((await prisma.usuario.findUniqueOrThrow({ where: { uuid: a.usuario.uuid } })).faltasDesde);
+  });
+
+  it("encerrar turma marca faltasDesde", async () => {
+    const a = await alunoMatriculado();
+    await chamar("POST", "/usuarios/encerrar-turma", { token: admin, corpo: { confirmar: true } });
+    const u = await prisma.usuario.findUniqueOrThrow({ where: { uuid: a.usuario.uuid } });
+    assert.equal(u.arquivado, true);
+    assert.ok(u.faltasDesde);
+  });
+});
 });

@@ -43,7 +43,8 @@ function consumirNaOrdem(
 }
 
 function sanitizar<T extends { senha: string }>(usuario: T) {
-  const { senha: _senha, ...resto } = usuario;
+  // faltasDesde e interno (so alimenta o calculo de faltas): nao vai ao cliente.
+  const { senha: _senha, faltasDesde: _faltasDesde, ...resto } = usuario as T & { faltasDesde?: Date | null };
   return resto;
 }
 
@@ -69,6 +70,7 @@ export async function obterPerfil(req: Request, res: Response): Promise<void> {
 export async function criar(req: Request, res: Response): Promise<void> {
   const input = criarUsuarioSchema.parse(req.body);
   const { usuario, senhaTemporaria } = await usuariosService.criarUsuario(input);
+  if (senhaTemporaria) res.set("Cache-Control", "no-store");
   res.status(201).json({ ...sanitizar(usuario), ...(senhaTemporaria ? { senhaTemporaria } : {}) });
 }
 
@@ -155,6 +157,7 @@ export async function esqueciSenha(req: Request, res: Response): Promise<void> {
 
 export async function resetarSenha(req: Request, res: Response): Promise<void> {
   const { usuario, senhaTemporaria } = await usuariosService.resetarSenhaParaPadrao(req.params.uuid);
+  res.set("Cache-Control", "no-store");
   res.json({ usuario: sanitizar(usuario), senhaTemporaria });
 }
 

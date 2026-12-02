@@ -80,8 +80,9 @@ precisam de uma conta de servico:
   planilha e arquivado (salvo `naoArquivar`). Em quem e atualizado, nome e
   dia vem da planilha, o slot de robotica e limpo se a celula estiver vazia
   ou invalida, e telefone/email/curso/periodo so preenchem campos vazios.
-- **Arquivamento**: conta arquivada nao entra, nao ocupa vaga e nao recebe
-  dia/robotica ate ser reativada; o historico e mantido.
+- **Arquivamento**: conta arquivada ainda faz login (perfil e historico), mas
+  nao ocupa vaga, nao marca presenca, nao recebe dia/robotica ate ser
+  reativada e fica fora das listas e exportacoes; o historico e mantido.
   `POST /usuarios/:uuid/arquivar` e `/reativar`; `GET`/`POST
   /usuarios/encerrar-turma` (o POST exige `{ confirmar: true }`) arquiva
   todos os alunos, sem afetar administradores.
@@ -147,7 +148,9 @@ precisam de uma conta de servico:
   admin e as respostas de erro nunca ficam em cache.
 
 - **Faltas**: falta = aula (ou horario de robotica) finalizada do aluno, a partir
-  do dia em que a conta dele existe, sem registro de presenca. `GET /usuarios/me`
+  de `faltasDesde` (ou do dia em que a conta dele existe, se nulo), sem registro
+  de presenca. `faltasDesde` e interno (nao vai ao cliente) e e marcado ao
+  reativar, trocar dia/robotica, zerar frequencia na importacao e arquivar. `GET /usuarios/me`
   e a lista do admin trazem `faltas` com a contagem de aulas e de robotica
   (separadas), o `limite` (`FALTAS_LIMITE`, padrao 3) e o `nivel`: `ok`,
   `atencao` (falta uma para o limite), `limite` ou `excedido`. O aluno so ve a

@@ -27,16 +27,18 @@ export interface AlunoParaFaltas {
   diaAula: DiaSemana | null;
   horarioRobotica: HorarioRobotica | null;
   dtaCriacao: Date;
+  /** Marco que reinicia a contagem (reativacao, troca de dia, zerar frequencia, encerrar turma). */
+  faltasDesde?: Date | null;
 }
 
 const inicioDoDia = (d: Date) => Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate());
 
-/** A aula e do dia (ou horario) do aluno e aconteceu a partir do dia em que a conta dele existe. */
+/** A aula e do dia (ou horario) do aluno e aconteceu a partir de `faltasDesde` (ou do dia em que a conta dele existe). */
 export function aulaContaParaAluno(
   aula: { dataAula: Date } & ({ diaAula: DiaSemana } | { horario: HorarioRobotica }),
-  aluno: Pick<AlunoParaFaltas, "diaAula" | "horarioRobotica" | "dtaCriacao">,
+  aluno: Pick<AlunoParaFaltas, "diaAula" | "horarioRobotica" | "dtaCriacao" | "faltasDesde">,
 ): boolean {
-  if (aula.dataAula.getTime() < inicioDoDia(aluno.dtaCriacao)) return false;
+  if (aula.dataAula.getTime() < inicioDoDia(aluno.faltasDesde ?? aluno.dtaCriacao)) return false;
   return "diaAula" in aula ? aula.diaAula === aluno.diaAula : aula.horario === aluno.horarioRobotica;
 }
 

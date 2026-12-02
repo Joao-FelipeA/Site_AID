@@ -28,6 +28,7 @@ describe("senha temporaria aleatoria", () => {
   it("criar sem senha devolve temporaria que faz login e exige troca", async () => {
     const r = await chamar("POST", "/usuarios", { token: admin, corpo: { nome: "Maria Souza", rgm: "7770001" } });
     assert.equal(r.status, 201);
+    assert.equal(r.headers.get("cache-control"), "no-store");
     assert.match(r.corpo.senhaTemporaria, PERMITIDOS);
     assert.equal(r.corpo.senhaPlana, undefined);
     assert.equal(r.corpo.senhaAlterada, false);
@@ -61,6 +62,7 @@ describe("senha temporaria aleatoria", () => {
     const a = await chamar("POST", `/usuarios/${conta.usuario.uuid}/resetar-senha`, { token: admin });
     const b = await chamar("POST", `/usuarios/${conta.usuario.uuid}/resetar-senha`, { token: admin });
     assert.equal(a.status, 200);
+    assert.equal(a.headers.get("cache-control"), "no-store");
     assert.match(a.corpo.senhaTemporaria, PERMITIDOS);
     assert.notEqual(a.corpo.senhaTemporaria, b.corpo.senhaTemporaria);
     assert.equal(a.corpo.senhaPlana, undefined);

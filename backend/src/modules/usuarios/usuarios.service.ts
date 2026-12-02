@@ -222,6 +222,7 @@ async function exigirContaAtiva(tx: ClientOuTx, uuid: string, mensagem: string):
 export async function substituirDiaAula(uuid: string, diaPedido1: DiaSemana, diaPedido2: DiaSemana) {
   return prisma.$transaction(async (tx) => {
     await exigirContaAtiva(tx, uuid, "Conta arquivada: reative antes de alterar o dia de aula.");
+    const antes = await tx.usuario.findUniqueOrThrow({ where: { uuid }, select: { diaAula: true } });
     const ocupacao = await obterOcupacaoAtual(tx, uuid);
     const { resultados } = alocarDias(
       [{ chave: uuid, diaPedido1, diaPedido2 }],
@@ -229,9 +230,10 @@ export async function substituirDiaAula(uuid: string, diaPedido1: DiaSemana, dia
       env.capacidadeMaximaPorDia,
     );
 
+    const dados = dadosDoResultadoAlocacao(resultados[0]);
     const usuario = await tx.usuario.update({
       where: { uuid },
-      data: dadosDoResultadoAlocacao(resultados[0]),
+      data: { ...dados, ...(dados.diaAula !== antes.diaAula ? { faltasDesde: new Date() } : {}) },
     });
 
     return { usuario, resultado: resultados[0] };
@@ -247,6 +249,7 @@ export async function substituirDiaAula(uuid: string, diaPedido1: DiaSemana, dia
 export async function substituirRobotica(uuid: string, interesse: boolean, horarioPedido: HorarioRobotica | null) {
   return prisma.$transaction(async (tx) => {
     await exigirContaAtiva(tx, uuid, "Conta arquivada: reative antes de alterar a robotica.");
+    const antes = await tx.usuario.findUniqueOrThrow({ where: { uuid }, select: { horarioRobotica: true } });
     if (!interesse || !horarioPedido) {
       const usuario = await tx.usuario.update({
         where: { uuid },
@@ -255,6 +258,7 @@ export async function substituirRobotica(uuid: string, interesse: boolean, horar
           horarioRoboticaPedido: null,
           horarioRobotica: null,
           origemHorarioRobotica: null,
+          ...(antes.horarioRobotica !== null ? { faltasDesde: new Date() } : {}),
         },
       });
       return { usuario, resultado: null };
@@ -263,9 +267,10 @@ export async function substituirRobotica(uuid: string, interesse: boolean, horar
     const ocupacao = await obterOcupacaoRoboticaAtual(tx, uuid);
     const { resultados } = alocarHorariosRobotica([{ chave: uuid, horarioPedido }], ocupacao, env.capacidadeMaximaRobotica);
 
+    const dadosRobotica = dadosDoResultadoRobotica(resultados[0]);
     const usuario = await tx.usuario.update({
       where: { uuid },
-      data: dadosDoResultadoRobotica(resultados[0]),
+      data: { ...dadosRobotica, ...(dadosRobotica.horarioRobotica !== antes.horarioRobotica ? { faltasDesde: new Date() } : {}) },
     });
 
     return { usuario, resultado: resultados[0] };
@@ -290,6 +295,7 @@ export async function arquivarUsuarios(tx: Tx, uuids: string[], chavesDeFoto: st
     data: {
       arquivado: true,
       arquivadoEm: new Date(),
+      faltasDesde: new Date(),
       diaPedido1: null,
       diaPedido2: null,
       diaAula: null,
@@ -332,7 +338,7 @@ export async function encerrarTurma(): Promise<number> {
 
 /** Devolve o acesso; o dia de aula e atribuido depois. */
 export function reativarUsuario(uuid: string) {
-  return prisma.usuario.update({ where: { uuid }, data: { arquivado: false, arquivadoEm: null } });
+  return prisma.usuario.update({ where: { uuid }, data: { arquivado: false, arquivadoEm: null, faltasDesde: new Date() } });
 }
 
 export async function login(rgm: string, senhaPlana: string) {
@@ -647,6 +653,12 @@ export async function aplicarImportacao(
             nome: a.nome,
             ...dadosAlocacao,
             ...(existente.arquivado ? { arquivado: false, arquivadoEm: null } : {}),
+            // Mudou de dia ou de horario de robotica (ou voltou): so conta falta dali em diante.
+            ...(existente.arquivado ||
+            existente.diaAula !== dadosAlocacao.diaAula ||
+            existente.horarioRobotica !== dadosAlocacao.horarioRobotica
+              ? { faltasDesde: new Date() }
+              : {}),
             // So preenche o que esta vazio: o que o aluno digitou prevalece.
             ...(!existente.telefone && a.telefone ? { telefone: a.telefone } : {}),
             ...(!existente.email && a.email ? { email: a.email } : {}),
@@ -692,7 +704,7 @@ export async function aplicarImportacao(
     if (opcoes.zerarFrequencia) {
       await tx.usuario.updateMany({
         where: { arquivado: false, eAdmin: false },
-        data: { frequencia: 0, frequenciaRobotica: 0 },
+        data: { frequencia: 0, frequenciaRobotica: 0, faltasDesde: new Date() },
       });
     }
 

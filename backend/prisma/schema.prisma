@@ -78,6 +78,7 @@ model Usuario {
   fotoChave              String?                @map("foto_chave")
   arquivado              Boolean                @default(false)
   arquivadoEm            DateTime?              @map("arquivado_em")
+  faltasDesde            DateTime?              @map("faltas_desde")
   dtaCriacao             DateTime               @default(now()) @map("dta_criacao")
   dtaAtualizacao         DateTime               @updatedAt @map("dta_atualizacao")
 
