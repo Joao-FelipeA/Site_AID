@@ -164,6 +164,6 @@ export async function previaImportacao(req: Request, res: Response): Promise<voi
 }
 
 export async function importar(req: Request, res: Response): Promise<void> {
-  const { spreadsheetIdOuUrl, naoArquivar, zerarFrequencia } = aplicarImportacaoSchema.parse(req.body);
-  res.json(await usuariosService.aplicarImportacaoDaPlanilha(spreadsheetIdOuUrl, { naoArquivar, zerarFrequencia }));
+  const { spreadsheetIdOuUrl, naoArquivar, zerarFrequencia, confirmarArquivar } = aplicarImportacaoSchema.parse(req.body);
+  res.json(await usuariosService.aplicarImportacaoDaPlanilha(spreadsheetIdOuUrl, { naoArquivar, zerarFrequencia, confirmarArquivar }));
 }

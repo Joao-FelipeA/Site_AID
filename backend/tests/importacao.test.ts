@@ -162,4 +162,41 @@ describe("importacao em duas etapas", () => {
       assert.equal(r.status, 403, rota);
     }
   });
+
+  it("apply preso a previa: confirmarArquivar", async () => {
+    await aluno("Bia", "2");
+    const linhas = [CAB, L("Ana", "1")];
+    const previa = await svc.analisarImportacao(linhas);
+    const b = previa.arquivar.map((p) => p.uuid);
+    const e = await aluno("Eva", "5");
+    await assert.rejects(
+      () => svc.aplicarImportacao(linhas, { confirmarArquivar: b }),
+      (err: any) => err.statusCode === 409 || err.status === 409,
+    );
+    assert.equal(await prisma.usuario.count({ where: { arquivado: true } }), 0);
+    assert.equal(await prisma.usuario.count({ where: { rgm: "1" } }), 0);
+    const r = await svc.aplicarImportacao(linhas, { confirmarArquivar: [...b, e.uuid] });
+    assert.equal(r.arquivados, 2);
+  });
+
+  it("linha invalida de aluno ativo nao o arquiva", async () => {
+    await aluno("Bia", "2");
+    const linhas = [CAB, L("Ana", "1"), ["Bia", "2", "xx", "yy"]];
+    const previa = await svc.analisarImportacao(linhas);
+    assert.deepEqual(previa.arquivar, []);
+    assert.deepEqual(previa.invalidas.map((i) => i.linha), [3]);
+    const r = await svc.aplicarImportacao(linhas, {});
+    assert.equal(r.arquivados, 0);
+    const b = await prisma.usuario.findUniqueOrThrow({ where: { rgm: "2" } });
+    assert.equal(b.arquivado, false);
+  });
+
+  it("contato invalido da planilha vira null", async () => {
+    await svc.aplicarImportacao([CAB, L("Ana", "1", ["1199", "joao", "x".repeat(5000), "3"])], {});
+    const u = await prisma.usuario.findUniqueOrThrow({ where: { rgm: "1" } });
+    assert.equal(u.email, null);
+    assert.equal(u.curso, null);
+    assert.equal(u.telefone, "1199");
+    assert.equal(u.periodo, "3");
+  });
 });

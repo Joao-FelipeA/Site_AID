@@ -16,7 +16,7 @@ import {
 } from "../../services/alocacaoRobotica";
 import { removerArquivo } from "../planejamento/armazenamento";
 import { transacao, Tx } from "../planejamento/semestres.service";
-import { CriarUsuarioInput, AtualizarUsuarioInput } from "./usuarios.schema";
+import { contatoPlanilhaSchema, CriarUsuarioInput, AtualizarUsuarioInput } from "./usuarios.schema";
 
 type ClientOuTx = PrismaClient | Prisma.TransactionClient;
 
@@ -401,6 +401,8 @@ export interface OpcoesImportacao {
   /** RGMs de alunos ausentes da planilha que devem continuar ativos. */
   naoArquivar?: string[];
   zerarFrequencia?: boolean;
+  /** uuids vistos na previa: se o que sera arquivado nao couber aqui, nada e feito (409). */
+  confirmarArquivar?: string[];
 }
 
 interface AlunoPlanilha {
@@ -418,7 +420,12 @@ interface AlunoPlanilha {
 
 const NENHUM_ALUNO = "A planilha nao tem nenhum aluno valido. Nada foi alterado.";
 
-const textoOuNulo = (valor: string | undefined): string | null => valor?.trim() || null;
+/** Contato da planilha: mesma validacao do cadastro; valor invalido vira null (nao derruba a linha). */
+function contatoOuNulo(campo: "telefone" | "email" | "curso" | "periodo", valor: string | undefined): string | null {
+  if (!valor?.trim()) return null;
+  const r = contatoPlanilhaSchema.shape[campo].safeParse(valor);
+  return r.success ? (r.data ?? null) : null;
+}
 
 /**
  * Le as linhas (a 1a e o cabecalho). Colunas: Nome | RGM | Dia1 | Dia2 |
@@ -426,7 +433,12 @@ const textoOuNulo = (valor: string | undefined): string | null => valor?.trim() 
  * As 2 de robotica e as 4 de contato sao opcionais. O RGM e aparado, mas
  * mantem zeros a esquerda.
  */
-function lerLinhasDaPlanilha(todasLinhas: string[][]): { alunos: AlunoPlanilha[]; invalidas: LinhaImportacaoInvalida[] } {
+function lerLinhasDaPlanilha(todasLinhas: string[][]): {
+  alunos: AlunoPlanilha[];
+  invalidas: LinhaImportacaoInvalida[];
+  rgmsPresentes: Set<string>;
+} {
+  const rgmsPresentes = new Set<string>();
   const alunos: AlunoPlanilha[] = [];
   const invalidas: LinhaImportacaoInvalida[] = [];
   const rgmsVistos = new Set<string>();
@@ -435,6 +447,8 @@ function lerLinhasDaPlanilha(todasLinhas: string[][]): { alunos: AlunoPlanilha[]
     const [nome, rgm, dia1Texto, dia2Texto, interesseRoboticaTexto, horarioRoboticaTexto, telefone, email, curso, periodo] =
       linha;
     if (!nome?.trim() && !rgm?.trim()) return; // linha em branco
+    // Todo RGM que aparece na planilha (valido ou nao) protege a conta de ser arquivada.
+    if (rgm?.trim()) rgmsPresentes.add(rgm.trim());
 
     const numeroLinha = index + 2;
 
@@ -479,17 +493,17 @@ function lerLinhasDaPlanilha(todasLinhas: string[][]): { alunos: AlunoPlanilha[]
         diaPedido1,
         diaPedido2,
         horarioRoboticaPedido,
-        telefone: textoOuNulo(telefone),
-        email: textoOuNulo(email),
-        curso: textoOuNulo(curso),
-        periodo: textoOuNulo(periodo),
+        telefone: contatoOuNulo("telefone", telefone),
+        email: contatoOuNulo("email", email),
+        curso: contatoOuNulo("curso", curso),
+        periodo: contatoOuNulo("periodo", periodo),
       });
     } catch (erro) {
       invalidas.push({ linha: numeroLinha, motivo: (erro as Error).message });
     }
   });
 
-  return { alunos, invalidas };
+  return { alunos, invalidas, rgmsPresentes };
 }
 
 type UsuarioBanco = Prisma.UsuarioGetPayload<Record<string, never>>;
@@ -504,7 +518,7 @@ interface AnaliseImportacao {
 
 /** Compara a planilha com o banco. So le: nao grava nada. */
 async function analisar(client: ClientOuTx, todasLinhas: string[][]): Promise<AnaliseImportacao> {
-  const { alunos: lidos, invalidas } = lerLinhasDaPlanilha(todasLinhas);
+  const { alunos: lidos, invalidas, rgmsPresentes } = lerLinhasDaPlanilha(todasLinhas);
 
   const admins = await client.usuario.findMany({ where: { eAdmin: true }, select: { rgm: true } });
   const rgmsAdmin = new Set(admins.map((a) => a.rgm));
@@ -524,7 +538,7 @@ async function analisar(client: ClientOuTx, todasLinhas: string[][]): Promise<An
   );
   const ausentes = (
     await client.usuario.findMany({ where: { eAdmin: false, arquivado: false }, orderBy: { nome: "asc" } })
-  ).filter((u) => !rgmsPlanilha.has(u.rgm));
+  ).filter((u) => !rgmsPresentes.has(u.rgm));
 
   const previa: PreviaImportacao = { criar: [], atualizar: [], reativar: [], arquivar: [], invalidas };
   for (const a of alunos) {
@@ -579,6 +593,15 @@ export async function aplicarImportacao(
 
     const mantidos = ausentes.filter((u) => poupados.has(u.rgm));
     const aArquivar = ausentes.filter((u) => !poupados.has(u.rgm));
+    if (opcoes.confirmarArquivar) {
+      const confirmados = new Set(opcoes.confirmarArquivar);
+      if (aArquivar.some((u) => !confirmados.has(u.uuid))) {
+        throw new AppError(
+          409,
+          "A lista de alunos a arquivar mudou desde a previa. Nada foi alterado: confira a previa de novo.",
+        );
+      }
+    }
     const arquivados = await arquivarUsuarios(tx, aArquivar.map((u) => u.uuid), fotos);
 
     const ocupacaoDias = ocupacaoVazia();

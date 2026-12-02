@@ -46,6 +46,9 @@ const camposContato = {
   periodo: textoOpcional(20, "Periodo"),
 };
 
+/** Mesma validacao dos campos de contato, para as colunas da planilha de importacao. */
+export const contatoPlanilhaSchema = z.object(camposContato);
+
 export const criarUsuarioSchema = z
   .object({
     nome: z.string().trim().min(1, "Nome e obrigatorio."),
@@ -123,5 +126,6 @@ export const previaImportacaoSchema = importarUsuariosSchema;
 export const aplicarImportacaoSchema = importarUsuariosSchema.extend({
   naoArquivar: z.array(z.string().trim().min(1).max(40, "RGM invalido.")).max(2000).optional(),
   zerarFrequencia: z.boolean().optional(),
+  confirmarArquivar: z.array(z.string().trim().min(1).max(60)).max(2000).optional(),
 });
 export type AplicarImportacaoInput = z.infer<typeof aplicarImportacaoSchema>;
