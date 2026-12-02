@@ -52,6 +52,8 @@ function Topico({ uuid }: { uuid: string }) {
   const ir = useCallback((p: number) => setParams(p <= 1 ? {} : { pagina: String(p) }), [setParams]);
   const recarregar = useCallback(() => setRecarga((n) => n + 1), []);
 
+  useEffect(() => setAviso(null), [pagina]);
+
   useEffect(() => {
     let ativo = true;
     setCarregando(true);
@@ -104,7 +106,6 @@ function Topico({ uuid }: { uuid: string }) {
       />
       <Banner texto={erro} />
       <Banner texto={aviso} tipo="sucesso" />
-      {arquivada && <p className="cartao p-3 text-sm text-gray-300">{AVISO_ARQUIVADA}</p>}
 
       {carregando && !dados && !erro && (
         <p className="text-gray-400" role="status">
@@ -128,6 +129,9 @@ function Topico({ uuid }: { uuid: string }) {
               <ItemMensagem
                 m={m}
                 arquivada={arquivada}
+                admin={Boolean(usuario?.eAdmin)}
+                unica={pagina === 1 && dados.mensagens.length === 1}
+                aoErro={setErro}
                 aoMudar={recarregar}
                 aoApagar={() => depoisDeApagar(dados.mensagens.length === 1)}
                 aoAviso={(t) => {
@@ -146,6 +150,7 @@ function Topico({ uuid }: { uuid: string }) {
         <CaixaResposta
           uuid={uuid}
           usuarioUuid={usuario?.uuid ?? ""}
+          aoErro={setErro}
           bloqueadaPor={arquivada ? AVISO_ARQUIVADA : fechado ? "Este tópico está fechado: não aceita novas respostas." : null}
           aoEnviar={async () => {
             setErro(null);
@@ -169,28 +174,29 @@ function CaixaResposta({
   uuid,
   usuarioUuid,
   bloqueadaPor,
+  aoErro,
   aoEnviar,
 }: {
   uuid: string;
   usuarioUuid: string;
   bloqueadaPor: string | null;
+  aoErro: (texto: string | null) => void;
   aoEnviar: () => Promise<void>;
 }) {
   const [texto, setTexto] = useState("");
   const [enviando, setEnviando] = useState(false);
-  const [erro, setErro] = useState<string | null>(null);
   const [regras, setRegras] = useState(false);
 
   async function enviar() {
     if (enviando) return;
     setEnviando(true);
-    setErro(null);
+    aoErro(null);
     try {
       await api.post(`/forum/topicos/${encodeURIComponent(uuid)}/mensagens`, { texto });
       setTexto("");
       await aoEnviar();
     } catch (e) {
-      setErro(mensagemDoErro(e, "Não foi possível enviar a resposta."));
+      aoErro(mensagemDoErro(e, "Não foi possível enviar a resposta."));
     } finally {
       setEnviando(false);
     }
@@ -204,6 +210,7 @@ function CaixaResposta({
   }
 
   return (
+    <>
     <form onSubmit={aoSubmeter} className="cartao p-4 flex flex-col gap-3">
       <label className="text-sm text-gray-400">
         Sua resposta
@@ -225,34 +232,36 @@ function CaixaResposta({
           </button>
         </div>
       )}
-      <Banner texto={erro} />
-      <RegrasModal
-        aberto={regras}
-        onFechar={() => setRegras(false)}
-        onAceitar={() => {
-          aceitarRegras(usuarioUuid);
-          setRegras(false);
-          void enviar();
-        }}
-      />
     </form>
+    <RegrasModal
+      aberto={regras}
+      onFechar={() => setRegras(false)}
+      onAceitar={() => {
+        aceitarRegras(usuarioUuid);
+        setRegras(false);
+        void enviar();
+      }}
+    />
+    </>
   );
 }
 
 interface ItemProps {
   m: ForumMensagem;
   arquivada: boolean;
+  admin: boolean;
+  unica: boolean;
+  aoErro: (texto: string | null) => void;
   aoMudar: () => void;
   aoApagar: () => void;
   aoAviso: (texto: string) => void;
 }
 
-function ItemMensagem({ m, arquivada, aoMudar, aoApagar, aoAviso }: ItemProps) {
+function ItemMensagem({ m, arquivada, admin, unica, aoErro, aoMudar, aoApagar, aoAviso }: ItemProps) {
   const [editando, setEditando] = useState(false);
   const [texto, setTexto] = useState(m.texto);
   const [ocupado, setOcupado] = useState(false);
-  const [erroEdicao, setErroEdicao] = useState<string | null>(null);
-  const [confirmar, setConfirmar] = useState<"apagar" | "denunciar" | null>(null);
+  const [confirmar, setConfirmar] = useState<"apagar" | "denunciar" | "restaurar" | null>(null);
   const [erroModal, setErroModal] = useState<string | null>(null);
 
   const visivel = m.estado === "VISIVEL";
@@ -262,13 +271,13 @@ function ItemMensagem({ m, arquivada, aoMudar, aoApagar, aoAviso }: ItemProps) {
     e.preventDefault();
     if (ocupado) return;
     setOcupado(true);
-    setErroEdicao(null);
+    aoErro(null);
     try {
       await api.put(`/forum/mensagens/${encodeURIComponent(m.uuid)}`, { texto });
       setEditando(false);
       aoMudar();
     } catch (err) {
-      setErroEdicao(mensagemDoErro(err, "Não foi possível salvar a edição."));
+      aoErro(mensagemDoErro(err, "Não foi possível salvar a edição."));
     } finally {
       setOcupado(false);
     }
@@ -283,6 +292,10 @@ function ItemMensagem({ m, arquivada, aoMudar, aoApagar, aoAviso }: ItemProps) {
         await api.delete(`/forum/mensagens/${encodeURIComponent(m.uuid)}`);
         setConfirmar(null);
         aoApagar();
+      } else if (confirmar === "restaurar") {
+        await api.post(`/forum/admin/mensagens/${encodeURIComponent(m.uuid)}/restaurar`);
+        setConfirmar(null);
+        aoMudar();
       } else {
         await api.post(`/forum/mensagens/${encodeURIComponent(m.uuid)}/denunciar`);
         setConfirmar(null);
@@ -297,6 +310,7 @@ function ItemMensagem({ m, arquivada, aoMudar, aoApagar, aoAviso }: ItemProps) {
   }
 
   return (
+    <>
     <article className="cartao p-4 flex gap-3" aria-label={`Mensagem de ${m.autor.nome}`}>
       <AvatarAutor autorUuid={m.autorUuid} nome={m.autor.nome} />
       <div className="min-w-0 flex-1 flex flex-col gap-2">
@@ -316,6 +330,13 @@ function ItemMensagem({ m, arquivada, aoMudar, aoApagar, aoAviso }: ItemProps) {
                 <p className="mt-2 whitespace-pre-wrap break-words text-gray-300">{m.textoOriginal}</p>
               </details>
             )}
+            {admin && (
+              <div>
+                <button type="button" className={BOTAO_NEUTRO} onClick={() => { setErroModal(null); setConfirmar("restaurar"); }}>
+                  Restaurar
+                </button>
+              </div>
+            )}
           </>
         )}
         {visivel && !editando && <p className="whitespace-pre-wrap break-words text-ice">{m.texto}</p>}
@@ -326,7 +347,6 @@ function ItemMensagem({ m, arquivada, aoMudar, aoApagar, aoAviso }: ItemProps) {
               <textarea rows={4} value={texto} onChange={(e) => setTexto(e.target.value)} className={CAMPO} />
             </label>
             <Contador valor={texto.length} limite={LIMITE_TEXTO} />
-            <Banner texto={erroEdicao} />
             <div className="flex gap-2">
               <button type="submit" className={BOTAO_CIANO} disabled={ocupado || !texto.trim() || texto.length > LIMITE_TEXTO}>
                 {ocupado ? "Salvando..." : "Salvar"}
@@ -337,7 +357,7 @@ function ItemMensagem({ m, arquivada, aoMudar, aoApagar, aoAviso }: ItemProps) {
                 disabled={ocupado}
                 onClick={() => {
                   setEditando(false);
-                  setErroEdicao(null);
+                  aoErro(null);
                 }}
               >
                 Cancelar
@@ -372,16 +392,22 @@ function ItemMensagem({ m, arquivada, aoMudar, aoApagar, aoAviso }: ItemProps) {
           </div>
         )}
       </div>
+    </article>
 
       <Modal
         aberto={confirmar !== null}
         onFechar={() => !ocupado && setConfirmar(null)}
-        titulo={confirmar === "apagar" ? "Apagar mensagem" : "Denunciar mensagem"}
+        titulo={confirmar === "apagar" ? "Apagar mensagem" : confirmar === "restaurar" ? "Restaurar mensagem" : "Denunciar mensagem"}
       >
         <p className="text-gray-300 mb-4">
           {confirmar === "apagar"
             ? "Apagar esta mensagem? O texto deixa de aparecer e isso não pode ser desfeito."
-            : "Denunciar esta mensagem para a moderação? A pessoa autora não é avisada."}
+            : confirmar === "restaurar"
+              ? "Restaurar esta mensagem? O texto original volta a aparecer para todas as pessoas."
+              : "Denunciar esta mensagem para a moderação? A pessoa autora não é avisada."}
+          {confirmar === "apagar" && unica && (
+            <strong className="mt-2 block text-red-300">Esta é a única mensagem do tópico: o tópico inteiro será excluído.</strong>
+          )}
         </p>
         <Banner texto={erroModal} />
         <div className="mt-4 flex justify-end gap-2">
@@ -389,10 +415,10 @@ function ItemMensagem({ m, arquivada, aoMudar, aoApagar, aoAviso }: ItemProps) {
             Cancelar
           </button>
           <button type="button" className={confirmar === "apagar" ? BOTAO_PERIGO : BOTAO_CIANO} disabled={ocupado} onClick={confirmarAcao}>
-            {ocupado ? "Aguarde..." : confirmar === "apagar" ? "Apagar" : "Denunciar"}
+            {ocupado ? "Aguarde..." : confirmar === "apagar" ? "Apagar" : confirmar === "restaurar" ? "Restaurar" : "Denunciar"}
           </button>
         </div>
       </Modal>
-    </article>
+    </>
   );
 }

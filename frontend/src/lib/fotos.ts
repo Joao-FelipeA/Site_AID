@@ -35,6 +35,10 @@ export function fotoAutorEmCache(autorUuid: string): Promise<Blob | null> {
     promessa = buscarFotoAutor(autorUuid);
     cacheAutores.set(autorUuid, promessa);
     promessa.catch(() => cacheAutores.delete(autorUuid));
+    // Sem foto (404) so vale por um minuto: a pessoa pode enviar uma foto depois.
+    promessa.then((blob) => {
+      if (blob === null) setTimeout(() => cacheAutores.delete(autorUuid), 60_000);
+    }).catch(() => {});
   }
   return promessa;
 }

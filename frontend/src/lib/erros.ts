@@ -12,6 +12,7 @@ const ACENTOS: [string, string][] = [
   ["Voce nao pode denunciar a propria", "Você não pode denunciar a própria"],
   ["Voce ", "Você "],
   ["Topico fechado", "Tópico fechado"],
+  ["nao pode mais ser alterada", "não pode mais ser alterada"],
   ["Topico nao encontrado", "Tópico não encontrado"],
   ["Mensagem nao encontrada", "Mensagem não encontrada"],
   ["ocultada pela moderacao", "ocultada pela moderação"],

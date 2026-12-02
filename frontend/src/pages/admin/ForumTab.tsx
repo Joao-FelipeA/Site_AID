@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
 import { Banner } from "../../components/Banner";
 import { Modal } from "../../components/Modal";
-import { BOTAO_CIANO, BOTAO_NEUTRO, BOTAO_PERIGO, CAMPO, NomeAutor } from "../../components/ForumPecas";
+import { BOTAO_CIANO, BOTAO_NEUTRO, BOTAO_PERIGO, CAMPO, NomeAutor, Paginacao } from "../../components/ForumPecas";
 import { api } from "../../lib/api";
 import { atividadeRelativa, dataHora, mensagemDoErro } from "../../lib/forum";
 import type { ForumBloqueio, ForumDenuncia, ForumListaTopicos, ForumTopicoResumo } from "../../lib/types";
@@ -11,6 +11,7 @@ import type { MostrarMensagem } from "./AdminDashboard";
 type Confirmacao =
   | { tipo: "ocultar"; denuncia: ForumDenuncia }
   | { tipo: "manter"; denuncia: ForumDenuncia }
+  | { tipo: "fechar"; topico: ForumTopicoResumo }
   | { tipo: "excluir"; topico: ForumTopicoResumo }
   | { tipo: "desbloquear"; rgm: string }
   | null;
@@ -18,6 +19,8 @@ type Confirmacao =
 export function ForumTab({ mostrarMensagem }: { mostrarMensagem: MostrarMensagem }) {
   const [denuncias, setDenuncias] = useState<ForumDenuncia[] | null>(null);
   const [topicos, setTopicos] = useState<ForumTopicoResumo[] | null>(null);
+  const [paginaTopicos, setPaginaTopicos] = useState(1);
+  const [totalPaginas, setTotalPaginas] = useState(1);
   const [bloqueios, setBloqueios] = useState<ForumBloqueio[] | null>(null);
   const [confirmacao, setConfirmacao] = useState<Confirmacao>(null);
   const [ocupado, setOcupado] = useState(false);
@@ -30,17 +33,20 @@ export function ForumTab({ mostrarMensagem }: { mostrarMensagem: MostrarMensagem
     try {
       const [d, t, b] = await Promise.all([
         api.get<ForumDenuncia[]>("/forum/admin/denuncias"),
-        api.get<ForumListaTopicos>("/forum/topicos"),
+        api.get<ForumListaTopicos>(`/forum/topicos?pagina=${paginaTopicos}`),
         api.get<ForumBloqueio[]>("/forum/admin/bloqueios"),
       ]);
       setDenuncias(d);
       setTopicos(t.itens);
+      setTotalPaginas(t.totalPaginas);
+      // Pagina vazia depois de excluir o ultimo item dela: volta para a ultima que existe.
+      if (t.itens.length === 0 && paginaTopicos > 1) setPaginaTopicos(Math.max(1, t.totalPaginas));
       setBloqueios(b);
     } catch (e) {
       mostrarMensagem(mensagemDoErro(e, "Falha ao carregar o fórum."));
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [paginaTopicos]);
 
   useEffect(() => {
     void carregar();
@@ -80,6 +86,11 @@ export function ForumTab({ mostrarMensagem }: { mostrarMensagem: MostrarMensagem
           () => api.post(`/forum/admin/mensagens/${encodeURIComponent(confirmacao.denuncia.mensagemUuid)}/restaurar`),
           "Mensagem mantida e denúncias resolvidas.",
         );
+      case "fechar":
+        return executar(
+          () => api.post(`/forum/admin/topicos/${encodeURIComponent(confirmacao.topico.uuid)}/fechar`),
+          "Tópico fechado.",
+        );
       case "excluir":
         return executar(() => api.delete(`/forum/admin/topicos/${encodeURIComponent(confirmacao.topico.uuid)}`), "Tópico excluído.");
       case "desbloquear":
@@ -89,7 +100,8 @@ export function ForumTab({ mostrarMensagem }: { mostrarMensagem: MostrarMensagem
 
   async function alternarStatus(t: ForumTopicoResumo) {
     if (ocupado) return;
-    const abrir = t.status === "FECHADO";
+    if (t.status !== "FECHADO") return pedir({ tipo: "fechar", topico: t });
+    const abrir = true;
     setOcupado(true);
     try {
       await api.post(`/forum/admin/topicos/${encodeURIComponent(t.uuid)}/${abrir ? "abrir" : "fechar"}`);
@@ -121,6 +133,7 @@ export function ForumTab({ mostrarMensagem }: { mostrarMensagem: MostrarMensagem
 
   const titulos: Record<string, string> = {
     ocultar: "Ocultar mensagem",
+    fechar: "Fechar tópico",
     manter: "Manter mensagem",
     excluir: "Excluir tópico",
     desbloquear: "Desbloquear RGM",
@@ -194,6 +207,7 @@ export function ForumTab({ mostrarMensagem }: { mostrarMensagem: MostrarMensagem
             </li>
           ))}
         </ul>
+        <Paginacao pagina={paginaTopicos} totalPaginas={totalPaginas} onIr={setPaginaTopicos} desabilitado={ocupado} />
       </section>
 
       <section aria-labelledby="forum-bloqueios" className="flex flex-col gap-3">
@@ -238,6 +252,9 @@ export function ForumTab({ mostrarMensagem }: { mostrarMensagem: MostrarMensagem
         )}
         {confirmacao?.tipo === "manter" && (
           <p className="text-gray-300">A mensagem fica visível e as denúncias abertas sobre ela são dispensadas.</p>
+        )}
+        {confirmacao?.tipo === "fechar" && (
+          <p className="text-gray-300 break-words">Fechar o tópico "{confirmacao.topico.titulo}"? Ninguém poderá responder até ele ser aberto de novo.</p>
         )}
         {confirmacao?.tipo === "excluir" && (
           <p className="text-gray-300 break-words">
