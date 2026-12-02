@@ -1,77 +1,207 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "../lib/auth";
+import Avatar from "./Avatar";
+import { Icone } from "./Icone";
 import { Marca } from "./Marca";
 
 interface ItemNav {
   chave: string;
   label: string;
   href: string;
+  icone: string;
 }
 
-function itensNav(logado: boolean, eAdmin: boolean): ItemNav[] {
-  const primeiro: ItemNav = logado
-    ? eAdmin
-      ? { chave: "admin", label: "Painel Admin", href: "/admin" }
-      : { chave: "dashboard", label: "Dashboard", href: "/dashboard" }
-    : { chave: "login", label: "Entrar", href: "/login" };
-
-  return [
-    { chave: "inicio", label: "Início", href: "/" },
-    primeiro,
-    { chave: "quem-somos", label: "Quem Nós Somos", href: "/quem-somos" },
-    { chave: "doacao", label: "Doação", href: "/doacao" },
-    { chave: "fale-conosco", label: "Fale Conosco", href: "/fale-conosco" },
-  ];
-}
+const FOCO = "focus-visible:outline-2 focus-visible:outline-cyan focus-visible:outline-offset-2";
 
 export function Header() {
   const { usuario, logout } = useAuth();
   const location = useLocation();
   const navigate = useNavigate();
   const [menuAberto, setMenuAberto] = useState(false);
+  const [contaAberta, setContaAberta] = useState(false);
+  const gatilhoRef = useRef<HTMLButtonElement>(null);
+  const contaRef = useRef<HTMLDivElement>(null);
 
-  const links = itensNav(!!usuario, !!usuario?.eAdmin);
+  const logado = !!usuario;
+  const hrefPainel = usuario?.eAdmin ? "/admin" : "/dashboard";
+  const primeiroNome = usuario?.nome.trim().split(/\s+/)[0] ?? "";
+
+  const inicio: ItemNav = { chave: "inicio", label: "Início", href: "/", icone: "home" };
+  const noticias: ItemNav = { chave: "noticias", label: "Notícias", href: "/#noticias", icone: "newspaper" };
+  const painel: ItemNav = { chave: "painel", label: "Meu painel", href: hrefPainel, icone: "dashboard" };
+  const quemSomos: ItemNav = { chave: "quem-somos", label: "Quem somos", href: "/quem-somos", icone: "group" };
+  const fale: ItemNav = { chave: "fale-conosco", label: "Fale conosco", href: "/fale-conosco", icone: "chat" };
+  const perfil: ItemNav = { chave: "perfil", label: "Meu perfil", href: "/perfil", icone: "person" };
+
+  const linksDesktop = logado ? [inicio, noticias, painel] : [inicio, noticias, quemSomos, fale];
+  const linksMobile = logado ? [inicio, noticias, painel, perfil, quemSomos, fale] : [inicio, noticias, quemSomos, fale];
+  const itensConta = [painel, perfil, quemSomos, fale];
+
+  function ativoItem(item: ItemNav) {
+    if (item.chave === "inicio") return location.pathname === "/" && location.hash !== "#noticias";
+    if (item.chave === "noticias") return location.pathname === "/" && location.hash === "#noticias";
+    return location.pathname === item.href;
+  }
+
+  // Fecha menus ao trocar de rota ou âncora.
+  useEffect(() => {
+    setMenuAberto(false);
+    setContaAberta(false);
+  }, [location.pathname, location.hash]);
+
+  useEffect(() => {
+    if (!contaAberta) return;
+    function fora(e: MouseEvent | TouchEvent) {
+      if (contaRef.current && !contaRef.current.contains(e.target as Node)) setContaAberta(false);
+    }
+    function tecla(e: KeyboardEvent) {
+      if (e.key === "Escape") {
+        setContaAberta(false);
+        gatilhoRef.current?.focus();
+      }
+    }
+    document.addEventListener("mousedown", fora);
+    document.addEventListener("touchstart", fora);
+    document.addEventListener("keydown", tecla);
+    return () => {
+      document.removeEventListener("mousedown", fora);
+      document.removeEventListener("touchstart", fora);
+      document.removeEventListener("keydown", tecla);
+    };
+  }, [contaAberta]);
+
+  // Ao abrir o menu da conta, o foco vai para o primeiro item (teclado).
+  useEffect(() => {
+    if (contaAberta) contaRef.current?.querySelector<HTMLElement>('[role="menuitem"]')?.focus();
+  }, [contaAberta]);
+
+  // Overlay mobile: Escape fecha.
+  useEffect(() => {
+    if (!menuAberto) return;
+    const tecla = (e: KeyboardEvent) => e.key === "Escape" && setMenuAberto(false);
+    document.addEventListener("keydown", tecla);
+    return () => document.removeEventListener("keydown", tecla);
+  }, [menuAberto]);
+
+  function aoTeclarNoMenu(e: React.KeyboardEvent<HTMLDivElement>) {
+    if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
+    const itens = Array.from(e.currentTarget.querySelectorAll<HTMLElement>('[role="menuitem"]'));
+    const atual = itens.indexOf(document.activeElement as HTMLElement);
+    const proximo = e.key === "ArrowDown" ? (atual + 1) % itens.length : (atual - 1 + itens.length) % itens.length;
+    e.preventDefault();
+    itens[proximo]?.focus();
+  }
 
   function sair() {
     logout();
     setMenuAberto(false);
+    setContaAberta(false);
     navigate("/login");
+  }
+
+  const noDoar = location.pathname === "/doacao";
+  const noLogin = location.pathname === "/login";
+  const classeDoar = `inline-flex items-center gap-1.5 rounded-lg bg-cyan px-3 py-1.5 text-[0.8rem] font-headline font-semibold text-sunken transition-colors hover:bg-neon ${FOCO} ${
+    noDoar ? "bg-neon ring-2 ring-neon ring-offset-2 ring-offset-background" : ""
+  }`;
+
+  function classeLink(ativo: boolean) {
+    return `inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 transition-colors ${FOCO} ${
+      ativo ? "bg-cyan/15 font-medium text-white" : "text-gray-400 hover:bg-cyan/10 hover:text-white"
+    }`;
   }
 
   return (
     <>
-      <header className="print:hidden w-full flex justify-between items-center px-6 md:px-12 py-3 border-b border-[rgba(0,212,255,0.15)] bg-background/50 backdrop-blur-xl z-50">
+      <header className="print:hidden w-full flex justify-between items-center gap-3 px-6 md:px-8 lg:px-12 py-3 border-b border-[rgba(0,212,255,0.15)] bg-background/50 backdrop-blur-xl z-50">
         <Marca />
 
-        <nav className="hidden md:flex gap-4 lg:gap-8 text-[0.8rem] font-headline font-semibold items-center">
-          {links.map((link) => {
-            const ativo = location.pathname === link.href;
+        <nav
+          aria-label="Principal"
+          className="hidden md:flex gap-1 lg:gap-2 text-[0.8rem] font-headline font-semibold items-center"
+        >
+          {linksDesktop.map((item) => {
+            const ativo = ativoItem(item);
             return (
-              <Link
-                key={link.chave}
-                to={link.href}
-                className={`relative flex flex-col group transition-colors ${ativo ? "text-white" : "text-gray-400 hover:text-white"}`}
-              >
-                <span>{link.label}</span>
-                {ativo && (
-                  <div className="absolute -bottom-[23px] left-0 w-full h-[2px] bg-cyan " />
-                )}
+              <Link key={item.chave} to={item.href} aria-current={ativo ? "page" : undefined} className={classeLink(ativo)}>
+                <Icone nome={item.icone} className="hidden lg:inline text-[18px]" />
+                <span>{item.label}</span>
               </Link>
             );
           })}
-          {usuario && (
-            <button
-              onClick={sair}
-              className="text-red-400 hover:text-red-300 transition-colors ml-4 border border-red-500/30 px-3 py-1 rounded text-[0.8rem]"
+
+          <Link to="/doacao" aria-current={noDoar ? "page" : undefined} className={`${classeDoar} ml-1 lg:ml-2`}>
+            <Icone nome="favorite" className="hidden lg:inline text-[18px]" />
+            <span>Doar</span>
+          </Link>
+
+          {!logado && (
+            <Link
+              to="/login"
+              aria-current={noLogin ? "page" : undefined}
+              className={`ml-1 inline-flex items-center rounded-lg border border-cyan px-3 py-1.5 text-[0.8rem] text-neon transition-colors hover:bg-cyan/10 ${FOCO} ${
+                noLogin ? "bg-cyan/15" : ""
+              }`}
             >
-              Sair ({usuario.nome})
-            </button>
+              Entrar
+            </Link>
+          )}
+
+          {logado && (
+            <div ref={contaRef} className="relative ml-1 lg:ml-3">
+              <button
+                ref={gatilhoRef}
+                type="button"
+                aria-haspopup="menu"
+                aria-expanded={contaAberta}
+                onClick={() => setContaAberta((a) => !a)}
+                className={`flex items-center gap-2 rounded-full border border-[var(--linha)] bg-panel py-1 pl-1 pr-3 text-ice transition-colors hover:border-cyan/50 ${FOCO}`}
+              >
+                <Avatar tamanho="mini" />
+                <span className="max-w-[8rem] truncate">{primeiroNome}</span>
+                <Icone nome="expand_more" className={`text-[18px] transition-transform ${contaAberta ? "rotate-180" : ""}`} />
+              </button>
+              {contaAberta && (
+                <div
+                  role="menu"
+                  aria-label="Minha conta"
+                  onKeyDown={aoTeclarNoMenu}
+                  className="anim-menu absolute right-0 top-full z-50 mt-2 flex w-56 flex-col gap-0.5 rounded-xl border border-cyan/35 bg-panel p-1.5 shadow-xl"
+                >
+                  {itensConta.map((item) => (
+                    <Link
+                      key={item.chave}
+                      to={item.href}
+                      role="menuitem"
+                      onClick={() => setContaAberta(false)}
+                      className={`flex items-center gap-2 rounded-lg px-3 py-2 text-ice transition-colors hover:bg-cyan/15 ${FOCO}`}
+                    >
+                      <Icone nome={item.icone} className="text-[18px] text-neon" />
+                      {item.label}
+                    </Link>
+                  ))}
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={sair}
+                    className={`mt-1 flex items-center gap-2 rounded-lg border-t border-[var(--linha)] px-3 py-2 text-left text-red-300 transition-colors hover:bg-red-500/10 ${FOCO}`}
+                  >
+                    <Icone nome="logout" className="text-[18px]" />
+                    Sair
+                  </button>
+                </div>
+              )}
+            </div>
           )}
         </nav>
 
         <button
-          className="md:hidden flex flex-col justify-center items-center gap-[6px] p-3 z-50 border border-cyan/30 rounded"
+          type="button"
+          aria-label={menuAberto ? "Fechar menu" : "Abrir menu"}
+          aria-expanded={menuAberto}
+          aria-controls="menu-mobile"
+          className={`md:hidden flex flex-col justify-center items-center gap-[6px] p-3 z-50 border border-cyan/30 rounded ${FOCO}`}
           onClick={() => setMenuAberto((a) => !a)}
         >
           <span
@@ -85,30 +215,60 @@ export function Header() {
       </header>
 
       <div
-        className={`fixed inset-0 bg-background/95 backdrop-blur-xl z-40 flex flex-col items-center justify-center gap-6 transition-all duration-300 md:hidden ${
-          menuAberto ? "opacity-100 pointer-events-auto" : "opacity-0 pointer-events-none"
+        id="menu-mobile"
+        className={`print:hidden fixed inset-0 bg-background/95 backdrop-blur-xl z-40 flex flex-col items-center justify-center gap-5 overflow-y-auto py-20 transition-all duration-300 md:hidden ${
+          menuAberto ? "opacity-100 pointer-events-auto" : "invisible opacity-0 pointer-events-none"
         }`}
       >
-        {links.map((link) => {
-          const ativo = location.pathname === link.href;
+        {usuario && (
+          <div className="flex items-center gap-3 rounded-full border border-[var(--linha)] bg-panel py-1 pl-1 pr-4 text-ice">
+            <Avatar tamanho="mini" />
+            <span className="max-w-[12rem] truncate font-headline">{usuario.nome}</span>
+          </div>
+        )}
+        {linksMobile.map((item) => {
+          const ativo = ativoItem(item);
           return (
             <Link
-              key={link.chave}
-              to={link.href}
+              key={item.chave}
+              to={item.href}
+              aria-current={ativo ? "page" : undefined}
               onClick={() => setMenuAberto(false)}
-              className={`text-lg font-headline font-semibold transition-colors hover:text-cyan ${ativo ? "text-cyan" : "text-gray-400"}`}
+              className={`flex items-center gap-2 rounded-lg px-4 py-1.5 font-headline text-lg transition-colors hover:text-white ${FOCO} ${
+                ativo ? "bg-cyan/15 font-medium text-white" : "font-semibold text-gray-400"
+              }`}
             >
-              {link.label}
+              <Icone nome={item.icone} className="text-[22px]" />
+              {item.label}
             </Link>
           );
         })}
-        {usuario && (
+        <Link
+          to="/doacao"
+          aria-current={noDoar ? "page" : undefined}
+          onClick={() => setMenuAberto(false)}
+          className={`${classeDoar} px-6 py-2 text-base`}
+        >
+          <Icone nome="favorite" className="text-[22px]" />
+          Doar
+        </Link>
+        {logado ? (
           <button
+            type="button"
             onClick={sair}
-            className="text-red-400 hover:text-red-300 transition-colors border border-red-500/30 px-6 py-2 rounded mt-4 text-sm font-headline"
+            className={`flex items-center gap-2 rounded-lg border border-red-500/30 px-6 py-2 font-headline text-sm text-red-300 transition-colors hover:text-red-200 ${FOCO}`}
           >
-            Sair ({usuario.nome})
+            <Icone nome="logout" className="text-[20px]" />
+            Sair
           </button>
+        ) : (
+          <Link
+            to="/login"
+            onClick={() => setMenuAberto(false)}
+            className={`rounded-lg border border-cyan px-8 py-2 font-headline font-semibold text-neon transition-colors hover:bg-cyan/10 ${FOCO}`}
+          >
+            Entrar
+          </Link>
         )}
       </div>
     </>

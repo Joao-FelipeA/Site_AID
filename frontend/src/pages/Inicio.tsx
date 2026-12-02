@@ -1,5 +1,5 @@
-import { useEffect, useState } from "react";
-import { Link, useSearchParams } from "react-router-dom";
+import { useEffect, useRef, useState } from "react";
+import { Link, useLocation, useSearchParams } from "react-router-dom";
 import { Layout } from "../components/Layout";
 import { Banner } from "../components/Banner";
 import { Icone } from "../components/Icone";
@@ -31,8 +31,23 @@ const LINK_PAGINA = "btn-outline-cyan flex items-center gap-1.5 rounded-[10px] p
 export function Inicio() {
   const { usuario } = useAuth();
   const [params] = useSearchParams();
+  const { hash } = useLocation();
+  const tinhaHash = useRef(false);
   const pedida = Number(params.get("pagina") ?? 1);
   const pagina = Number.isInteger(pedida) && pedida >= 1 && pedida <= MAIOR_PAGINA ? pedida : 1;
+
+  // "/#noticias" rola até as notícias; sair da âncora volta ao topo. Sem animação se o usuário pediu menos movimento.
+  useEffect(() => {
+    const suave = !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const behavior: ScrollBehavior = suave ? "smooth" : "auto";
+    if (hash === "#noticias") {
+      tinhaHash.current = true;
+      document.getElementById("noticias")?.scrollIntoView({ behavior, block: "start" });
+    } else if (tinhaHash.current) {
+      tinhaHash.current = false;
+      window.scrollTo({ top: 0, behavior });
+    }
+  }, [hash]);
 
   return (
     <Layout largura="max-w-4xl">
@@ -93,7 +108,7 @@ function ListaDeNoticias({ pagina }: { pagina: number }) {
   const temMaisAntigas = dados !== null && pagina < dados.totalPaginas;
 
   return (
-    <section aria-labelledby="titulo-noticias" className="flex flex-col gap-3 mb-10">
+    <section id="noticias" aria-labelledby="titulo-noticias" className="flex flex-col gap-3 mb-10 scroll-mt-20">
       <h2 id="titulo-noticias" tabIndex={-1} className="mt-4 scroll-mt-20 font-sub text-xl text-ice outline-none">
         Notícias do AID
       </h2>
