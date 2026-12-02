@@ -1,0 +1,44 @@
+import { Request, Response } from "express";
+import * as svc from "./inscricoes.service";
+import {
+  configInscricaoSchema,
+  listarInscricoesSchema,
+  novaInscricaoSchema,
+  recusarInscricoesSchema,
+} from "./inscricoes.schema";
+
+export async function status(_req: Request, res: Response) {
+  res.json({ aberta: await svc.inscricoesAbertas() });
+}
+
+export async function criar(req: Request, res: Response) {
+  svc.consumirEnvio(req.ip ?? "desconhecido");
+  const dados = novaInscricaoSchema.parse(req.body);
+  await svc.receberInscricao(dados);
+  res.status(201).json({ recebida: true });
+}
+
+export async function listar(req: Request, res: Response) {
+  const { status } = listarInscricoesSchema.parse(req.query);
+  res.set("Cache-Control", "no-store");
+  res.json(await svc.listar(status));
+}
+
+export async function obterConfig(_req: Request, res: Response) {
+  res.json({ aberta: await svc.inscricoesAbertas() });
+}
+
+export async function atualizarConfig(req: Request, res: Response) {
+  const { aberta } = configInscricaoSchema.parse(req.body);
+  res.json({ aberta: await svc.definirAbertas(aberta) });
+}
+
+export async function recusar(req: Request, res: Response) {
+  const { uuids } = recusarInscricoesSchema.parse(req.body);
+  res.json({ recusadas: await svc.recusar(uuids) });
+}
+
+export async function excluir(req: Request, res: Response) {
+  await svc.excluir(String(req.params.uuid));
+  res.status(204).end();
+}

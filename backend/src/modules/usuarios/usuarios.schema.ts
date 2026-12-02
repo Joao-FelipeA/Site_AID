@@ -5,7 +5,7 @@ const diaSemanaEnum = z.nativeEnum(DiaSemana);
 const horarioRoboticaEnum = z.nativeEnum(HorarioRobotica);
 
 /** Sexta-feira e exclusiva pra robotica: nao e mais uma opcao valida pra aula normal. */
-const diaUtilRegularEnum = diaSemanaEnum.refine((dia) => dia !== DiaSemana.SEXTA, {
+export const diaUtilRegularEnum = diaSemanaEnum.refine((dia) => dia !== DiaSemana.SEXTA, {
   message: "Sexta-feira e exclusiva para robotica, nao esta mais disponivel para aula normal.",
 });
 
