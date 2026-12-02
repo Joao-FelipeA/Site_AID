@@ -183,10 +183,17 @@ export async function definirPresencaAdmin(aulaUuid: string, usuarioUuid: string
 
 export async function finalizarAula(uuid: string) {
   return prisma.$transaction(async (tx) => {
-    const aula = await tx.aula.findUniqueOrThrow({ where: { uuid }, include: { presencas: true } });
-    if (aula.finalizada) {
+    // Vira a aula ANTES de ler as presencas: o update trava a linha e serializa com as
+    // confirmacoes em andamento (as que ainda nao commitaram falham no updateMany condicional).
+    const { count } = await tx.aula.updateMany({
+      where: { uuid, finalizada: false },
+      data: { finalizada: true, chamadaAberta: false },
+    });
+    if (count === 0) {
+      await tx.aula.findUniqueOrThrow({ where: { uuid } }); // 404 se nao existe
       throw new AppError(409, "Aula ja finalizada.");
     }
+    const aula = await tx.aula.findUniqueOrThrow({ where: { uuid }, include: { presencas: true } });
 
     const matriculados = await tx.usuario.findMany({ where: { diaAula: aula.diaAula, arquivado: false } });
     const presentesUuids = new Set(aula.presencas.map((p) => p.usuarioUuid));
@@ -200,7 +207,7 @@ export async function finalizarAula(uuid: string) {
 
     const aulaFinalizada = await tx.aula.update({
       where: { uuid },
-      data: { finalizada: true, chamadaAberta: false, qtdPresenca: presentes.length },
+      data: { qtdPresenca: presentes.length },
     });
 
     return { aula: aulaFinalizada, presentes, ausentes };

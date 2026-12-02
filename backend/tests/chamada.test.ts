@@ -210,7 +210,7 @@ describe("chamada: corridas e bordas", () => {
     assert.equal((await chamar("GET", `/aulas/${id}/chamada/codigo`, { token: adm })).status, 404);
   });
 
-  it("codigo de 4+ janelas atras e rejeitado com 400 (vencido ou invalido)", async () => {
+  it("codigo de 5 janelas atras e rejeitado com 400 (vencido ou invalido)", async () => {
     const al = await aluno();
     const a = await aula({ chamadaAberta: true });
     const r = await chamar("POST", `/aulas/${a.uuid}/presenca`, {
@@ -226,5 +226,33 @@ describe("chamada: corridas e bordas", () => {
     const a = await aula({ chamadaAberta: true });
     const r = await chamar("POST", `/aulas/${a.uuid}/presenca`, { token: al.token, corpo: { token: "x".repeat(65) } });
     assert.equal(r.status, 400);
+  });
+});
+
+describe("chamada: finalizar x confirmar simultaneos", () => {
+  it("invariantes: frequencia +1 por presenca e qtdPresenca == linhas", async () => {
+    const adm = await admin();
+    for (let rodada = 0; rodada < 5; rodada++) {
+      const a = await aula({ chamadaAberta: true });
+      const alunos = await Promise.all(Array.from({ length: 6 }, () => aluno()));
+      const antes = new Map(alunos.map((x) => [x.usuario.uuid, x.usuario.frequencia]));
+      const corpo = { token: codigoDaChamada(a.uuid, agoraJanela()) };
+      const rs = await Promise.all([
+        chamar("POST", `/aulas/${a.uuid}/finalizar`, { token: adm }),
+        ...alunos.map((x) => chamar("POST", `/aulas/${a.uuid}/presenca`, { token: x.token, corpo })),
+      ]);
+      assert.equal(rs[0].status, 200);
+      for (const r of rs.slice(1)) assert.ok([201, 409].includes(r.status), String(r.status));
+      const fim = await prisma.aula.findUniqueOrThrow({ where: { uuid: a.uuid }, include: { presencas: true } });
+      assert.equal(fim.finalizada, true);
+      assert.equal(fim.chamadaAberta, false);
+      assert.equal(fim.qtdPresenca, fim.presencas.length);
+      assert.equal(rs[0].corpo.presentes.length, fim.presencas.length);
+      for (const x of alunos) {
+        const tem = fim.presencas.some((p) => p.usuarioUuid === x.usuario.uuid);
+        const u = await prisma.usuario.findUniqueOrThrow({ where: { uuid: x.usuario.uuid } });
+        assert.equal(u.frequencia - (antes.get(x.usuario.uuid) ?? 0), tem ? 1 : 0);
+      }
+    }
   });
 });
