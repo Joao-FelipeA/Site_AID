@@ -11,6 +11,7 @@ import { PresencaConfirmarRobotica } from "./pages/PresencaConfirmarRobotica";
 import { Chamada } from "./pages/Chamada";
 import { Doacao } from "./pages/Doacao";
 import { QuemSomos } from "./pages/QuemSomos";
+import { QueroParticipar } from "./pages/QueroParticipar";
 import { FaleConosco } from "./pages/FaleConosco";
 import { AdminDashboard } from "./pages/admin/AdminDashboard";
 import { PlanejamentoPage } from "./pages/planejamento/PlanejamentoPage";
@@ -24,6 +25,7 @@ export function App() {
       <Route path="/doacao" element={<Doacao />} />
       <Route path="/quem-somos" element={<QuemSomos />} />
       <Route path="/fale-conosco" element={<FaleConosco />} />
+      <Route path="/quero-participar" element={<QueroParticipar />} />
 
       <Route element={<ProtectedRoute ignorarSenhaAlterada />}>
         <Route path="/trocar-senha" element={<TrocarSenha />} />

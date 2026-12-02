@@ -165,6 +165,38 @@ e na barra do topo.
 - Depende do pacote `sharp` no backend (processamento da imagem).
 - A foto e apagada quando o usuario e arquivado e quando e excluido.
 
+## Inscricoes e aprovacao (lista de espera)
+
+Quem quer participar abre `/quero-participar` (botao "Quero participar" na
+pagina inicial), sem login, e preenche nome, RGM, telefone (obrigatorio),
+e-mail, curso, periodo, duas opcoes de dia e, se quiser, robotica com horario.
+A resposta e sempre neutra ("Recebemos sua inscricao. O AID entrara em
+contato."): nao revela se o RGM ja existe.
+
+- **Abrir/fechar**: aba **Inscricoes** do painel admin (`/admin?aba=inscricoes`).
+  Fechadas, o formulario mostra o aviso de "inscricoes fechadas".
+- **Aprovar**: o admin marca as pendentes e aprova em lote. Cada aprovada vira
+  uma conta com senha temporaria (troca obrigatoria no primeiro acesso), com o
+  dia de aula e o horario de robotica distribuidos pela ocupacao atual. Conta
+  ativa com o mesmo RGM e ignorada; conta arquivada e reativada (vale a senha de
+  antes); sem vaga continua pendente. Recusar e Excluir tambem pedem confirmacao.
+- **WhatsApp**: na janela de resultado, cada pessoa tem **Abrir WhatsApp**
+  (abre `wa.me` com a mensagem pronta: RGM, senha temporaria e endereco do site;
+  para contas reativadas, sem senha) e **Copiar mensagem**. Telefone com menos
+  de 10 digitos desabilita o botao do WhatsApp. **A senha aparece so naquela
+  janela**: ha tambem "Baixar lista de senhas" (CSV); nada e guardado no navegador.
+- **Limites**: 10 envios validos por hora por IP e teto de 500 inscricoes
+  pendentes. O limite por IP exige `TRUST_PROXY=1` no Render (ver "Antes de
+  publicar esta versao").
+- **Retencao**: inscricoes aprovadas e recusadas sao apagadas apos 90 dias; os
+  dados da pessoa ficam na conta criada.
+- **Doacoes**: o formulario pede telefone (obrigatorio) e e-mail (opcional); a
+  aba de doacoes do admin mostra os dois.
+- **Texto de privacidade provisorio**: o aviso exibido no formulario publico
+  ("O que fazemos com seus dados") e provisorio. Antes de publicar, confirme com o
+  responsavel da instituicao o texto, o prazo de guarda (90 dias) e o caso de
+  menores de idade.
+
 ## Seguranca
 
 - Doacoes (exceto o registro publico) e a leitura de aulas sao so de admin.

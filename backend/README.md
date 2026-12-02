@@ -272,8 +272,15 @@ arquivos antigos, e arquivar ou excluir o usuario tambem apaga a foto.
 | POST | /aulas-robotica/:uuid/presenca | autenticado | aluno marca presenca com o codigo do QR (`{ token }`) |
 | PUT | /aulas-robotica/:uuid/presenca-admin | admin | marca/desmarca presenca de um aluno sem QR (antes ou depois de finalizada) |
 | POST | /aulas-robotica/:uuid/finalizar | admin | fecha a aula de robotica |
-| POST | /doacoes | publico | criar doacao + materiais (sem login) |
-| GET | /doacoes | admin | listar doacoes |
+| GET | /inscricoes/status | publico | `{ aberta }`: se as inscricoes estao abertas |
+| POST | /inscricoes | publico | envia uma inscricao (201 neutro; 409 fechadas; 429 limite de 10/hora por IP; 503 teto de 500 pendentes) |
+| GET | /admin-inscricoes?status= | admin | lista (PENDENTE/APROVADA/RECUSADA) com `contaExistente` |
+| GET/PUT | /admin-inscricoes/config | admin | ler / abrir e fechar as inscricoes (`{ aberta }`) |
+| POST | /admin-inscricoes/aprovar | admin | aprova em lote (`{ uuids }`): cria/reativa contas e devolve senhas temporarias (`no-store`) |
+| POST | /admin-inscricoes/recusar | admin | recusa em lote (`{ uuids }`) |
+| DELETE | /admin-inscricoes/:uuid | admin | exclui uma inscricao |
+| POST | /doacoes | publico | criar doacao + materiais (sem login); `telefone` obrigatorio, `email` opcional (`contato` antigo ainda aceito) |
+| GET | /doacoes | admin | listar doacoes (com telefone e e-mail) |
 | GET/PUT/DELETE | /doacoes/:uuid | admin | detalhe / editar / remover |
 | POST/DELETE | /doacoes/:uuid/materiais(/:materialUuid) | admin | gerenciar materiais |
 | GET | /noticias?pagina= | publico | noticias publicadas, 10 por pagina, sem o texto |
@@ -283,6 +290,17 @@ arquivos antigos, e arquivar ou excluir o usuario tambem apaga a foto.
 | PUT/DELETE | /admin-noticias/:id | admin | editar, publicar ou despublicar / excluir |
 | POST | /admin-noticias/imagens | admin | enviar imagem; devolve `{ chave }` |
 | GET | /admin-noticias/:id/imagem | admin | imagem de qualquer noticia, inclusive rascunho |
+
+## Inscricoes no frontend
+
+Pagina publica `/quero-participar` e aba **Inscricoes** do admin
+(`/admin?aba=inscricoes`): abrir/fechar, aprovar, recusar, excluir, e na janela
+de resultado "Abrir WhatsApp" / "Copiar mensagem" por pessoa e "Baixar lista de
+senhas". As senhas temporarias so existem na memoria da pagina. Retencao de 90
+dias para inscricoes decididas. Limite de 10 envios validos por hora por IP e
+500 pendentes; **defina `TRUST_PROXY=1` no Render** para o limite por IP valer
+por visitante. O texto de privacidade do formulario e **provisorio** e precisa
+ser confirmado com a instituicao (texto, prazo de guarda e menores).
 
 ## Scripts
 

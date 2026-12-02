@@ -78,7 +78,8 @@ export function DoacoesTab({ mostrarMensagem }: Props) {
                 <div>
                   <p className="text-white font-bold">{doacao.nome}</p>
                   <p className="text-xs text-gray-400">
-                    {doacao.contato} · {formatarData(doacao.dtaCriacao)}
+                    {[doacao.telefone ?? doacao.contato, doacao.email].filter(Boolean).join(" · ")} ·{" "}
+                    {formatarData(doacao.dtaCriacao)}
                   </p>
                 </div>
                 <div className="flex gap-2">
