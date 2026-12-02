@@ -503,6 +503,7 @@ model ForumMensagem {
   denuncias ForumDenuncia[]
 
   @@index([topicoUuid, dtaCriacao])
+  @@index([autorUuid])
   @@map("forum_mensagem")
 }
 

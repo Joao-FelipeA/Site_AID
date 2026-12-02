@@ -491,7 +491,7 @@ describe("forum: denunciar", () => {
   });
 });
 
-describe("forum: conta arquivada ou bloqueada nao edita, apaga nem denuncia", () => {
+describe("forum: conta arquivada ou bloqueada nao edita nem denuncia, mas apaga o que e seu", () => {
   for (const motivo of ["arquivada", "bloqueada"]) {
     it(motivo, async () => {
       const conta = await criarConta({ nome: "Lia Prado" });
@@ -501,10 +501,16 @@ describe("forum: conta arquivada ou bloqueada nao edita, apaga nem denuncia", ()
       if (motivo === "arquivada") await prisma.usuario.update({ where: { uuid: conta.usuario.uuid }, data: { arquivado: true } });
       else await prisma.forumBloqueio.create({ data: { rgm: conta.rgm, bloqueadoPor: admin.usuario.uuid } });
       assert.equal((await chamar("PUT", `${M}/${meu}`, { token: conta.token, corpo: { texto: "x" } })).status, 403);
-      assert.equal((await chamar("DELETE", `${M}/${meu}`, { token: conta.token })).status, 403);
       assert.equal((await chamar("POST", `${M}/${alheio}/denunciar`, { token: conta.token })).status, 403);
       assert.equal(await prisma.forumDenuncia.count({ where: { mensagemUuid: alheio } }), 0);
       assert.equal((await prisma.forumMensagem.findUniqueOrThrow({ where: { uuid: meu } })).estado, "VISIVEL");
+      // apagar a propria mensagem (direito de apagar o que escreveu) continua valendo
+      assert.equal((await chamar("DELETE", `${M}/${meu}`, { token: conta.token })).status, 204);
+      const apagada = await prisma.forumMensagem.findUniqueOrThrow({ where: { uuid: meu } });
+      assert.equal(apagada.estado, "REMOVIDA");
+      assert.equal(apagada.texto, "");
+      // de outra pessoa continua 403
+      assert.equal((await chamar("DELETE", `${M}/${alheio}`, { token: conta.token })).status, 403);
     });
   }
 });
@@ -517,7 +523,7 @@ describe("forum: foto do autor", () => {
     assert.equal((await chamarBruto("GET", F(maria.usuario.uuid))).status, 401);
   });
 
-  it("com foto: WebP mini/perfil com cabecalhos; qualquer logado le", async () => {
+  it("com foto: so a miniatura WebP, com cabecalhos; qualquer logado le", async () => {
     const conta = await criarConta({ nome: "Foto Dona" });
     assert.equal((await chamarBruto("PUT", "/usuarios/me/foto", { token: conta.token, corpo: await jpg() })).status, 200);
     const r = await chamarBruto("GET", F(conta.usuario.uuid), { token: outro.token });
@@ -528,8 +534,13 @@ describe("forum: foto do autor", () => {
     assert.match(r.headers.get("vary") ?? "", /(^|,\s*)Authorization(,|$)/);
     const meta = await sharp(r.bytes).metadata();
     assert.deepEqual([meta.format, meta.width], ["webp", 96]);
-    const p = await chamarBruto("GET", F(conta.usuario.uuid, ""), { token: outro.token });
-    assert.equal((await sharp(p.bytes).metadata()).width, 512);
+    // so a miniatura: sem `tamanho` ou com tamanho=perfil, ainda e a mini (96 px)
+    for (const q of ["", "?tamanho=perfil", "?tamanho=qualquer"]) {
+      const p = await chamarBruto("GET", F(conta.usuario.uuid, q), { token: outro.token });
+      assert.equal(p.status, 200, q);
+      assert.equal((await sharp(p.bytes).metadata()).width, 96, q);
+      assert.deepEqual(p.bytes, r.bytes, q);
+    }
   });
 
   it("sem foto, arquivada, excluida e uuid inexistente: 404 identico", async () => {
@@ -573,6 +584,8 @@ describe("forum admin: acesso", () => {
       ["GET", `${A}/denuncias`, undefined],
       ["POST", `${A}/mensagens/${id}/ocultar`, undefined],
       ["POST", `${A}/mensagens/${id}/restaurar`, undefined],
+      ["POST", `${A}/mensagens/${id}/remover`, undefined],
+      ["POST", `${A}/mensagens/${id}/bloquear-autor`, undefined],
       ["POST", `${A}/topicos/${t}/fechar`, undefined],
       ["POST", `${A}/topicos/${t}/abrir`, undefined],
       ["DELETE", `${A}/topicos/${t}`, undefined],
@@ -587,7 +600,9 @@ describe("forum admin: acesso", () => {
     const topico = await prisma.forumTopico.findUniqueOrThrow({ where: { uuid: t } });
     assert.equal(topico.status, "ABERTO");
     assert.equal((await prisma.forumMensagem.findUniqueOrThrow({ where: { uuid: id } })).estado, "VISIVEL");
+    assert.equal(await prisma.forumBloqueio.count({ where: { rgm: maria.rgm } }), 0);
     assert.equal(await prisma.forumBloqueio.count({ where: { rgm: outro.rgm } }), 0);
+    assert.equal((await prisma.forumMensagem.findUniqueOrThrow({ where: { uuid: id } })).texto, "Texto");
   });
 });
 
@@ -906,7 +921,9 @@ describe("forum admin: bloqueios por RGM", () => {
   it("bloquear: o aluno le e leva 403 ao escrever; desbloquear libera", async () => {
     const conta = await criarConta({ nome: "Caio Bloqueado" });
     const t = await novoTopico(maria.token);
-    assert.equal((await chamar("POST", `${A}/bloqueios`, { token: admin.token, corpo: { rgm: conta.rgm } })).status, 204);
+    const bl = await chamar("POST", `${A}/bloqueios`, { token: admin.token, corpo: { rgm: conta.rgm } });
+    assert.equal(bl.status, 200);
+    assert.deepEqual(bl.corpo, { contaExiste: true });
     const linha = await prisma.forumBloqueio.findUniqueOrThrow({ where: { rgm: conta.rgm } });
     assert.equal(linha.bloqueadoPor, admin.usuario.uuid);
     assert.equal((await chamar("GET", `${T}/${t}`, { token: conta.token })).status, 200);
@@ -926,7 +943,7 @@ describe("forum admin: bloqueios por RGM", () => {
 
   it("vale pelo RGM: excluir e recriar a conta mantem o bloqueio", async () => {
     const conta = await criarConta({ nome: "Dani Recriada" });
-    assert.equal((await chamar("POST", `${A}/bloqueios`, { token: admin.token, corpo: { rgm: conta.rgm } })).status, 204);
+    assert.equal((await chamar("POST", `${A}/bloqueios`, { token: admin.token, corpo: { rgm: conta.rgm } })).status, 200);
     await prisma.usuario.delete({ where: { uuid: conta.usuario.uuid } });
     const nova = await prisma.usuario.create({ data: { nome: "Dani Recriada", rgm: conta.rgm, senha: "x", senhaAlterada: true } });
     const token = assinarToken({ sub: nova.uuid, eAdmin: false });
@@ -948,8 +965,8 @@ describe("forum admin: bloqueios por RGM", () => {
 
   it("RGM aparado e validado; admin nao pode ser bloqueado (400); repetir e idempotente", async () => {
     const conta = await criarConta({ nome: "Eva Aparada" });
-    assert.equal((await chamar("POST", `${A}/bloqueios`, { token: admin.token, corpo: { rgm: `  ${conta.rgm}  ` } })).status, 204);
-    assert.equal((await chamar("POST", `${A}/bloqueios`, { token: admin.token, corpo: { rgm: conta.rgm } })).status, 204);
+    assert.equal((await chamar("POST", `${A}/bloqueios`, { token: admin.token, corpo: { rgm: `  ${conta.rgm}  ` } })).status, 200);
+    assert.equal((await chamar("POST", `${A}/bloqueios`, { token: admin.token, corpo: { rgm: conta.rgm } })).status, 200);
     assert.equal(await prisma.forumBloqueio.count({ where: { rgm: conta.rgm } }), 1);
     const antes = await prisma.forumBloqueio.count();
     for (const corpo of [{}, { rgm: "" }, { rgm: "   " }, { rgm: 123 }, { rgm: "x".repeat(41) }, { rgm: "a\u0000b" }, undefined]) {
@@ -959,7 +976,10 @@ describe("forum admin: bloqueios por RGM", () => {
     assert.equal((await chamar("POST", `${A}/bloqueios`, { token: admin.token, corpo: { rgm: ` ${admin.rgm} ` } })).status, 400);
     assert.equal(await prisma.forumBloqueio.count(), antes);
     // RGM ainda sem conta pode ser bloqueado de antemao
-    assert.equal((await chamar("POST", `${A}/bloqueios`, { token: admin.token, corpo: { rgm: "ainda-sem-conta" } })).status, 204);
+    const sem = await chamar("POST", `${A}/bloqueios`, { token: admin.token, corpo: { rgm: "ainda-sem-conta" } });
+    assert.equal(sem.status, 200);
+    assert.deepEqual(sem.corpo, { contaExiste: false });
+    assert.equal(await prisma.forumBloqueio.count({ where: { rgm: "ainda-sem-conta" } }), 1);
     for (let i = 0; i < 2; i++) assert.equal((await chamar("DELETE", `${A}/bloqueios/${conta.rgm}`, { token: admin.token })).status, 204);
     assert.equal((await chamar("DELETE", `${A}/bloqueios/nunca-existiu`, { token: admin.token })).status, 204);
     assert.equal((await chamar("DELETE", `${A}/bloqueios/${"x".repeat(100)}`, { token: admin.token })).status, 204);
@@ -968,7 +988,7 @@ describe("forum admin: bloqueios por RGM", () => {
   it("bloqueios em paralelo (mesmo RGM) nao dao 500", async () => {
     const conta = await criarConta({ nome: "Fabi Paralela" });
     const rs = await Promise.all([1, 2, 3, 4].map(() => chamar("POST", `${A}/bloqueios`, { token: admin.token, corpo: { rgm: conta.rgm } })));
-    assert.deepEqual(rs.map((r) => r.status), [204, 204, 204, 204]);
+    assert.deepEqual(rs.map((r) => r.status), [200, 200, 200, 200]);
     assert.equal(await prisma.forumBloqueio.count({ where: { rgm: conta.rgm } }), 1);
   });
 
@@ -1056,5 +1076,182 @@ describe("forum: foto do autor, cabecalhos do 404", () => {
       vistos.add(JSON.stringify([h, r.bytes.toString("utf8")]));
     }
     assert.equal(vistos.size, 1, [...vistos].join("\n"));
+  });
+});
+
+describe("forum: denuncia reaberta", () => {
+  beforeEach(async () => {
+    await prisma.forumDenuncia.deleteMany();
+  });
+
+  it("a mesma pessoa denuncia de novo depois de resolvida: volta para a fila; ainda aberta, segue no-op", async () => {
+    const t = await novoTopico(maria.token);
+    const r = await respostaDe(maria.token, t, "mantida");
+    const daFila = async () =>
+      ((await chamar("GET", `${A}/denuncias`, { token: admin.token })).corpo as any[]).filter((i) => i.mensagemUuid === r);
+    await denunciar(r, outro.token);
+    const antes = await prisma.forumDenuncia.findFirstOrThrow({ where: { mensagemUuid: r } });
+    await denunciar(r, outro.token); // ainda aberta: no-op, sem mexer na data
+    const igual = await prisma.forumDenuncia.findFirstOrThrow({ where: { mensagemUuid: r } });
+    assert.equal(igual.dtaCriacao.getTime(), antes.dtaCriacao.getTime());
+    assert.equal((await daFila())[0].denuncias, 1);
+    // admin mantem (restaurar numa VISIVEL descarta)
+    assert.equal((await chamar("POST", `${A}/mensagens/${r}/restaurar`, { token: admin.token })).status, 204);
+    assert.deepEqual(await daFila(), []);
+    await sleep(5);
+    await denunciar(r, outro.token);
+    const fila = await daFila();
+    assert.equal(fila.length, 1);
+    assert.equal(fila[0].denuncias, 1);
+    const depois = await prisma.forumDenuncia.findMany({ where: { mensagemUuid: r } });
+    assert.equal(depois.length, 1); // reaberta, nao duplicada
+    assert.equal(depois[0].resolvida, false);
+    assert.ok(depois[0].dtaCriacao.getTime() > antes.dtaCriacao.getTime());
+  });
+
+  it("reabrir em paralelo nao da 500 e deixa uma so linha aberta", async () => {
+    const t = await novoTopico(maria.token);
+    const r = await respostaDe(maria.token, t, "x");
+    await denunciar(r, outro.token);
+    await chamar("POST", `${A}/mensagens/${r}/restaurar`, { token: admin.token });
+    const rs = await Promise.all([1, 2, 3].map(() => chamar("POST", `${M}/${r}/denunciar`, { token: outro.token })));
+    assert.deepEqual(rs.map((x) => x.status), [204, 204, 204]);
+    const ds = await prisma.forumDenuncia.findMany({ where: { mensagemUuid: r } });
+    assert.equal(ds.length, 1);
+    assert.equal(ds[0].resolvida, false);
+  });
+});
+
+describe("forum admin: bloquear o autor de uma mensagem", () => {
+  it("bloqueia pelo RGM guardado, sem devolve-lo; idempotente; 404; admin 400", async () => {
+    const conta = await criarConta({ nome: "Iara Autora" });
+    const t = await novoTopico(maria.token);
+    const r = await respostaDe(conta.token, t, "ofensa");
+    const b = await chamar("POST", `${A}/mensagens/${r}/bloquear-autor`, { token: admin.token });
+    assert.equal(b.status, 204);
+    assert.equal(JSON.stringify(b.corpo ?? ""), '""');
+    const linha = await prisma.forumBloqueio.findUniqueOrThrow({ where: { rgm: conta.rgm } });
+    assert.equal(linha.bloqueadoPor, admin.usuario.uuid);
+    assert.equal((await chamar("POST", `${T}/${t}/mensagens`, { token: conta.token, corpo: { texto: "x" } })).status, 403);
+    assert.equal((await chamar("POST", `${A}/mensagens/${r}/bloquear-autor`, { token: admin.token })).status, 204);
+    assert.equal(await prisma.forumBloqueio.count({ where: { rgm: conta.rgm } }), 1);
+    // o RGM nao aparece em nenhuma resposta da mensagem ou do topico
+    assert.equal(JSON.stringify((await ver(t, admin.token))).includes(conta.rgm), false);
+    assert.equal((await chamar("POST", `${A}/mensagens/nao-existe/bloquear-autor`, { token: admin.token })).status, 404);
+    assert.equal((await chamar("POST", `${A}/mensagens/${"x".repeat(100)}/bloquear-autor`, { token: admin.token })).status, 404);
+    const doAdmin = await novoTopico(admin.token);
+    const rid = await inicialDe(doAdmin);
+    const a = await chamar("POST", `${A}/mensagens/${rid}/bloquear-autor`, { token: admin.token });
+    assert.equal(a.status, 400);
+    assert.equal(a.corpo.erro, "Nao e possivel bloquear um administrador.");
+    assert.equal(await prisma.forumBloqueio.count({ where: { rgm: admin.rgm } }), 0);
+  });
+
+  it("funciona pelo instantaneo do RGM mesmo com a conta do autor excluida", async () => {
+    const conta = await criarConta({ nome: "Jade Excluida" });
+    const t = await novoTopico(maria.token);
+    const r = await respostaDe(conta.token, t, "x");
+    await prisma.usuario.delete({ where: { uuid: conta.usuario.uuid } });
+    assert.equal((await chamar("POST", `${A}/mensagens/${r}/bloquear-autor`, { token: admin.token })).status, 204);
+    assert.equal(await prisma.forumBloqueio.count({ where: { rgm: conta.rgm } }), 1);
+  });
+});
+
+describe("forum admin: remover mensagem", () => {
+  beforeEach(async () => {
+    await prisma.forumDenuncia.deleteMany();
+  });
+
+  it("VISIVEL e OCULTA viram REMOVIDA com texto vazio, nome mantido e denuncias resolvidas; repetir e no-op", async () => {
+    const t = await novoTopico(maria.token);
+    const vis = await respostaDe(outro.token, t, "texto-visivel-secreto");
+    const oc = await respostaDe(outro.token, t, "texto-oculto-secreto");
+    await denunciar(vis, maria.token);
+    await chamar("POST", `${A}/mensagens/${oc}/ocultar`, { token: admin.token });
+    for (const id of [vis, oc]) {
+      assert.equal((await chamar("POST", `${A}/mensagens/${id}/remover`, { token: admin.token })).status, 204);
+      const linha = await prisma.forumMensagem.findUniqueOrThrow({ where: { uuid: id } });
+      assert.equal(linha.estado, "REMOVIDA");
+      assert.equal(linha.texto, "");
+      assert.equal(linha.autorNome, "Joao");
+      assert.ok((await prisma.forumDenuncia.findMany({ where: { mensagemUuid: id } })).every((d) => d.resolvida));
+      // idempotente: segundo pedido e 204 e nada muda
+      assert.equal((await chamar("POST", `${A}/mensagens/${id}/remover`, { token: admin.token })).status, 204);
+    }
+    for (const tk of [outro.token, admin.token]) {
+      const c = await ver(t, tk);
+      assert.equal(JSON.stringify(c).includes("secreto"), false);
+      assert.equal(c.mensagens.find((x: any) => x.uuid === vis).texto, "Mensagem removida.");
+      assert.equal(c.mensagens.find((x: any) => x.uuid === oc).textoOriginal, undefined);
+    }
+    const fila = ((await chamar("GET", `${A}/denuncias`, { token: admin.token })).corpo as any[]).filter((i) => i.topicoUuid === t);
+    assert.deepEqual(fila, []);
+    assert.equal((await chamar("POST", `${A}/mensagens/nao-existe/remover`, { token: admin.token })).status, 404);
+    assert.equal((await chamar("POST", `${A}/mensagens/${"x".repeat(100)}/remover`, { token: admin.token })).status, 404);
+  });
+
+  it("inicial: com respostas vira REMOVIDA; sem respostas exclui o topico", async () => {
+    const com = await novoTopico(maria.token, "Com", "inicial-com");
+    await respostaDe(outro.token, com, "r");
+    const idCom = await inicialDe(com);
+    assert.equal((await chamar("POST", `${A}/mensagens/${idCom}/remover`, { token: admin.token })).status, 204);
+    const c = await ver(com);
+    assert.equal(c.mensagens[0].texto, "Mensagem removida.");
+    assert.equal(c.mensagens[0].autor.nome, "Maria S.");
+    assert.equal(c.mensagens.length, 2);
+    const sem = await novoTopico(maria.token, "Sem", "inicial-sem");
+    const idSem = await inicialDe(sem);
+    assert.equal((await chamar("POST", `${A}/mensagens/${idSem}/remover`, { token: admin.token })).status, 204);
+    assert.equal(await prisma.forumTopico.count({ where: { uuid: sem } }), 0);
+    assert.equal(await prisma.forumMensagem.count({ where: { topicoUuid: sem } }), 0);
+    assert.equal((await chamar("POST", `${A}/mensagens/${idSem}/remover`, { token: admin.token })).status, 404);
+  });
+
+  it("corrida: responder enquanto o admin remove a inicial sem respostas nao deixa orfa nem da 500", async () => {
+    for (let i = 0; i < 8; i++) {
+      reiniciarLimitadorForum();
+      const t = await novoTopico(maria.token);
+      const id = await inicialDe(t);
+      const [d, r] = await Promise.all([
+        chamar("POST", `${A}/mensagens/${id}/remover`, { token: admin.token }),
+        chamar("POST", `${T}/${t}/mensagens`, { token: outro.token, corpo: { texto: "corrida" } }),
+      ]);
+      assert.equal(d.status, 204);
+      assert.ok([201, 404].includes(r.status), `resposta ${r.status}`);
+      const topico = await prisma.forumTopico.findUnique({ where: { uuid: t } });
+      const n = await prisma.forumMensagem.count({ where: { topicoUuid: t } });
+      if (r.status === 201) {
+        assert.ok(topico);
+        assert.equal(n, 2);
+      } else {
+        assert.equal(topico, null);
+        assert.equal(n, 0);
+      }
+    }
+  });
+
+  it("DELETE do autor e remocao do admin ao mesmo tempo: sempre 204 e nunca 500", async () => {
+    for (let i = 0; i < 6; i++) {
+      reiniciarLimitadorForum();
+      const t = await novoTopico(maria.token);
+      const r = await respostaDe(outro.token, t, "dupla");
+      const [a, d] = await Promise.all([
+        chamar("POST", `${A}/mensagens/${r}/remover`, { token: admin.token }),
+        chamar("DELETE", `${M}/${r}`, { token: outro.token }),
+      ]);
+      assert.equal(a.status, 204);
+      assert.ok([204, 409].includes(d.status), `autor ${d.status}`);
+      const linha = await prisma.forumMensagem.findUniqueOrThrow({ where: { uuid: r } });
+      assert.equal(linha.estado, "REMOVIDA");
+      assert.equal(linha.texto, "");
+    }
+  });
+});
+
+describe("forum: indices", () => {
+  it("forum_mensagem tem indice em autor_uuid", async () => {
+    const r = await prisma.$queryRaw<Array<{ indexdef: string }>>`
+      SELECT indexdef FROM pg_indexes WHERE tablename = 'forum_mensagem' AND indexname = 'forum_mensagem_autor_uuid_idx'`;
+    assert.equal(r.length, 1);
   });
 });

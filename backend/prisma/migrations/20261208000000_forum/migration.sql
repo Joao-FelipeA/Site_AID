@@ -59,6 +59,9 @@ CREATE INDEX "forum_topico_dta_ultima_atividade_idx" ON "forum_topico"("dta_ulti
 CREATE INDEX "forum_mensagem_topico_uuid_dta_criacao_idx" ON "forum_mensagem"("topico_uuid", "dta_criacao");
 
 -- CreateIndex
+CREATE INDEX "forum_mensagem_autor_uuid_idx" ON "forum_mensagem"("autor_uuid");
+
+-- CreateIndex
 CREATE UNIQUE INDEX "forum_denuncia_mensagem_uuid_denunciante_uuid_key" ON "forum_denuncia"("mensagem_uuid", "denunciante_uuid");
 
 -- AddForeignKey

@@ -212,20 +212,31 @@ export async function editarMensagem(autor: Autor, uuid: string, texto: string):
 }
 
 /**
- * Apaga a mensagem do autor. O texto original e sobrescrito por vazio (o autor pediu
- * para apagar: nada fica recuperavel pela API, nem para admin); o nome instantaneo fica.
+ * Remove uma mensagem: o texto e sobrescrito por vazio (nada fica recuperavel pela API, nem
+ * para admin); o nome instantaneo fica e as denuncias abertas se resolvem na mesma transacao.
  * Mensagem inicial: se ha respostas vira REMOVIDA, senao o topico inteiro e excluido.
  * A verificacao de respostas e a escrita ocorrem na mesma transacao, com a linha do
  * topico travada (responder tambem a atualiza), entao nunca sobra resposta orfa.
+ *
+ * Autor: so a propria mensagem ainda VISIVEL (404 / 403 / 409). Nao exige conta ativa nem
+ * desbloqueada: apagar o que e seu e sempre possivel.
+ * Admin: qualquer mensagem VISIVEL ou OCULTA; ja REMOVIDA e no-op (204); inexistente 404.
  */
-export async function apagarMensagem(autor: Autor, uuid: string): Promise<void> {
+async function removerMensagem(uuid: string, quem: { autorId: string } | { admin: true }): Promise<void> {
   await prisma.$transaction(async (tx) => {
     const previa = await tx.forumMensagem.findUnique({ where: { uuid }, select: { topicoUuid: true, ehPrimeira: true } });
     if (!previa) throw new AppError(404, "Mensagem nao encontrada.");
     if (previa.ehPrimeira) {
       await tx.$queryRaw`SELECT uuid FROM forum_topico WHERE uuid = ${previa.topicoUuid} FOR UPDATE`;
     }
-    const m = await mensagemDoAutor(tx, uuid, autor.id);
+    const m = await tx.forumMensagem.findUnique({ where: { uuid } });
+    if (!m) throw new AppError(404, "Mensagem nao encontrada.");
+    if ("autorId" in quem) {
+      if (m.autorUuid !== quem.autorId) throw new AppError(403, "Voce so pode alterar as suas mensagens.");
+      if (m.estado !== EstadoMensagem.VISIVEL) throw new AppError(409, "Esta mensagem nao pode mais ser alterada.");
+    } else if (m.estado === EstadoMensagem.REMOVIDA) {
+      return;
+    }
     if (m.ehPrimeira) {
       const respostas = await tx.forumMensagem.count({ where: { topicoUuid: m.topicoUuid, ehPrimeira: false } });
       if (respostas === 0) {
@@ -234,16 +245,28 @@ export async function apagarMensagem(autor: Autor, uuid: string): Promise<void> 
       }
     }
     const { count } = await tx.forumMensagem.updateMany({
-      where: { uuid, autorUuid: autor.id, estado: EstadoMensagem.VISIVEL },
+      where:
+        "autorId" in quem
+          ? { uuid, autorUuid: quem.autorId, estado: EstadoMensagem.VISIVEL }
+          : { uuid, estado: { in: [EstadoMensagem.VISIVEL, EstadoMensagem.OCULTA] } },
       data: { estado: EstadoMensagem.REMOVIDA, texto: "" },
     });
-    if (count === 0) throw new AppError(409, "Esta mensagem nao pode mais ser alterada.");
-    // Removida pelo autor: nao ha mais o que moderar, entao as denuncias abertas se resolvem juntas.
+    if (count === 0) {
+      if ("autorId" in quem) throw new AppError(409, "Esta mensagem nao pode mais ser alterada.");
+      return; // admin: outra remocao concorrente ja fez o servico
+    }
     await tx.forumDenuncia.updateMany({ where: { mensagemUuid: uuid, resolvida: false }, data: { resolvida: true } });
   });
 }
 
-/** Uma denuncia por pessoa; repetir e aceito em silencio. Mensagem oculta/removida nao recebe denuncia nova. */
+export const apagarMensagem = (autorId: string, uuid: string) => removerMensagem(uuid, { autorId });
+export const removerMensagemComoAdmin = (uuid: string) => removerMensagem(uuid, { admin: true });
+
+/**
+ * Uma denuncia por pessoa; repetir e aceito em silencio. Mensagem oculta/removida nao recebe denuncia nova.
+ * Se a denuncia anterior da mesma pessoa ja foi resolvida pelo admin, ela e reaberta (nova data):
+ * senao uma mensagem "mantida" nunca mais poderia voltar a fila.
+ */
 export async function denunciarMensagem(autor: Autor, uuid: string): Promise<void> {
   const m = await prisma.forumMensagem.findUnique({ where: { uuid }, select: { autorUuid: true, estado: true } });
   if (!m) throw new AppError(404, "Mensagem nao encontrada.");
@@ -253,15 +276,22 @@ export async function denunciarMensagem(autor: Autor, uuid: string): Promise<voi
     await prisma.forumDenuncia.create({ data: { mensagemUuid: uuid, denuncianteUuid: autor.id } });
   } catch (e) {
     if (e instanceof Prisma.PrismaClientKnownRequestError) {
-      if (e.code === "P2002") return; // ja denunciou (inclusive em pedidos paralelos)
+      if (e.code === "P2002") {
+        // ja denunciou (inclusive em pedidos paralelos): so reabre se a anterior estava resolvida
+        await prisma.forumDenuncia.updateMany({
+          where: { mensagemUuid: uuid, denuncianteUuid: autor.id, resolvida: true },
+          data: { resolvida: false, dtaCriacao: new Date() },
+        });
+        return;
+      }
       if (e.code === "P2003") throw new AppError(404, "Mensagem nao encontrada."); // apagada no meio
     }
     throw e;
   }
 }
 
-/** Miniatura/foto de um autor: so conta existente, ativa e com foto; tudo mais e o mesmo 404. */
-export async function lerFotoDoAutor(uuid: string, tamanho: "mini" | "perfil"): Promise<Buffer> {
+/** Miniatura de um autor (so a mini, nunca a foto grande): so conta existente, ativa e com foto; tudo mais e o mesmo 404. */
+export async function lerFotoDoAutor(uuid: string): Promise<Buffer> {
   const naoEncontrada = () => new AppError(404, "Foto nao encontrada.");
   const conta = await prisma.usuario.findFirst({
     where: { uuid, arquivado: false, fotoChave: { not: null } },
@@ -269,7 +299,7 @@ export async function lerFotoDoAutor(uuid: string, tamanho: "mini" | "perfil"): 
   });
   if (!conta?.fotoChave) throw naoEncontrada();
   try {
-    return await lerArquivo(chavesDaFoto(conta.fotoChave)[tamanho]);
+    return await lerArquivo(chavesDaFoto(conta.fotoChave).mini);
   } catch (erro) {
     // O 404 e identico para quem pede, mas falha que nao seja "arquivo nao existe" fica no log.
     if (!(erro instanceof AppError && erro.status === 404)) console.error("Falha ao ler foto do autor:", erro);
@@ -377,11 +407,24 @@ export async function listarBloqueios() {
   });
 }
 
-/** Bloqueia pelo RGM (vale mesmo sem conta ou com a conta recriada). Repetir e no-op. Admin: 400. */
-export async function bloquearRgm(rgm: string, adminUuid: string): Promise<void> {
+const MSG_BLOQUEAR_ADMIN = "Nao e possivel bloquear um administrador.";
+
+/**
+ * Bloqueia pelo RGM (vale mesmo sem conta ou com a conta recriada). Repetir e no-op. Admin: 400.
+ * Devolve se existe conta com esse RGM, para a tela avisar de erro de digitacao (o bloqueio e criado mesmo assim).
+ */
+export async function bloquearRgm(rgm: string, adminUuid: string): Promise<{ contaExiste: boolean }> {
   const conta = await prisma.usuario.findUnique({ where: { rgm }, select: { eAdmin: true } });
-  if (conta?.eAdmin) throw new AppError(400, "Nao e possivel bloquear uma conta de administrador.");
+  if (conta?.eAdmin) throw new AppError(400, MSG_BLOQUEAR_ADMIN);
   await prisma.forumBloqueio.createMany({ data: [{ rgm, bloqueadoPor: adminUuid }], skipDuplicates: true });
+  return { contaExiste: conta !== null };
+}
+
+/** Bloqueia o autor de uma mensagem pelo RGM guardado nela (nunca devolvido). Funciona mesmo com a conta excluida. */
+export async function bloquearAutorDaMensagem(uuid: string, adminUuid: string): Promise<void> {
+  const m = await prisma.forumMensagem.findUnique({ where: { uuid }, select: { autorRgm: true } });
+  if (!m) throw new AppError(404, "Mensagem nao encontrada.");
+  await bloquearRgm(m.autorRgm, adminUuid);
 }
 
 export async function desbloquearRgm(rgm: string): Promise<void> {

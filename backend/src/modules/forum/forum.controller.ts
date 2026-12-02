@@ -55,8 +55,8 @@ export async function editarMensagem(req: Request, res: Response) {
 }
 
 export async function apagarMensagem(req: Request, res: Response) {
-  const autor = await svc.exigirPodeEscrever(req.usuario!.sub);
-  await svc.apagarMensagem(autor, mensagemUuidDe(req));
+  // Sem exigirPodeEscrever: conta arquivada ou bloqueada ainda pode apagar o que escreveu.
+  await svc.apagarMensagem(req.usuario!.sub, mensagemUuidDe(req));
   res.status(204).send();
 }
 
@@ -69,8 +69,8 @@ export async function denunciarMensagem(req: Request, res: Response) {
 export async function fotoDoAutor(req: Request, res: Response) {
   const uuid = String(req.params.uuid);
   if (uuid.length > 60) throw new AppError(404, "Foto nao encontrada.");
-  const tamanho = req.query.tamanho === "mini" ? "mini" : "perfil";
-  const conteudo = await svc.lerFotoDoAutor(uuid, tamanho);
+  // Sempre a miniatura, seja qual for o `tamanho` pedido.
+  const conteudo = await svc.lerFotoDoAutor(uuid);
   res.set({ "Content-Type": "image/webp", "Cache-Control": "private, max-age=300" });
   res.vary("Authorization");
   res.end(conteudo);
@@ -116,7 +116,16 @@ export async function listarBloqueios(_req: Request, res: Response) {
 
 export async function bloquear(req: Request, res: Response) {
   const { rgm } = bloqueioSchema.parse(req.body);
-  await svc.bloquearRgm(rgm, req.usuario!.sub);
+  res.json(await svc.bloquearRgm(rgm, req.usuario!.sub));
+}
+
+export async function bloquearAutor(req: Request, res: Response) {
+  await svc.bloquearAutorDaMensagem(mensagemUuidDe(req), req.usuario!.sub);
+  res.status(204).send();
+}
+
+export async function removerMensagem(req: Request, res: Response) {
+  await svc.removerMensagemComoAdmin(mensagemUuidDe(req));
   res.status(204).send();
 }
 

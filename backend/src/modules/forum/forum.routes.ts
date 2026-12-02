@@ -12,6 +12,8 @@ admin.use(autenticar, exigirAdmin);
 admin.get("/denuncias", asyncHandler(c.listarDenuncias));
 admin.post("/mensagens/:uuid/ocultar", asyncHandler(c.ocultarMensagem));
 admin.post("/mensagens/:uuid/restaurar", asyncHandler(c.restaurarMensagem));
+admin.post("/mensagens/:uuid/remover", asyncHandler(c.removerMensagem));
+admin.post("/mensagens/:uuid/bloquear-autor", asyncHandler(c.bloquearAutor));
 admin.post("/topicos/:uuid/fechar", asyncHandler(c.fecharTopico));
 admin.post("/topicos/:uuid/abrir", asyncHandler(c.abrirTopico));
 admin.delete("/topicos/:uuid", asyncHandler(c.excluirTopico));
