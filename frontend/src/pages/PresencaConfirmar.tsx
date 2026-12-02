@@ -26,6 +26,13 @@ function mensagemDeErro(e: unknown): string {
   if (e.status === 429) return "Muitas tentativas seguidas. Aguarde um minuto e escaneie o QR da tela de novo.";
   if (e.status === 409 && texto.includes("chamada")) return "A chamada não está aberta. Fale com o professor.";
   if (texto.includes("invalido")) return "QR inválido para esta aula. Escaneie o QR da tela da sala.";
+  if (texto.includes("nao esta matriculado")) {
+    return texto.includes("robotica")
+      ? "Você não está matriculado neste horário de robótica."
+      : "Você não está matriculado neste dia de aula.";
+  }
+  if (texto.includes("ja foi finalizada")) return "Esta aula já foi finalizada.";
+  if (texto.includes("conta arquivada")) return "Sua conta está arquivada e não participa das aulas.";
   return e.message;
 }
 

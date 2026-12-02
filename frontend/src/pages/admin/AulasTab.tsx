@@ -38,11 +38,16 @@ export function AulasTab({ usuarios, mostrarMensagem }: Props) {
   }, []);
 
   async function abrirChamadaDe(aula: Aula) {
+    // A janela abre agora, ainda dentro do clique; o endereco entra depois que a chamada abrir.
+    const janela = window.open("about:blank", "_blank");
+    if (janela) janela.opener = null;
     try {
       await abrirChamada("aula", aula.uuid);
+      if (janela) janela.location.href = `/chamada/aula/${aula.uuid}`;
+      else mostrarMensagem("O navegador bloqueou a janela. Use o botão Abrir telão.");
       await recarregar();
-      window.open(`/chamada/aula/${aula.uuid}`, "_blank");
     } catch (e) {
+      janela?.close();
       mostrarMensagem(e instanceof ApiError ? e.message : "Falha ao abrir a chamada.");
     }
   }
@@ -137,14 +142,13 @@ export function AulasTab({ usuarios, mostrarMensagem }: Props) {
                       <span className="text-xs px-2 py-0.5 rounded-full bg-gray-500/20 text-gray-400 border border-gray-500/50">
                         Finalizada
                       </span>
+                    ) : aula.chamadaAberta ? (
+                      <span className="whitespace-nowrap text-xs px-2 py-0.5 rounded-full bg-cyan/20 text-cyan border border-cyan/60">
+                        Chamada aberta
+                      </span>
                     ) : (
                       <span className="text-xs px-2 py-0.5 rounded-full bg-green-500/20 text-green-400 border border-green-500/50">
                         Aberta
-                      </span>
-                    )}
-                    {!aula.finalizada && aula.chamadaAberta && (
-                      <span className="ml-1 text-xs px-2 py-0.5 rounded-full bg-cyan/20 text-cyan border border-cyan/60">
-                        Chamada aberta
                       </span>
                     )}
                   </td>

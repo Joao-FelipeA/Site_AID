@@ -6,9 +6,8 @@ import { formatarData } from "../lib/diasSemana";
 import { labelHorarioRobotica } from "../lib/horarioRobotica";
 import type { Aula, AulaRobotica, CodigoChamada } from "../lib/types";
 
-type Fase = "carregando" | "ativa" | "encerrada" | "offline";
+type Fase = "carregando" | "ativa" | "encerrada" | "indisponivel" | "offline";
 
-const ANTECEDENCIA_MS = 1000; // pede o codigo novo 1 s antes de vencer
 const REPOLL_MS = 5000; // reconsulta o numero de presentes
 const RETRY_MS = 3000; // nova tentativa apos falha
 const RAIO = 54;
@@ -34,6 +33,7 @@ function TelaoChamada({ tipo, uuid }: { tipo: TipoChamada; uuid: string }) {
   const [janelaMs, setJanelaMs] = useState(20000);
   const [qrSrc, setQrSrc] = useState<string | null>(null);
   const [restanteMs, setRestanteMs] = useState(0);
+  const [agoraMs, setAgoraMs] = useState(0);
   const [titulo, setTitulo] = useState("");
   const [encerrando, setEncerrando] = useState(false);
   const [erroEncerrar, setErroEncerrar] = useState<string | null>(null);
@@ -49,10 +49,13 @@ function TelaoChamada({ tipo, uuid }: { tipo: TipoChamada; uuid: string }) {
     temCodigo: false,
     encerrada: false,
     qrSeq: 0,
+    ultimaUrl: "",
   });
 
   const desenharQr = useCallback(async (url: string) => {
     const c = ciclo.current;
+    if (url === c.ultimaUrl) return;
+    c.ultimaUrl = url;
     const seq = ++c.qrSeq;
     try {
       const src = await QRCode.toDataURL(url, {
@@ -63,6 +66,7 @@ function TelaoChamada({ tipo, uuid }: { tipo: TipoChamada; uuid: string }) {
       });
       if (c.ativo && seq === c.qrSeq) setQrSrc(src);
     } catch {
+      c.ultimaUrl = "";
       if (c.ativo && seq === c.qrSeq) setQrSrc(null);
     }
   }, []);
@@ -71,14 +75,16 @@ function TelaoChamada({ tipo, uuid }: { tipo: TipoChamada; uuid: string }) {
     const c = ciclo.current;
     if (c.emVoo || c.encerrada || !c.ativo) return;
     c.emVoo = true;
+    const t0 = Date.now();
     try {
       const dados: CodigoChamada = await buscarCodigoChamada(tipo, uuid);
       if (!c.ativo) return;
       const recebidoEm = Date.now();
-      // O tempo restante vem so do relogio do servidor (expiraEm - agora); o relogio local apenas
-      // mede o que passa depois do recebimento (a demora da rede encurta o prazo, nunca o alonga).
+      // O tempo restante vem so do relogio do servidor (expiraEm - agora). Ele e contado a partir
+      // do envio do pedido (t0), nao da chegada: a demora da rede encurta o prazo (ate um RTT a
+      // menos), nunca o alonga, entao o QR nao fica na tela depois de vencer.
       const restante = Date.parse(dados.expiraEm) - Date.parse(dados.agora);
-      c.expiraMs = recebidoEm + restante;
+      c.expiraMs = t0 + restante;
       c.ultimoSucesso = recebidoEm;
       c.proximaTentativa = 0;
       c.temCodigo = true;
@@ -86,7 +92,8 @@ function TelaoChamada({ tipo, uuid }: { tipo: TipoChamada; uuid: string }) {
       setPresentes(dados.presentes);
       setMensagemErro(null);
       setFase("ativa");
-      setRestanteMs(restante);
+      setRestanteMs(Math.max(0, c.expiraMs - recebidoEm));
+      setAgoraMs(recebidoEm);
       void desenharQr(dados.url);
     } catch (e) {
       if (!c.ativo) return;
@@ -96,6 +103,9 @@ function TelaoChamada({ tipo, uuid }: { tipo: TipoChamada; uuid: string }) {
       if (e instanceof ApiError && e.status === 409) {
         c.encerrada = true;
         setFase("encerrada");
+      } else if (e instanceof ApiError && (e.status === 403 || e.status === 404)) {
+        c.encerrada = true;
+        setFase("indisponivel");
       } else {
         c.proximaTentativa = Date.now() + RETRY_MS;
         setMensagemErro(e instanceof ApiError ? "Não foi possível atualizar o código. Tentando de novo…" : null);
@@ -106,32 +116,45 @@ function TelaoChamada({ tipo, uuid }: { tipo: TipoChamada; uuid: string }) {
     }
   }, [tipo, uuid, desenharQr]);
 
-  // Laco principal: um unico intervalo, sem pedidos sobrepostos.
+  // Laco principal: um unico intervalo, sem pedidos sobrepostos. O mesmo passo roda ao voltar
+  // para a aba (visibilitychange/focus), pois os timers de abas em segundo plano sao atrasados.
   useEffect(() => {
     const c = ciclo.current;
     c.ativo = true;
     void buscar();
-    const id = window.setInterval(() => {
+    function passo() {
       if (c.encerrada) return;
       const agora = Date.now();
+      setAgoraMs(agora);
       if (c.temCodigo) {
         const restante = c.expiraMs - agora;
         setRestanteMs(Math.max(0, restante));
         if (restante <= 0) {
-          // Nunca deixa um QR vencido na tela.
+          // Nunca deixa um QR vencido na tela; o codigo novo vem agora.
           c.temCodigo = false;
           c.qrSeq++;
+          c.ultimaUrl = "";
           setQrSrc(null);
+          void buscar();
+        } else if (agora - c.ultimoSucesso >= REPOLL_MS) {
+          void buscar(); // so atualiza os presentes: o servidor devolve o mesmo codigo
         }
-        if (restante <= ANTECEDENCIA_MS || agora - c.ultimoSucesso >= REPOLL_MS) void buscar();
       } else if (agora >= c.proximaTentativa) {
         void buscar();
       }
-    }, 250);
+    }
+    const id = window.setInterval(passo, 250);
+    const aoVoltar = () => {
+      if (document.visibilityState === "visible") passo();
+    };
+    document.addEventListener("visibilitychange", aoVoltar);
+    window.addEventListener("focus", passo);
     return () => {
       c.ativo = false;
       c.qrSeq++;
       window.clearInterval(id);
+      document.removeEventListener("visibilitychange", aoVoltar);
+      window.removeEventListener("focus", passo);
     };
   }, [buscar]);
 
@@ -170,6 +193,7 @@ function TelaoChamada({ tipo, uuid }: { tipo: TipoChamada; uuid: string }) {
     }
   }
 
+  const qrValido = fase === "ativa" && qrSrc !== null && agoraMs < ciclo.current.expiraMs;
   const fracao = janelaMs > 0 ? Math.min(1, restanteMs / janelaMs) : 0;
   const segundos = Math.ceil(restanteMs / 1000);
 
@@ -178,7 +202,9 @@ function TelaoChamada({ tipo, uuid }: { tipo: TipoChamada; uuid: string }) {
       <header className="w-full max-w-5xl flex flex-col sm:flex-row items-center justify-between gap-3 text-center sm:text-left">
         <div>
           <p className="text-sm sm:text-lg text-gray-300">{titulo || "Chamada"}</p>
-          <h1 className="font-headline text-2xl sm:text-4xl font-bold">Escaneie para marcar presença</h1>
+          {fase !== "encerrada" && (
+            <h1 className="font-headline text-2xl sm:text-4xl font-bold">Escaneie para marcar presença</h1>
+          )}
         </div>
         <p className="font-headline text-3xl sm:text-5xl font-bold tabular-nums" role="status" aria-live="polite">
           {presentes} {presentes === 1 ? "presente" : "presentes"}
@@ -190,17 +216,23 @@ function TelaoChamada({ tipo, uuid }: { tipo: TipoChamada; uuid: string }) {
           <p role="status" className="font-headline text-3xl sm:text-5xl font-bold text-center py-20">
             Chamada encerrada
           </p>
-        ) : fase === "ativa" && qrSrc ? (
+        ) : qrValido ? (
           <div className="w-full max-w-[min(90vw,65vh)] aspect-square">
             <img src={qrSrc} alt="QR code da chamada" className="w-full h-full rounded-lg bg-white" />
           </div>
         ) : (
           <p role="status" className="text-xl sm:text-3xl text-center py-20 text-gray-200">
-            {fase === "offline" ? (mensagemErro ?? "Sem conexão. Tentando de novo…") : "Carregando…"}
+            {fase === "offline"
+              ? (mensagemErro ?? "Sem conexão. Tentando de novo…")
+              : fase === "indisponivel"
+                ? "Não foi possível abrir esta chamada."
+                : fase === "ativa"
+                  ? "Atualizando código…"
+                  : "Carregando…"}
           </p>
         )}
 
-        {fase === "ativa" && qrSrc && (
+        {qrValido && (
           <div className="flex items-center gap-4">
             <svg viewBox="0 0 120 120" className="w-16 h-16 sm:w-24 sm:h-24 -rotate-90" aria-hidden="true">
               <circle cx="60" cy="60" r={RAIO} fill="none" stroke="#333" strokeWidth="10" />
@@ -229,7 +261,7 @@ function TelaoChamada({ tipo, uuid }: { tipo: TipoChamada; uuid: string }) {
             {erroEncerrar}
           </p>
         )}
-        {fase === "encerrada" ? (
+        {fase === "encerrada" || fase === "indisponivel" ? (
           <button
             onClick={() => navigate(`/admin?aba=${abaVolta}`)}
             className="border-2 border-white text-white px-6 py-3 text-base sm:text-xl rounded hover:bg-white hover:text-black transition-colors"
