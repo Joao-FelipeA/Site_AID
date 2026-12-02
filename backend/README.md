@@ -134,6 +134,11 @@ precisam de uma conta de servico:
   `atencao` (falta uma para o limite), `limite` ou `excedido`. O aluno so ve a
   propria.
 
+- **Exportacao para a coordenacao**: `GET /exportacao/semestre.xlsx` (admin;
+  `?de=AAAA-MM-DD&ate=AAAA-MM-DD` opcionais) devolve um Excel com as abas
+  Frequencia (aluno x aula, P/F, totais), Alunos (resumo e situacao de faltas),
+  Aulas e Robotica, so com aulas finalizadas. Tem nome e RGM dos alunos.
+
 ## Armazenamento de arquivos
 
 Materiais do planejamento e imagens das noticias usam o mesmo

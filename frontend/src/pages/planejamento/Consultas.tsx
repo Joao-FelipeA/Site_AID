@@ -3,9 +3,10 @@ import { useEffect, useState, type ReactNode } from "react";
 import { useSearchParams } from "react-router-dom";
 import {
   Botao, Cartao, STATUS_ATIVIDADE, STATUS_AULA, Selecao, TIPOS_COMPROMISSO, TIPOS_MATERIAL, Titulo, Vazio,
-  campoClasse, dataBr, deIso, hoje, opcoesDe, somarDias, usePlanejamento,
+  campoClasse, dataBr, deIso, hoje, mensagemDeErro, opcoesDe, somarDias, usePlanejamento,
 } from "./base";
 import { DetalheAula, ItemAula } from "./Aulas";
+import { baixarPlanilhasDoSemestre } from "../../lib/exportacao";
 import { AcoesArquivo, Barra, usarProgresso } from "./Cadastros";
 
 function Periodo({ de, ate, onDe, onAte }: { de: string; ate: string; onDe: (v: string) => void; onAte: (v: string) => void }) {
@@ -83,6 +84,10 @@ export function Relatorios() {
     <div className="flex flex-col gap-4">
       <Titulo acoes={<>
         <span className="print:hidden flex gap-2"><Periodo de={de} ate={ate} onDe={setDe} onAte={setAte} /></span>
+        <Botao onClick={() => baixarPlanilhasDoSemestre(de, ate).catch((e) => alert(mensagemDeErro(e)))}
+          titulo="Baixa o Excel com frequência, alunos, aulas e robótica do período escolhido">
+          Exportar Excel
+        </Botao>
         <Botao variante="neon" onClick={() => window.print()}>Exportar PDF</Botao>
       </>}>Relatório</Titulo>
       <p className="text-sm text-gray-400">Período: {dataBr(de)} a {dataBr(ate)}</p>

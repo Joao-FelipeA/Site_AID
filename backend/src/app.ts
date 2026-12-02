@@ -6,6 +6,7 @@ import { aulasRoboticaRouter } from "./modules/aulasRobotica/aulasRobotica.route
 import { doacoesRouter } from "./modules/doacoes/doacoes.routes";
 import { env } from "./config/env";
 import { planejamentoRouter } from "./modules/planejamento/planejamento.routes";
+import { exportacaoRouter } from "./modules/exportacao/exportacao.routes";
 import { adminNoticiasRouter, noticiasRouter } from "./modules/noticias/noticias.routes";
 import { errorHandler } from "./middlewares/errorHandler";
 
@@ -30,6 +31,7 @@ app.use("/aulas", aulasRouter);
 app.use("/aulas-robotica", aulasRoboticaRouter);
 app.use("/doacoes", doacoesRouter);
 app.use("/planejamento", planejamentoRouter);
+app.use("/exportacao", exportacaoRouter);
 app.use("/noticias", noticiasRouter);
 app.use("/admin-noticias", adminNoticiasRouter);
 

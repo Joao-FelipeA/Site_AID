@@ -5,6 +5,7 @@ import {
   Botao, Cartao, DIAS, Etiqueta, Formulario, TIPOS_ITEM, Titulo, Vazio,
   campoClasse, dataBr, faixaHoraria, mensagemDeErro, opcoesDe, usePlanejamento, type Campo,
 } from "./base";
+import { baixarPlanilhasDoSemestre } from "../../lib/exportacao";
 import type { Curso, Horario, Item, Semestre } from "./tipos";
 
 const BASE = "/planejamento";
@@ -211,6 +212,17 @@ export function Configuracoes() {
           <Botao variante="vermelho" onClick={() => salvarDatas(estado.datasSemAula.filter((x) => x.data !== d.data))}>Liberar</Botao>
         </Cartao>
       ))}
+
+      <Titulo>Planilhas para a coordenação</Titulo>
+      <div>
+        <Botao variante="neon" onClick={() => baixarPlanilhasDoSemestre().catch((e) => alert(mensagemDeErro(e)))}>
+          Baixar planilhas (Excel)
+        </Botao>
+        <p className="text-xs text-gray-500 mt-1">
+          Um arquivo com as abas Frequência, Alunos, Aulas e Robótica, de todas as aulas finalizadas. Para escolher
+          um período, use Relatórios › Exportar Excel. O arquivo tem nomes e RGMs dos alunos: envie só à coordenação.
+        </p>
+      </div>
 
       <Titulo>Cópia dos dados</Titulo>
       <div>

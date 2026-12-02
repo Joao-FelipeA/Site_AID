@@ -22,7 +22,7 @@ export function nivelDeFaltas(faltas: number, limite = env.limiteFaltas): NivelF
   return "ok";
 }
 
-interface AlunoParaFaltas {
+export interface AlunoParaFaltas {
   uuid: string;
   diaAula: DiaSemana | null;
   horarioRobotica: HorarioRobotica | null;
@@ -30,6 +30,15 @@ interface AlunoParaFaltas {
 }
 
 const inicioDoDia = (d: Date) => Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate());
+
+/** A aula e do dia (ou horario) do aluno e aconteceu a partir do dia em que a conta dele existe. */
+export function aulaContaParaAluno(
+  aula: { dataAula: Date } & ({ diaAula: DiaSemana } | { horario: HorarioRobotica }),
+  aluno: Pick<AlunoParaFaltas, "diaAula" | "horarioRobotica" | "dtaCriacao">,
+): boolean {
+  if (aula.dataAula.getTime() < inicioDoDia(aluno.dtaCriacao)) return false;
+  return "diaAula" in aula ? aula.diaAula === aluno.diaAula : aula.horario === aluno.horarioRobotica;
+}
 
 /**
  * Falta = aula FINALIZADA do dia (ou horario de robotica) do aluno, a partir do
@@ -54,16 +63,11 @@ export async function calcularFaltas(alunos: AlunoParaFaltas[]): Promise<Map<str
 
   const resumo = new Map<string, ResumoFaltas>();
   for (const aluno of alunos) {
-    const desde = inicioDoDia(aluno.dtaCriacao);
     const faltasAulas = aluno.diaAula
-      ? aulas.filter(
-          (a) => a.diaAula === aluno.diaAula && a.dataAula.getTime() >= desde && !presente.has(`${a.uuid}:${aluno.uuid}`),
-        ).length
+      ? aulas.filter((a) => aulaContaParaAluno(a, aluno) && !presente.has(`${a.uuid}:${aluno.uuid}`)).length
       : 0;
     const faltasRobotica = aluno.horarioRobotica
-      ? aulasRobotica.filter(
-          (a) => a.horario === aluno.horarioRobotica && a.dataAula.getTime() >= desde && !presenteRobotica.has(`${a.uuid}:${aluno.uuid}`),
-        ).length
+      ? aulasRobotica.filter((a) => aulaContaParaAluno(a, aluno) && !presenteRobotica.has(`${a.uuid}:${aluno.uuid}`)).length
       : 0;
     resumo.set(aluno.uuid, {
       aulas: faltasAulas,
