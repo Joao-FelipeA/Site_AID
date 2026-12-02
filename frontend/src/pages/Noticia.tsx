@@ -46,10 +46,19 @@ function Conteudo({ id }: { id: string }) {
   }, [id, idValido]);
 
   if (erro) return <Banner texto={erro} />;
-  if (!noticia) return <p role="status" className="text-gray-400">Carregando notícia…</p>;
+  if (!noticia) {
+    return (
+      <div role="status" className="flex flex-col gap-3">
+        <span className="sr-only">Carregando notícia…</span>
+        <div className="esqueleto h-10 w-3/4" />
+        <div className="esqueleto h-64" />
+        <div className="esqueleto h-24" />
+      </div>
+    );
+  }
 
   return (
-    <article className="flex flex-col gap-4 mb-10 [overflow-wrap:anywhere]">
+    <article className="anim-entrar flex flex-col gap-4 mb-10 [overflow-wrap:anywhere]">
       <header>
         <h1 className="font-headline text-[1.75rem] md:text-4xl leading-tight font-semibold text-ice">{noticia.titulo}</h1>
         <time dateTime={noticia.publicadaEm} className="mt-2 block text-sm text-gray-500">

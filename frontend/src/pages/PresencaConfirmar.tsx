@@ -63,8 +63,8 @@ export function PresencaConfirmar({ caminhoBase = "/aulas" }: Props) {
           <div className="w-full bg-sunken/50 border border-cyan/20 p-5 rounded-md flex flex-col items-center text-center">
             {confirmada ? (
               <>
-                <div className="bg-green-500/10 border border-green-500/30 w-full p-4 rounded-md mb-1 flex flex-col items-center">
-                  <span className="material-symbols-outlined text-green-400 text-[32px] mb-2">check_circle</span>
+                <div role="status" className="anim-entrar bg-green-500/10 border border-green-500/30 w-full p-4 rounded-md mb-1 flex flex-col items-center">
+                  <span className="anim-marcar material-symbols-outlined text-green-400 text-[32px] mb-2">check_circle</span>
                   <p className="text-green-400 text-sm font-medium ">Frequência Confirmada</p>
                   <p className="text-gray-400 text-xs mt-1">Sua presença foi registrada com sucesso.</p>
                 </div>

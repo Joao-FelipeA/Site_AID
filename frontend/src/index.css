@@ -166,6 +166,74 @@ input:-webkit-autofill:active {
   transition: background-color 5000s ease-in-out 0s;
 }
 
+/*
+ * Movimento: serve para mostrar o que mudou, nunca para segurar o usuario.
+ * Respostas a um clique duram no maximo 200 ms; a entrada da pagina inicial
+ * e o brilho dos esqueletos sao os unicos movimentos sem clique.
+ */
+:root {
+  --duracao-rapida: 120ms;
+  --duracao: 200ms;
+  --saida: cubic-bezier(0.2, 0, 0, 1);
+}
+
+@property --p {
+  syntax: "<number>";
+  inherits: false;
+  initial-value: 0;
+}
+
+@keyframes entrar {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes aparecer {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@keyframes subir {
+  from { opacity: 0; transform: translateY(10px) scale(0.98); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes abrir-menu {
+  from { opacity: 0; transform: translateY(-4px) scale(0.97); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes marcar {
+  0% { opacity: 0; transform: scale(0.4); }
+  60% { opacity: 1; transform: scale(1.12); }
+  100% { opacity: 1; transform: none; }
+}
+@keyframes brilho {
+  from { background-position: 200% 0; }
+  to { background-position: -200% 0; }
+}
+
+.anim-entrar { animation: entrar 220ms var(--saida) both; }
+.anim-aparecer { animation: aparecer var(--duracao) var(--saida) both; }
+.anim-modal { animation: subir var(--duracao) var(--saida) both; }
+.anim-menu { animation: abrir-menu var(--duracao-rapida) var(--saida) both; transform-origin: top right; }
+.anim-marcar { animation: marcar 380ms var(--saida) 80ms both; }
+
+/* Entrada da pagina inicial: os blocos do destaque chegam em sequencia, uma vez. */
+.anim-escalonado > * { animation: entrar 420ms var(--saida) both; }
+.anim-escalonado > *:nth-child(2) { animation-delay: 70ms; }
+.anim-escalonado > *:nth-child(3) { animation-delay: 140ms; }
+
+/* Carregando: o formato do conteudo que vai chegar, com um brilho discreto. */
+.esqueleto {
+  border-radius: 12px;
+  background: linear-gradient(90deg, rgba(255, 255, 255, 0.05) 25%, rgba(255, 255, 255, 0.11) 50%, rgba(255, 255, 255, 0.05) 75%);
+  background-size: 200% 100%;
+  animation: brilho 1.6s linear infinite;
+}
+
+/* Anel de progresso: --p vai de 0 ao valor quando o painel abre. */
+.anel { transition: --p 700ms var(--saida); }
+
+/* Botao responde ao toque na hora, sem esperar a acao terminar. */
+button:not(:disabled):active { transform: scale(0.98); }
+
 @media (prefers-reduced-motion: reduce) {
   * {
     transition: none !important;

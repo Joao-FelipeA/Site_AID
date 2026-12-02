@@ -20,6 +20,19 @@ export function NoticiasTab({ mostrarMensagem }: { mostrarMensagem: MostrarMensa
   // "nova" abre o formulário vazio; uma notícia abre a edição.
   const [formulario, setFormulario] = useState<NoticiaAdmin | "nova" | null>(null);
   const [ocupada, setOcupada] = useState<number | null>(null);
+  // O botão que abriu o formulário recebe o foco de volta ao fechá-lo.
+  const gatilho = useRef<HTMLElement | null>(null);
+
+  function abrirFormulario(destino: NoticiaAdmin | "nova") {
+    gatilho.current = document.activeElement as HTMLElement | null;
+    setFormulario(destino);
+  }
+
+  function fecharFormulario() {
+    setFormulario(null);
+    // A lista volta a aceitar foco só depois da renderização.
+    requestAnimationFrame(() => gatilho.current?.focus());
+  }
 
   async function recarregar() {
     try {
@@ -74,7 +87,7 @@ export function NoticiasTab({ mostrarMensagem }: { mostrarMensagem: MostrarMensa
       <div {...(formulario ? { inert: "" } : {})}>
         <div className="flex justify-between items-center gap-3 flex-wrap mb-4">
           <h3 className="font-sub text-lg text-ice">Gerenciar notícias</h3>
-          <button onClick={() => setFormulario("nova")} className={BOTAO_CYAN}>
+          <button onClick={() => abrirFormulario("nova")} className={BOTAO_CYAN}>
             Nova notícia
           </button>
         </div>
@@ -118,7 +131,7 @@ export function NoticiasTab({ mostrarMensagem }: { mostrarMensagem: MostrarMensa
                     </td>
                     <td className="px-4 py-3 whitespace-nowrap">
                       <div className="flex justify-end gap-2">
-                        <button onClick={() => setFormulario(noticia)} disabled={ocupada !== null} className={BOTAO_CYAN}>
+                        <button onClick={() => abrirFormulario(noticia)} disabled={ocupada !== null} className={BOTAO_CYAN}>
                           Editar
                         </button>
                         <button onClick={() => alternarPublicacao(noticia)} disabled={ocupada !== null} className={BOTAO_CYAN}>
@@ -142,9 +155,9 @@ export function NoticiasTab({ mostrarMensagem }: { mostrarMensagem: MostrarMensa
           // Outro item é outro formulário: o estado de um nunca é salvo no outro.
           key={formulario === "nova" ? "nova" : formulario.id}
           noticia={formulario === "nova" ? null : formulario}
-          onFechar={() => setFormulario(null)}
+          onFechar={fecharFormulario}
           onSalva={() => {
-            setFormulario(null);
+            fecharFormulario();
             mostrarMensagem("Notícia salva.", "sucesso");
             recarregar();
           }}
@@ -279,7 +292,12 @@ function FormularioNoticia({
             </label>
             {temImagemAtual && <p className="text-xs text-gray-400">Esta notícia já tem uma imagem.</p>}
             {imagem.acao === "remover" && noticia?.imagemChave && (
-              <p className="text-xs text-gray-400">A imagem será removida ao salvar.</p>
+              <div className="flex flex-wrap items-center gap-3">
+                <p className="text-xs text-gray-400">A imagem será removida ao salvar.</p>
+                <button type="button" onClick={() => setImagem({ acao: "manter" })} className={BOTAO_CYAN}>
+                  Manter imagem atual
+                </button>
+              </div>
             )}
             {(temImagemAtual || imagem.acao === "nova") && (
               <div className="flex flex-wrap gap-2">

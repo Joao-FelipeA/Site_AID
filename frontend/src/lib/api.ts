@@ -65,17 +65,25 @@ async function apiFetch<T>(caminho: string, opcoes: RequestInit = {}): Promise<T
 
   // Sessao expirada ou conta removida: volta pro login. (No login e na troca
   // de senha o 401 significa senha errada e e tratado pela tela.)
-  if (resposta.status === 401 && token && !caminho.startsWith("/auth/") && caminho !== "/usuarios/me/senha") {
+  // So vale se a sessao guardada ainda e a desta requisicao: uma resposta
+  // atrasada de uma sessao anterior nao pode apagar um login recente.
+  if (
+    resposta.status === 401 &&
+    token &&
+    getToken() === token &&
+    !caminho.startsWith("/auth/") &&
+    caminho !== "/usuarios/me/senha"
+  ) {
     limparSessao();
     redirecionarPara("/login");
   }
 
   // Um admin redefiniu a senha com a sessao aberta: o usuario guardado ainda
   // diz que ela foi trocada, entao atualiza e manda trocar.
-  if (resposta.status === 403 && token && corpo?.erro === ERRO_TROCA_DE_SENHA) {
-    // So atualiza se a sessao guardada ainda e a desta requisicao (pode ter havido login/logout no meio).
+  if (resposta.status === 403 && token && getToken() === token && corpo?.erro === ERRO_TROCA_DE_SENHA) {
+    // Mesma regra do 401: se houve login ou logout no meio, esta resposta ja nao vale.
     const usuario = getUsuarioArmazenado();
-    if (usuario && getToken() === token) setSessao(token, { ...usuario, senhaAlterada: false });
+    if (usuario) setSessao(token, { ...usuario, senhaAlterada: false });
     redirecionarPara("/trocar-senha");
   }
 

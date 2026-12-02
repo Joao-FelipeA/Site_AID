@@ -1,4 +1,5 @@
 // Módulos, atividades práticas e materiais.
+import { useAnimado } from "../../lib/useAnimado";
 import { useState } from "react";
 import { api, baixarArquivo, enviarArquivo } from "../../lib/api";
 import {
@@ -21,9 +22,11 @@ export function usarProgresso() {
 }
 
 export function Barra({ percentual, cor = "var(--degrade)" }: { percentual: number; cor?: string }) {
+  const largura = useAnimado(percentual);
   return (
     <div className="h-2 bg-white/10 rounded-full overflow-hidden print:border print:border-gray-400">
-      <div className="h-full rounded-full" style={{ width: `${percentual}%`, background: cor }} />
+      <div className="h-full rounded-full transition-[width] duration-700 ease-out"
+        style={{ width: `${largura}%`, background: cor }} />
     </div>
   );
 }

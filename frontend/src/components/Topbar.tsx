@@ -76,7 +76,7 @@ export function Topbar({ onAbrirMenu }: { onAbrirMenu: () => void }) {
             {novoAberto && (
               <>
                 <div className="fixed inset-0" onClick={() => setNovoAberto(false)} />
-                <div className="absolute right-0 mt-2 w-52 cartao !bg-panel p-1.5 shadow-xl">
+                <div className="anim-menu absolute right-0 mt-2 w-52 cartao !bg-panel p-1.5 shadow-xl">
                   {NOVOS.map(([rotulo, icone, aba, novo]) => (
                     <Link
                       key={novo}
