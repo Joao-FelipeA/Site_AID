@@ -1,7 +1,8 @@
-import { describe, it, before } from "node:test";
+import { describe, it, before, beforeEach } from "node:test";
 import assert from "node:assert/strict";
 import { chamar, criarConta, usarServidor } from "./helpers";
 import { prisma } from "../src/lib/prisma";
+import { reiniciarLimitadorDoacoes } from "../src/modules/doacoes/doacoes.service";
 
 usarServidor();
 
@@ -13,6 +14,49 @@ before(async () => {
 });
 
 describe("doacoes: formulario de doadores", () => {
+  beforeEach(() => reiniciarLimitadorDoacoes());
+
+  it("corpo que nao e objeto -> 400, nao 500", async () => {
+    for (const corpo of [null, [], "texto", 5]) {
+      const r = await chamar("POST", "/doacoes", { corpo: corpo as any });
+      assert.equal(r.status, 400, JSON.stringify(corpo));
+    }
+  });
+
+  it("contato so de espacos conta como ausente", async () => {
+    assert.equal((await chamar("POST", "/doacoes", { corpo: { nome: "Z", contato: "   " } })).status, 400);
+    const r = await chamar("POST", "/doacoes", { corpo: { nome: "Z", contato: "   ", telefone: "11 90000-0000" } });
+    assert.equal(r.status, 201, JSON.stringify(r.corpo));
+  });
+
+  it("limites de tamanho e caractere nulo -> 400", async () => {
+    const ok = { nome: "N", telefone: "11 90000-0000", materiais: ["a"] };
+    const antes = await prisma.doacao.count();
+    const ruins: any[] = [
+      { ...ok, nome: "x".repeat(121) },
+      { ...ok, materiais: ["x".repeat(121)] },
+      { ...ok, materiais: Array.from({ length: 51 }, (_, i) => `m${i}`) },
+      { ...ok, nome: "a\u0000b" },
+      { ...ok, telefone: "1\u00002" },
+      { ...ok, materiais: ["a\u0000b"] },
+      { nome: "N", contato: "a\u0000b" },
+    ];
+    for (const corpo of ruins) {
+      const r = await chamar("POST", "/doacoes", { corpo });
+      assert.equal(r.status, 400, JSON.stringify(corpo).slice(0, 80));
+    }
+    assert.equal(await prisma.doacao.count(), antes);
+  });
+
+  it("21o envio valido na hora do mesmo IP -> 429; invalidos nao contam", async () => {
+    for (let i = 0; i < 25; i++) assert.equal((await chamar("POST", "/doacoes", { corpo: { nome: "" } })).status, 400);
+    for (let i = 0; i < 20; i++) {
+      const r = await chamar("POST", "/doacoes", { corpo: { nome: `D${i}`, telefone: "11 90000-0000" } });
+      assert.equal(r.status, 201);
+    }
+    assert.equal((await chamar("POST", "/doacoes", { corpo: { nome: "D21", telefone: "11 90000-0000" } })).status, 429);
+  });
+
   it("doacao nova guarda telefone e e-mail e copia o telefone para contato", async () => {
     const r = await chamar("POST", "/doacoes", {
       corpo: { nome: "Maria Doadora", telefone: "(11) 98888-7777", email: "maria@exemplo.com", materiais: ["Cabo USB"] },

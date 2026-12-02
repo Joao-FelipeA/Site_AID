@@ -120,8 +120,8 @@ describe("inscricoes publicas", () => {
     assert.equal(await total(), 1);
   });
 
-  it("11o envio valido na hora do mesmo IP -> 429", async () => {
-    for (let i = 0; i < 10; i++) assert.equal((await chamar("POST", P, { corpo: corpo() })).status, 201);
+  it("31o envio valido na hora do mesmo IP -> 429", async () => {
+    for (let i = 0; i < 30; i++) assert.equal((await chamar("POST", P, { corpo: corpo() })).status, 201);
     assert.equal((await chamar("POST", P, { corpo: corpo() })).status, 429);
   });
 
@@ -129,19 +129,19 @@ describe("inscricoes publicas", () => {
     for (let i = 0; i < 15; i++) {
       assert.equal((await chamar("POST", P, { corpo: { ...corpo(), email: "x" } })).status, 400);
     }
-    for (let i = 0; i < 10; i++) assert.equal((await chamar("POST", P, { corpo: corpo() })).status, 201);
+    for (let i = 0; i < 30; i++) assert.equal((await chamar("POST", P, { corpo: corpo() })).status, 201);
     assert.equal((await chamar("POST", P, { corpo: corpo() })).status, 429);
   });
 
   it("IPs distintos tem contadores separados", () => {
-    for (let i = 0; i < 10; i++) consumirEnvio("1.1.1.1");
+    for (let i = 0; i < 30; i++) consumirEnvio("1.1.1.1");
     assert.throws(() => verificarEnvio("1.1.1.1"), { status: 429 });
     assert.doesNotThrow(() => verificarEnvio("2.2.2.2"));
     assert.doesNotThrow(() => consumirEnvio("2.2.2.2"));
   });
 
   it("X-Forwarded-For nao zera o contador com trust proxy 0", async () => {
-    for (let i = 0; i < 10; i++) {
+    for (let i = 0; i < 30; i++) {
       const r = await chamar("POST", P, { corpo: corpo(), headers: { "X-Forwarded-For": `10.0.0.${i}` } });
       assert.equal(r.status, 201);
     }
@@ -533,6 +533,19 @@ describe("aprovacao em lote", () => {
     const dep = await prisma.inscricao.findUniqueOrThrow({ where: { uuid: i.uuid } });
     assert.equal(dep.status, "APROVADA");
     assert.equal(dep.usuarioUuid, conta.usuario.uuid);
+  });
+
+  it("conta de administrador (mesmo arquivada) e ignorada como conta ativa", async () => {
+    const conta = await criarConta({ eAdmin: true });
+    await prisma.usuario.update({ where: { uuid: conta.usuario.uuid }, data: { arquivado: true, arquivadoEm: new Date() } });
+    const i = await nova(conta.rgm, {});
+    const r = await aprovar([i.uuid]);
+    assert.equal(r.status, 200, JSON.stringify(r.corpo));
+    assert.deepEqual(r.corpo.aprovadas, []);
+    assert.deepEqual(r.corpo.ignoradas, [{ uuid: i.uuid, motivo: "conta ativa" }]);
+    const u = await prisma.usuario.findUniqueOrThrow({ where: { uuid: conta.usuario.uuid } });
+    assert.equal(u.arquivado, true);
+    assert.equal((await prisma.inscricao.findUniqueOrThrow({ where: { uuid: i.uuid } })).status, "PENDENTE");
   });
 
   it("conta arquivada sem vaga em nenhum dia continua arquivada e pendente", async () => {

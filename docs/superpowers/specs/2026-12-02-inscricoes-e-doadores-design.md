@@ -65,7 +65,7 @@ contagem de vagas).
     dados são válidos e as inscrições estão abertas, **inclusive** se já havia
     pendente do mesmo RGM ou conta existente (nada é criado nesses casos e
     nada é revelado). Fechadas → `409 "As inscricoes estao fechadas."`. Campo
-    escondido de isca preenchido → finge sucesso sem gravar. Limite de 5
+    escondido de isca preenchido → finge sucesso sem gravar. Limite de 30
     envios por hora por IP (`lib/limitador.ts`, respeita `TRUST_PROXY`) e teto
     de 500 pendentes (acima disso, `503` "Inscricoes temporariamente
     indisponiveis."). Validação com os mesmos validadores de contato do
@@ -97,8 +97,8 @@ contagem de vagas).
   (telefone obrigatório, e-mail validado); a rota antiga com `contato` segue
   aceita por compatibilidade. As telas e respostas de admin mostram os campos
   novos.
-- A limpeza de decididas > 90 dias roda ao listar e ao aprovar (sem tarefa
-  agendada).
+- A limpeza de decididas > 90 dias roda ao iniciar o servidor, a cada 24 h e ao
+  listar/aprovar; pendentes nao sao apagadas sozinhas.
 
 ### Frontend
 - Página pública `/quero-participar` (usa o topo novo): aviso do que será feito
@@ -122,14 +122,14 @@ contagem de vagas).
   "Copiar mensagem" para quem preferir não abrir o link.
 - Decididas (aprovadas e recusadas) são apagadas após 90 dias; os dados da
   pessoa ficam na conta criada.
-- Limite de 5 por hora por IP e teto de 500 pendentes.
+- Limite de 30 por hora por IP e teto de 500 pendentes.
 - Botão "Quero participar" só na página inicial por enquanto.
 - Texto do aviso de privacidade é provisório; antes de publicar, confirmar com
   o responsável da instituição o texto, o prazo de guarda e o caso de menores.
 
 ## Testes (escritos antes do código)
 - Público: fechada → 409; aberta → 201; duplicata pendente e RGM de conta
-  existente → mesmo 201 sem criar nada; isca preenchida → 201 sem gravar; 6º
+  existente → mesmo 201 sem criar nada; isca preenchida → 201 sem gravar; 31º
   envio da hora → 429; teto de pendentes; validações (e-mail, telefone, dias
   iguais, robótica sem horário); a resposta nunca contém dados de contas.
 - Admin: tudo exige admin (aluno 403, sem sessão 401); lista ordenada com

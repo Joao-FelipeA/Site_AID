@@ -185,11 +185,16 @@ contato."): nao revela se o RGM ja existe.
   para contas reativadas, sem senha) e **Copiar mensagem**. Telefone com menos
   de 10 digitos desabilita o botao do WhatsApp. **A senha aparece so naquela
   janela**: ha tambem "Baixar lista de senhas" (CSV); nada e guardado no navegador.
-- **Limites**: 10 envios validos por hora por IP e teto de 500 inscricoes
+- **Limites**: 30 envios validos por hora por IP (margem para a rede do campus, que divide o IP) e teto de 500 inscricoes
   pendentes. O limite por IP exige `TRUST_PROXY=1` no Render (ver "Antes de
   publicar esta versao").
-- **Retencao**: inscricoes aprovadas e recusadas sao apagadas apos 90 dias; os
-  dados da pessoa ficam na conta criada.
+- **Retencao**: inscricoes aprovadas e recusadas sao apagadas apos 90 dias, de
+  forma automatica (ao iniciar o servidor, a cada 24 h, e ao listar/aprovar).
+  Inscricoes pendentes **nao** sao apagadas sozinhas: ficam ate serem respondidas.
+  Os dados da pessoa ficam na conta criada.
+- **WhatsApp e historico**: o link `wa.me` leva a senha temporaria na
+  mensagem e fica no historico do navegador do admin; use o seu proprio perfil
+  de navegador (nao um computador compartilhado).
 - **Doacoes**: o formulario pede telefone (obrigatorio) e e-mail (opcional); a
   aba de doacoes do admin mostra os dois.
 - **Texto de privacidade provisorio**: o aviso exibido no formulario publico
@@ -224,7 +229,7 @@ contato."): nao revela se o RGM ja existe.
 3. Defina `TRUST_PROXY` (em hospedagem gerenciada, normalmente `1`); precisa
    ser um numero inteiro (0 ou mais), senao o servidor nao inicia.
    **No Render use `TRUST_PROXY=1`**: sem isso o limite de inscricoes por IP
-   (10 envios por hora) passa a valer para o site inteiro, pois todos aparecem
+   (30 envios por hora) passa a valer para o site inteiro, pois todos aparecem
    com o IP do proxy.
 4. Para os materiais e as imagens das noticias, crie um bucket **privado**
    no Supabase Storage e defina `SUPABASE_URL`, `SUPABASE_SERVICE_KEY`,
@@ -238,7 +243,14 @@ contato."): nao revela se o RGM ja existe.
 6. Rode `npx prisma migrate deploy` no backend. Esse comando ja inclui a
    migracao das noticias, alem da do planejamento (as duas so criam tabelas
    novas).
-7. Publique backend e frontend juntos.
+7. Confira a migracao `20261207000000_inscricoes_e_doadores` (apenas aditiva: cria
+   `inscricao`, `configuracao_inscricao` e as colunas `telefone`/`email` de doacao);
+   ela vem no mesmo `migrate deploy`.
+8. Com `TRUST_PROXY=1` no Render, confira nos logs (`TRUST_PROXY=1` impresso na
+   inicializacao) e teste que dois IPs diferentes tem limites separados.
+9. Ordem de publicacao: faca o merge num horario tranquilo. O Vercel costuma
+   terminar antes do Render; durante alguns minutos o novo formulario de Doacao
+   pode receber 400 do backend antigo. Repita o envio depois.
 
 ## Testes do backend
 

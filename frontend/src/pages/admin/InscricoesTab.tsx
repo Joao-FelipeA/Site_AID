@@ -4,6 +4,7 @@ import { Banner } from "../../components/Banner";
 import { api, ApiError } from "../../lib/api";
 import { baixarCredenciais } from "../../lib/credenciais";
 import { formatarData, labelDiaSemana } from "../../lib/diasSemana";
+import { acentuar } from "../../lib/erros";
 import { labelHorarioRobotica } from "../../lib/horarioRobotica";
 import { linkWhatsApp, mensagemDeBoasVindas } from "../../lib/whatsapp";
 import type { Inscricao, InscricaoAprovada, InscricaoIgnorada, ResultadoAprovacao, StatusInscricao } from "../../lib/types";
@@ -35,7 +36,7 @@ const BOTAO_CIANO = `${BOTAO} bg-cyan/10 border border-cyan text-cyan hover:bg-c
 const BOTAO_PERIGO = `${BOTAO} bg-red-900/30 border border-red-700 text-red-400 hover:bg-red-700 hover:text-white`;
 
 function mensagemDoErro(e: unknown, padrao: string): string {
-  return e instanceof ApiError ? e.message : padrao;
+  return e instanceof ApiError ? acentuar(e.message) : padrao;
 }
 
 async function copiarTexto(texto: string): Promise<boolean> {
@@ -74,7 +75,8 @@ export function InscricoesTab({ mostrarMensagem }: Props) {
   const [resultado, setResultado] = useState<ResultadoAprovacao | null>(null);
   const [erroResultado, setErroResultado] = useState<string | null>(null);
   const [avisoResultado, setAvisoResultado] = useState<string | null>(null);
-  const [senhasSalvas, setSenhasSalvas] = useState(false);
+  // Quem ja teve a senha copiada (ou baixada na lista): nao precisa de aviso ao fechar.
+  const [salvas, setSalvas] = useState<Set<string>>(new Set());
   const [confirmandoFechar, setConfirmandoFechar] = useState(false);
   const [avisoLimite, setAvisoLimite] = useState(false);
   // Respostas de listas antigas nao podem sobrescrever uma mais nova.
@@ -150,7 +152,7 @@ export function InscricoesTab({ mostrarMensagem }: Props) {
       else if (novo.size < LIMITE_LOTE) novo.add(uuid);
       return novo;
     });
-    setAvisoLimite(false);
+    setAvisoLimite(!selecionadas.has(uuid) && selecionadas.size >= LIMITE_LOTE);
   }
 
   const pendentes = filtro === "PENDENTE";
@@ -179,21 +181,25 @@ export function InscricoesTab({ mostrarMensagem }: Props) {
     const atual = confirmacao;
     void executar(async () => {
       setErroConfirmacao(null);
+      let decididas: string[] = [];
       try {
         if (atual.tipo === "aprovar") {
           const r = await api.post<ResultadoAprovacao>("/admin-inscricoes/aprovar", { uuids: [...selecionadas] });
           setConfirmacao(null);
           setErroResultado(null);
           setAvisoResultado(null);
-          setSenhasSalvas(false);
+          setSalvas(new Set());
           setConfirmandoFechar(false);
           setResultado(r);
+          decididas = r.aprovadas.map((p) => p.uuid);
         } else if (atual.tipo === "recusar") {
           const r = await api.post<{ recusadas: number }>("/admin-inscricoes/recusar", { uuids: [...selecionadas] });
           setConfirmacao(null);
+          decididas = [...selecionadas];
           mostrarMensagem(r.recusadas === 1 ? "1 inscrição recusada." : `${r.recusadas} inscrições recusadas.`, "sucesso");
         } else {
           await api.delete(`/admin-inscricoes/${atual.inscricao.uuid}`);
+          decididas = [atual.inscricao.uuid];
           setConfirmacao(null);
           mostrarMensagem("Inscrição excluída.", "sucesso");
         }
@@ -204,6 +210,8 @@ export function InscricoesTab({ mostrarMensagem }: Props) {
       try {
         await carregarLista(filtro);
       } catch (e) {
+        // A lista antiga continua na tela: tira da selecao o que ja foi decidido.
+        setSelecionadas((s) => new Set([...s].filter((u) => !decididas.includes(u))));
         mostrarMensagem(mensagemDoErro(e, "Falha ao atualizar a lista."));
       }
     });
@@ -211,8 +219,8 @@ export function InscricoesTab({ mostrarMensagem }: Props) {
 
   /** Pede confirmacao se ha senhas que ainda nao foram baixadas nem copiadas. */
   function tentarFecharResultado() {
-    const haSenhas = resultado?.aprovadas.some((p) => p.tipo === "criada" && p.senhaTemporaria) ?? false;
-    if (haSenhas && !senhasSalvas) setConfirmandoFechar(true);
+    const faltaSalvar = resultado?.aprovadas.some((p) => p.tipo === "criada" && p.senhaTemporaria && !salvas.has(p.uuid)) ?? false;
+    if (faltaSalvar) setConfirmandoFechar(true);
     else fecharResultado();
   }
 
@@ -227,7 +235,7 @@ export function InscricoesTab({ mostrarMensagem }: Props) {
     const texto = mensagemDeBoasVindas(p, window.location.origin);
     if (await copiarTexto(texto)) {
       setErroResultado(null);
-      setSenhasSalvas(true);
+      setSalvas((s) => new Set(s).add(p.uuid));
       setAvisoResultado(`Mensagem de ${p.nome} copiada.`);
     } else {
       setAvisoResultado(null);
@@ -239,7 +247,7 @@ export function InscricoesTab({ mostrarMensagem }: Props) {
     try {
       baixarCredenciais(criadas.map((p) => ({ nome: p.nome, rgm: p.rgm, senhaTemporaria: p.senhaTemporaria ?? "" })));
       setErroResultado(null);
-      setSenhasSalvas(true);
+      setSalvas((s) => new Set([...s, ...criadas.map((p) => p.uuid)]));
     } catch {
       setErroResultado("Não foi possível gerar o arquivo de senhas.");
     }
@@ -264,7 +272,7 @@ export function InscricoesTab({ mostrarMensagem }: Props) {
               : "Fechadas, o formulário público avisa que não há inscrições no momento."}
           </p>
         </div>
-        <button type="button" role="switch" aria-checked={aberta === true} aria-label="Receber inscrições" onClick={alternarAbertura} disabled={ocupado || aberta === null}
+        <button type="button" role="switch" aria-checked={aberta === true} aria-label="Abrir/Fechar inscrições" onClick={alternarAbertura} disabled={ocupado || aberta === null}
           className={aberta ? BOTAO_PERIGO : BOTAO_CIANO}>
           {aberta ? "Fechar inscrições" : "Abrir inscrições"}
         </button>
@@ -491,9 +499,9 @@ export function InscricoesTab({ mostrarMensagem }: Props) {
         )}
       </Modal>
 
-      <Modal aberto={confirmandoFechar} onFechar={() => setConfirmandoFechar(false)} fecharAoClicarFora={false} titulo="Fechar sem baixar as senhas?">
+      <Modal aberto={confirmandoFechar} onFechar={() => setConfirmandoFechar(false)} fecharAoClicarFora={false} titulo="Fechar sem baixar ou copiar as senhas?">
         <div className="flex flex-col gap-4 text-sm text-gray-300">
-          <p>Fechar sem baixar as senhas? Elas não poderão ser vistas de novo.</p>
+          <p>Fechar sem baixar ou copiar as senhas? Elas não poderão ser vistas de novo.</p>
           <div className="flex justify-end gap-2">
             <button type="button" onClick={() => setConfirmandoFechar(false)} className={`${BOTAO} border border-gray-600 text-gray-300 hover:bg-white/10`}>
               Voltar

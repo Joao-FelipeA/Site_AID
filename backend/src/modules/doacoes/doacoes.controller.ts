@@ -25,7 +25,11 @@ export async function obterPorId(req: Request, res: Response): Promise<void> {
 }
 
 export async function criar(req: Request, res: Response): Promise<void> {
+  const ip = req.ip ?? "desconhecido";
+  doacoesService.verificarEnvio(ip);
   const input = criarDoacaoSchema.parse(req.body);
+  // Sem await entre verificar e consumir: requisicoes em paralelo nao furam o limite.
+  doacoesService.consumirEnvio(ip);
   const doacao = await doacoesService.criarDoacao(input);
   const avisoPlanilha = await sincronizarPlanilhaComAviso();
   // Rota publica: nao devolve telefone, e-mail nem contato (so o admin os ve).

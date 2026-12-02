@@ -1,5 +1,6 @@
 import { app } from "./app";
 import { env } from "./config/env";
+import { limparDecididasAntigas } from "./modules/inscricoes/inscricoes.service";
 import { usandoSupabase } from "./modules/planejamento/armazenamento";
 
 if (!usandoSupabase) {
@@ -14,3 +15,16 @@ if (env.trustProxy === 0) {
 app.listen(env.port, () => {
   console.log(`Servidor rodando em http://localhost:${env.port}`);
 });
+
+// Retencao: apaga inscricoes decididas ha mais de 90 dias ao iniciar e a cada 24 h
+// (alem da limpeza que ja ocorre ao listar e aprovar). Falha so e registrada.
+async function limparInscricoesAntigas(): Promise<void> {
+  try {
+    const apagadas = await limparDecididasAntigas();
+    if (apagadas > 0) console.log(`Inscricoes decididas antigas removidas: ${apagadas}`);
+  } catch (erro) {
+    console.error("Falha na limpeza de inscricoes antigas:", erro);
+  }
+}
+void limparInscricoesAntigas();
+setInterval(() => void limparInscricoesAntigas(), 24 * 60 * 60 * 1000).unref();

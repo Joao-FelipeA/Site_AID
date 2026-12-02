@@ -169,7 +169,7 @@ precisam de uma conta de servico:
   (uma pendente por RGM) existe so no SQL da migracao, pois o Prisma nao o
   expressa; `prisma migrate diff` nao acusa divergencia. Nao o remova em
   migracoes futuras.
-- **Inscricoes publicas** (`POST /inscricoes`, sem login): limite de **10
+- **Inscricoes publicas** (`POST /inscricoes`, sem login): limite de **30
   envios validos por hora por IP** (envios invalidos nao contam; contador em
   memoria, some ao reiniciar). **Em producao (Render) defina `TRUST_PROXY=1`**:
   sem isso `req.ip` e o IP do proxy e o site inteiro divide um unico limite
@@ -297,7 +297,7 @@ Pagina publica `/quero-participar` e aba **Inscricoes** do admin
 (`/admin?aba=inscricoes`): abrir/fechar, aprovar, recusar, excluir, e na janela
 de resultado "Abrir WhatsApp" / "Copiar mensagem" por pessoa e "Baixar lista de
 senhas". As senhas temporarias so existem na memoria da pagina. Retencao de 90
-dias para inscricoes decididas. Limite de 10 envios validos por hora por IP e
+dias para inscricoes decididas (automatica ao iniciar, a cada 24 h e ao listar/aprovar; pendentes nao sao apagadas). O link `wa.me` deixa a senha no historico do navegador do admin: use o seu proprio perfil. `POST /doacoes` tem limite de 20 envios validos por hora por IP. Limite de 30 envios validos por hora por IP e
 500 pendentes; **defina `TRUST_PROXY=1` no Render** para o limite por IP valer
 por visitante. O texto de privacidade do formulario e **provisorio** e precisa
 ser confirmado com a instituicao (texto, prazo de guarda e menores).

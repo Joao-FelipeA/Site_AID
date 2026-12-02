@@ -154,8 +154,9 @@ export function QueroParticipar() {
             <p>
               Usamos as informações deste formulário só para analisar o seu pedido, criar o seu acesso ao site e
               entrar em contato com você, inclusive por WhatsApp. Elas são vistas apenas pelos administradores do
-              projeto e não são divulgadas. Pedidos já respondidos são apagados depois de 90 dias; os dados da conta
-              criada ficam enquanto você participar do projeto.
+              projeto e não são divulgadas. Pedidos já respondidos são apagados depois de 90 dias; pedidos ainda sem
+              resposta ficam guardados até serem respondidos. Os dados da conta criada ficam enquanto você
+              participar do projeto.
             </p>
           </section>
 

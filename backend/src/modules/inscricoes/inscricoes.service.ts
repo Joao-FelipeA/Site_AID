@@ -19,7 +19,7 @@ import type { NovaInscricaoInput } from "./inscricoes.schema";
 export const limitesInscricao = { maxPendentes: 500 };
 
 const DIAS_RETENCAO_DECIDIDAS = 90;
-const ENVIOS_POR_HORA = 10;
+const ENVIOS_POR_HORA = 30;
 
 let limitadorEnvio = criarLimitador(ENVIOS_POR_HORA, 60 * 60 * 1000);
 
@@ -28,12 +28,12 @@ export function reiniciarLimitadorInscricoes(): void {
   limitadorEnvio = criarLimitador(ENVIOS_POR_HORA, 60 * 60 * 1000);
 }
 
-/** Barra (429) o IP que ja usou os 10 envios da hora, sem contar. */
+/** Barra (429) o IP que ja usou os 30 envios da hora, sem contar. */
 export function verificarEnvio(ip: string): void {
   limitadorEnvio.verificar(ip);
 }
 
-/** Conta um envio valido do IP; lanca 429 se passou de 10 na hora. */
+/** Conta um envio valido do IP; lanca 429 se passou de 30 na hora. */
 export function consumirEnvio(ip: string): void {
   limitadorEnvio.consumir(ip);
 }
@@ -120,9 +120,12 @@ export async function listar(status: StatusInscricao) {
   // Uma unica consulta para todas as contas citadas (sem N+1).
   const contas = await prisma.usuario.findMany({
     where: { rgm: { in: linhas.map((l) => l.rgm) } },
-    select: { rgm: true, arquivado: true },
+    select: { rgm: true, arquivado: true, eAdmin: true },
   });
-  const porRgm = new Map(contas.map((c) => [c.rgm, c.arquivado ? ("arquivada" as const) : ("ativa" as const)]));
+  // Conta de administrador nunca e reativada: conta como ativa.
+  const porRgm = new Map(
+    contas.map((c) => [c.rgm, c.arquivado && !c.eAdmin ? ("arquivada" as const) : ("ativa" as const)]),
+  );
   return linhas.map((l) => ({
     uuid: l.uuid,
     nome: l.nome,
@@ -266,7 +269,7 @@ async function aprovarNaTransacao(
       continue;
     }
     const existente = contas.get(l.rgm);
-    if (existente && !existente.arquivado) {
+    if (existente && (!existente.arquivado || existente.eAdmin)) {
       ignoradas.push({ uuid: l.uuid, motivo: "conta ativa" });
       continue;
     }
