@@ -160,3 +160,71 @@ describe("chamada: presenca", () => {
     assert.equal(r.status, 429);
   });
 });
+
+describe("chamada: corridas e bordas", () => {
+  it("gravacao com aula finalizada/fechada entre a checagem e a transacao nao deixa presenca", async () => {
+    const al = await aluno();
+    for (const dados of [{ finalizada: true, chamadaAberta: true }, { chamadaAberta: false }]) {
+      const a = await aula(dados);
+      await assert.rejects(
+        aulasService.gravarPresencaComChamadaAberta(a.uuid, al.usuario.uuid),
+        /A chamada nao esta aberta\./,
+      );
+      assert.equal(await prisma.presenca.count({ where: { aulaUuid: a.uuid } }), 0);
+      assert.equal((await prisma.aula.findUniqueOrThrow({ where: { uuid: a.uuid } })).qtdPresenca, 0);
+    }
+  });
+
+  it("duas confirmacoes simultaneas do mesmo aluno: um 201 e um 409", async () => {
+    const a = await aula({ chamadaAberta: true });
+    const al = await aluno();
+    const corpo = { token: codigoDaChamada(a.uuid, agoraJanela()) };
+    const rs = await Promise.all([
+      chamar("POST", `/aulas/${a.uuid}/presenca`, { token: al.token, corpo }),
+      chamar("POST", `/aulas/${a.uuid}/presenca`, { token: al.token, corpo }),
+    ]);
+    assert.deepEqual(rs.map((r) => r.status).sort(), [201, 409]);
+    const dup = rs.find((r) => r.status === 409)!;
+    assert.match(JSON.stringify(dup.corpo), /Presenca ja registrada para esta aula\./);
+    assert.equal((await prisma.aula.findUniqueOrThrow({ where: { uuid: a.uuid } })).qtdPresenca, 1);
+  });
+
+  it("aberta e depois fechada -> presenca 409", async () => {
+    const adm = await admin();
+    const al = await aluno();
+    const a = await aula();
+    await chamar("POST", `/aulas/${a.uuid}/chamada/abrir`, { token: adm });
+    await chamar("POST", `/aulas/${a.uuid}/chamada/fechar`, { token: adm });
+    const r = await chamar("POST", `/aulas/${a.uuid}/presenca`, {
+      token: al.token,
+      corpo: { token: codigoDaChamada(a.uuid, agoraJanela()) },
+    });
+    assert.equal(r.status, 409);
+    assert.match(JSON.stringify(r.corpo), /A chamada nao esta aberta\./);
+  });
+
+  it("aula inexistente -> 404 em abrir e codigo", async () => {
+    const adm = await admin();
+    const id = "00000000-0000-4000-8000-000000000000";
+    assert.equal((await chamar("POST", `/aulas/${id}/chamada/abrir`, { token: adm })).status, 404);
+    assert.equal((await chamar("GET", `/aulas/${id}/chamada/codigo`, { token: adm })).status, 404);
+  });
+
+  it("codigo de 4+ janelas atras e rejeitado com 400 (vencido ou invalido)", async () => {
+    const al = await aluno();
+    const a = await aula({ chamadaAberta: true });
+    const r = await chamar("POST", `/aulas/${a.uuid}/presenca`, {
+      token: al.token,
+      corpo: { token: codigoDaChamada(a.uuid, agoraJanela() - 5) },
+    });
+    assert.equal(r.status, 400);
+    assert.match(JSON.stringify(r.corpo), /QR code invalido para esta aula\./);
+  });
+
+  it("token com mais de 64 caracteres -> 400", async () => {
+    const al = await aluno();
+    const a = await aula({ chamadaAberta: true });
+    const r = await chamar("POST", `/aulas/${a.uuid}/presenca`, { token: al.token, corpo: { token: "x".repeat(65) } });
+    assert.equal(r.status, 400);
+  });
+});

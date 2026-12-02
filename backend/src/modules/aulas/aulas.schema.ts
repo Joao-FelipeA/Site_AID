@@ -11,7 +11,7 @@ export const atualizarAulaSchema = z.object({
 export type AtualizarAulaInput = z.infer<typeof atualizarAulaSchema>;
 
 export const marcarPresencaSchema = z.object({
-  token: z.string().min(1, "token e obrigatorio."),
+  token: z.string().min(1, "token e obrigatorio.").max(64, "token invalido."),
 });
 export type MarcarPresencaInput = z.infer<typeof marcarPresencaSchema>;
 

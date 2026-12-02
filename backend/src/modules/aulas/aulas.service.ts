@@ -1,3 +1,4 @@
+import { Prisma } from "@prisma/client";
 import { prisma } from "../../lib/prisma";
 import { AppError } from "../../lib/appError";
 import { gerarTokenQrCode } from "../../lib/qrcode";
@@ -113,11 +114,30 @@ export async function marcarPresenca(
     throw new AppError(409, "Presenca ja registrada para esta aula.");
   }
 
-  return prisma.$transaction(async (tx) => {
-    const presenca = await tx.presenca.create({ data: { aulaUuid, usuarioUuid } });
-    await tx.aula.update({ where: { uuid: aulaUuid }, data: { qtdPresenca: { increment: 1 } } });
-    return presenca;
-  });
+  return gravarPresencaComChamadaAberta(aulaUuid, usuarioUuid);
+}
+
+/**
+ * Grava a presenca so se a aula continua aberta (nao finalizada e com chamada aberta) NO MOMENTO
+ * da gravacao. O update condicional trava a linha da aula, serializando com finalizar/fechar; se
+ * nao casar, tudo e desfeito. Violacao de unicidade vira 409 de presenca ja registrada.
+ */
+export async function gravarPresencaComChamadaAberta(aulaUuid: string, usuarioUuid: string) {
+  try {
+    return await prisma.$transaction(async (tx) => {
+      const { count } = await tx.aula.updateMany({
+        where: { uuid: aulaUuid, finalizada: false, chamadaAberta: true },
+        data: { qtdPresenca: { increment: 1 } },
+      });
+      if (count === 0) throw new AppError(409, "A chamada nao esta aberta.");
+      return tx.presenca.create({ data: { aulaUuid, usuarioUuid } });
+    });
+  } catch (erro) {
+    if (erro instanceof Prisma.PrismaClientKnownRequestError && erro.code === "P2002") {
+      throw new AppError(409, "Presenca ja registrada para esta aula.");
+    }
+    throw erro;
+  }
 }
 
 /**
