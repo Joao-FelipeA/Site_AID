@@ -1,6 +1,7 @@
 import { useEffect } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "../lib/auth";
+import Avatar from "./Avatar";
 import { Icone } from "./Icone";
 import { Marca } from "./Marca";
 
@@ -38,9 +39,17 @@ const MENU_ADMIN: Grupo[] = [
       ["Notícias", "newspaper", "/admin?aba=noticias"],
     ],
   },
+  { entradas: [["Meu perfil", "account_circle", "/perfil"]] },
 ];
 
-const MENU_ALUNO: Grupo[] = [{ entradas: [["Meu painel", "dashboard", "/dashboard"]] }];
+const MENU_ALUNO: Grupo[] = [
+  {
+    entradas: [
+      ["Meu painel", "dashboard", "/dashboard"],
+      ["Meu perfil", "account_circle", "/perfil"],
+    ],
+  },
+];
 
 const MENU_SITE: Grupo = {
   titulo: "Site",
@@ -109,6 +118,7 @@ export function Sidebar({ aberto, onFechar }: { aberto: boolean; onFechar: () =>
           ))}
         </nav>
         <div className="border-t border-cyan/15 p-4 flex items-center gap-3">
+          <Avatar tamanho="mini" />
           <span className="flex-1 min-w-0">
             <span className="block truncate text-sm text-ice">{usuario?.nome}</span>
             <span className="block text-xs text-gray-500">{usuario?.eAdmin ? "Administração" : "Aluno"}</span>

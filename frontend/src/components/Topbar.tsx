@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "../lib/auth";
+import Avatar from "./Avatar";
 import { Icone } from "./Icone";
 import { Marca } from "./Marca";
 
@@ -101,6 +102,16 @@ export function Topbar({ onAbrirMenu }: { onAbrirMenu: () => void }) {
       ) : (
         <span className="font-sub text-ice">Projeto AID</span>
       )}
+
+      <Link
+        to="/perfil"
+        aria-label="Meu perfil"
+        title={usuario?.nome}
+        className={`flex items-center gap-2 min-w-0 ${usuario?.eAdmin ? "" : "ml-auto"}`}
+      >
+        <Avatar tamanho="mini" />
+        <span className="hidden md:block max-w-[10rem] truncate text-sm text-ice">{usuario?.nome}</span>
+      </Link>
     </header>
   );
 }

@@ -181,6 +181,15 @@ armazenamento: o Supabase Storage (bucket **privado**), quando
 local (`UPLOAD_DIR`). **Sem o Supabase Storage, os arquivos podem se perder
 numa publicacao**, porque muita hospedagem apaga o disco a cada deploy.
 
+### Foto de perfil
+
+A foto usa o mesmo armazenamento acima. O envio (corpo binario, ate 5 MB) e
+reencodado com a biblioteca `sharp` (dependencia do backend) em dois WebP
+quadrados: `mini` (96 px) e `perfil` (512 px); os bytes originais e os
+metadados nunca sao guardados. Por enquanto so o proprio usuario ve a sua
+foto (nao ha rota para ver a de outro). Trocar ou remover a foto apaga os
+arquivos antigos, e arquivar ou excluir o usuario tambem apaga a foto.
+
 ## Endpoints principais
 
 | Metodo | Rota | Acesso | Descricao |
@@ -188,6 +197,10 @@ numa publicacao**, porque muita hospedagem apaga o disco a cada deploy.
 | POST | /auth/login | publico | login (RGM + senha) -> JWT |
 | POST | /auth/esqueci-senha | publico | solicita reset de senha via RGM (fica pendente pro admin resolver) |
 | GET | /usuarios/me | autenticado | perfil proprio |
+| PUT | /usuarios/me | autenticado | edita telefone, e-mail, curso e periodo; devolve o usuario completo |
+| GET | /usuarios/me/foto?tamanho=mini\|perfil | autenticado | a foto do proprio usuario (WebP); 404 se nao tem |
+| PUT | /usuarios/me/foto | autenticado | envia a foto (PNG, JPG ou WebP, ate 5 MB); responde `{ temFoto: true }` |
+| DELETE | /usuarios/me/foto | autenticado | remove a foto |
 | GET/POST | /usuarios | admin | listar / criar usuario |
 | GET/PUT/DELETE | /usuarios/:uuid | admin | detalhe / editar / remover |
 | PUT | /usuarios/:uuid/dias-aula | admin | trocar o dia de aula do aluno (recebe as 2 opcoes) |
