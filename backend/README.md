@@ -24,6 +24,11 @@ npm run prisma:seed   # cria o primeiro administrador
 npm run dev
 ```
 
+Variavel opcional `PRESENCA_SECRET`: segredo usado para assinar os codigos
+rotativos de presenca (QR). Se nao for definida, e derivado do `JWT_SECRET`.
+Nunca e enviado nem registrado em log; trocar o valor invalida os codigos
+em circulacao (eles duram so 20-40 s).
+
 O seed cria um admin padrao com RGM `0000000000` e senha `admin@0000`
 (ou os valores de `SEED_ADMIN_RGM`/`SEED_ADMIN_SENHA` se definidos).
 Login usa RGM + senha - o sistema nao tem campo de email. Troque a
