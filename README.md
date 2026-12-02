@@ -137,6 +137,22 @@ navegador), pesquisa, turmas, datas sem aula e exportacao em JSON. Na aula
 planejada, "Abrir presenca desta data" cria (ou reaproveita) a aula de
 presenca por QR code daquele dia.
 
+## Foto de perfil e "Meu perfil"
+
+Cada usuario logado (aluno ou admin) tem a pagina `/perfil` ("Meu perfil" no
+menu): trocar ou remover a foto e editar telefone, e-mail, curso e periodo
+(nome e RGM so aparecem). A miniatura aparece ao lado do nome no menu lateral
+e na barra do topo.
+
+- Rotas: `GET /usuarios/me/foto?tamanho=mini|perfil`, `PUT /usuarios/me/foto`,
+  `DELETE /usuarios/me/foto` e `PUT /usuarios/me` (dados de contato).
+- Limites: PNG, JPG ou WebP de ate 5 MB. O servidor reencoda a imagem em WebP
+  quadrado (96 px para a miniatura e 512 px para a pagina) e descarta o
+  original e os metadados.
+- Privacidade: por enquanto so o proprio usuario ve a sua foto.
+- Depende do pacote `sharp` no backend (processamento da imagem).
+- A foto e apagada quando o usuario e arquivado e quando e excluido.
+
 ## Seguranca
 
 - Doacoes (exceto o registro publico) e a leitura de aulas sao so de admin.

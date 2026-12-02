@@ -14,9 +14,10 @@ import {
   OcupacaoPorHorario,
   ResultadoAlocacaoRobotica,
 } from "../../services/alocacaoRobotica";
-import { removerArquivo } from "../planejamento/armazenamento";
+import { lerArquivo, removerArquivo, salvarArquivo } from "../planejamento/armazenamento";
+import { chavesDaFoto, novaChaveDeFoto, processarFoto } from "./foto";
 import { transacao, Tx } from "../planejamento/semestres.service";
-import { contatoPlanilhaSchema, CriarUsuarioInput, AtualizarUsuarioInput } from "./usuarios.schema";
+import { contatoPlanilhaSchema, CriarUsuarioInput, AtualizarUsuarioInput, AtualizarPerfilInput } from "./usuarios.schema";
 
 type ClientOuTx = PrismaClient | Prisma.TransactionClient;
 
@@ -172,8 +173,86 @@ export async function alterarSenhaPropria(uuid: string, senhaAtual: string, nova
   });
 }
 
-export function deletarUsuario(uuid: string) {
-  return prisma.usuario.delete({ where: { uuid } });
+/** Ponto de troca para os testes simularem falha no armazenamento (os exports do modulo nao sao mockaveis). */
+export const gravadorDeFoto = { salvar: salvarArquivo };
+
+/** Apaga as duas copias (mini e perfil) de cada foto; falha ao apagar nao interrompe (ver removerArquivo). */
+async function removerFotos(bases: string[]): Promise<void> {
+  await Promise.all(bases.flatMap((base) => Object.values(chavesDaFoto(base))).map(removerArquivo));
+}
+
+export async function deletarUsuario(uuid: string) {
+  const excluido = await prisma.usuario.delete({ where: { uuid } });
+  if (excluido.fotoChave) await removerFotos([excluido.fotoChave]);
+  return excluido;
+}
+
+/**
+ * Contato do proprio aluno; nome, RGM e perfil de administrador so o admin muda.
+ * Conta arquivada ainda pode editar o proprio contato (ela consegue entrar; so
+ * foto, vaga e presenca ficam bloqueadas).
+ */
+export function atualizarPerfilProprio(uuid: string, dados: AtualizarPerfilInput) {
+  const data: Prisma.UsuarioUpdateInput = {};
+  if (dados.telefone !== undefined) data.telefone = dados.telefone;
+  if (dados.email !== undefined) data.email = dados.email;
+  if (dados.curso !== undefined) data.curso = dados.curso;
+  if (dados.periodo !== undefined) data.periodo = dados.periodo;
+  return prisma.usuario.update({ where: { uuid }, data });
+}
+
+/**
+ * Processa, grava as duas copias novas, aponta o registro para elas e so entao
+ * apaga as antigas. Se algo falhar antes de apontar, o registro e os arquivos
+ * antigos ficam como estavam.
+ */
+export async function trocarFoto(uuid: string, bytes: Buffer): Promise<void> {
+  const usuario = await prisma.usuario.findUniqueOrThrow({
+    where: { uuid },
+    select: { arquivado: true, fotoChave: true },
+  });
+  if (usuario.arquivado) throw new AppError(403, "Conta arquivada: nao e possivel alterar a foto.");
+
+  const { mini, perfil } = await processarFoto(bytes);
+  const base = novaChaveDeFoto();
+  const chaves = chavesDaFoto(base);
+  try {
+    await gravadorDeFoto.salvar(chaves.mini, mini);
+    await gravadorDeFoto.salvar(chaves.perfil, perfil);
+  } catch (erro) {
+    await removerFotos([base]);
+    throw erro;
+  }
+
+  let trocou = 0;
+  try {
+    // Condicional: um PUT concorrente (ou arquivamento) que mexeu na foto no meio nao e sobrescrito as cegas.
+    ({ count: trocou } = await prisma.usuario.updateMany({
+      where: { uuid, arquivado: false, fotoChave: usuario.fotoChave },
+      data: { fotoChave: base },
+    }));
+  } catch (erro) {
+    await removerFotos([base]);
+    throw erro;
+  }
+  if (trocou === 0) {
+    await removerFotos([base]);
+    throw new AppError(409, "A foto mudou durante o envio. Tente de novo.");
+  }
+  if (usuario.fotoChave) await removerFotos([usuario.fotoChave]);
+}
+
+export async function lerFoto(uuid: string, tamanho: "mini" | "perfil"): Promise<Buffer> {
+  const usuario = await prisma.usuario.findUniqueOrThrow({ where: { uuid }, select: { fotoChave: true } });
+  if (!usuario.fotoChave) throw new AppError(404, "Foto nao encontrada.");
+  return lerArquivo(chavesDaFoto(usuario.fotoChave)[tamanho]);
+}
+
+export async function apagarFoto(uuid: string): Promise<void> {
+  const usuario = await prisma.usuario.findUniqueOrThrow({ where: { uuid }, select: { fotoChave: true } });
+  if (!usuario.fotoChave) return;
+  const { count } = await prisma.usuario.updateMany({ where: { uuid, fotoChave: usuario.fotoChave }, data: { fotoChave: null } });
+  if (count > 0) await removerFotos([usuario.fotoChave]);
 }
 
 /**
@@ -284,6 +363,9 @@ export async function substituirRobotica(uuid: string, interesse: boolean, horar
  * (removerArquivo) so depois que a transacao confirmar.
  */
 export async function arquivarUsuarios(tx: Tx, uuids: string[], chavesDeFoto: string[]): Promise<number> {
+  // Trava as linhas antes de ler a foto: um envio concorrente espera o commit e
+  // nao troca a fotoChave entre a leitura e o UPDATE (a chave apagada e a que estava la).
+  await tx.$queryRaw`SELECT uuid FROM usuario WHERE uuid = ANY(${uuids}::text[]) FOR UPDATE`;
   const alvos = await tx.usuario.findMany({
     where: { uuid: { in: uuids }, eAdmin: false, arquivado: false },
     select: { uuid: true, fotoChave: true },
@@ -316,7 +398,7 @@ export async function arquivarUsuario(uuid: string) {
   if (alvo.eAdmin) throw new AppError(400, "Administrador nao pode ser arquivado.");
   const fotos: string[] = [];
   await transacao((tx) => arquivarUsuarios(tx, [uuid], fotos));
-  await Promise.all(fotos.map(removerArquivo));
+  await removerFotos(fotos);
   return prisma.usuario.findUniqueOrThrow({ where: { uuid } });
 }
 
@@ -332,7 +414,7 @@ export async function encerrarTurma(): Promise<number> {
     const ativos = await tx.usuario.findMany({ where: { eAdmin: false, arquivado: false }, select: { uuid: true } });
     return arquivarUsuarios(tx, ativos.map((a) => a.uuid), fotos);
   });
-  await Promise.all(fotos.map(removerArquivo));
+  await removerFotos(fotos);
   return total;
 }
 
@@ -719,7 +801,7 @@ export async function aplicarImportacao(
     };
   });
 
-  await Promise.all(fotos.map(removerArquivo));
+  await removerFotos(fotos);
   return resultado;
 }
 

@@ -5,6 +5,7 @@ import { Noticia } from "./pages/Noticia";
 import { Login } from "./pages/Login";
 import { TrocarSenha } from "./pages/TrocarSenha";
 import { Dashboard } from "./pages/Dashboard";
+import { Perfil } from "./pages/Perfil";
 import { PresencaConfirmar } from "./pages/PresencaConfirmar";
 import { PresencaConfirmarRobotica } from "./pages/PresencaConfirmarRobotica";
 import { Doacao } from "./pages/Doacao";
@@ -29,6 +30,7 @@ export function App() {
 
       <Route element={<ProtectedRoute />}>
         <Route path="/dashboard" element={<Dashboard />} />
+        <Route path="/perfil" element={<Perfil />} />
         <Route path="/presenca-confirmar" element={<PresencaConfirmar />} />
         <Route path="/presenca-confirmar-robotica" element={<PresencaConfirmarRobotica />} />
 

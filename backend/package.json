@@ -3,6 +3,9 @@
   "version": "1.0.0",
   "description": "Backend do Projeto AID - gestao de usuarios, aulas/presenca e doacoes",
   "main": "dist/server.js",
+  "engines": {
+    "node": "22.x"
+  },
   "scripts": {
     "dev": "tsx watch src/server.ts",
     "postinstall": "prisma generate",
@@ -29,6 +32,7 @@
     "googleapis": "^144.0.0",
     "jsonwebtoken": "^9.0.2",
     "qrcode": "^1.5.4",
+    "sharp": "^0.35.6",
     "uuid": "^9.0.1",
     "zod": "^3.23.8"
   },

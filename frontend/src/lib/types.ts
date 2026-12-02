@@ -51,6 +51,8 @@ export interface Usuario {
   email: string | null;
   curso: string | null;
   periodo: string | null;
+  /** Se o usuario tem foto de perfil (a foto em si vem de /usuarios/me/foto). */
+  temFoto: boolean;
   dtaCriacao: string;
   dtaAtualizacao: string;
   /** Vem de /usuarios/me e da lista do admin. */

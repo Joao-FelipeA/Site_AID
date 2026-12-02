@@ -146,6 +146,46 @@ export async function baixarArquivo(caminho: string, nome: string, baixar: boole
   setTimeout(() => URL.revokeObjectURL(url), 60_000);
 }
 
+/**
+ * Foto do usuario logado. `versao` entra na URL so para o cache do navegador:
+ * use `${uuid}:${dtaAtualizacao}`, unico por usuario e por versao da foto.
+ * Devolve null quando nao ha foto.
+ */
+export async function buscarFoto(tamanho: "mini" | "perfil", versao: string): Promise<Blob | null> {
+  const resposta = await fetch(
+    `${API_BASE_URL}/usuarios/me/foto?tamanho=${tamanho}&v=${encodeURIComponent(versao)}`,
+    { headers: { Authorization: `Bearer ${getToken()}` } },
+  );
+  if (resposta.status === 404) return null;
+  if (!resposta.ok) {
+    const corpo = await resposta.json().catch(() => null);
+    throw new ApiError(resposta.status, corpo?.erro ?? `Erro ${resposta.status}`);
+  }
+  return resposta.blob();
+}
+
+/** Envia a foto crua (nunca como JSON). */
+export async function enviarFoto(arquivo: File): Promise<void> {
+  await apiFetch<{ temFoto: boolean }>("/usuarios/me/foto", {
+    method: "PUT",
+    headers: { "Content-Type": "application/octet-stream" },
+    body: arquivo,
+  });
+}
+
+export async function removerFoto(): Promise<void> {
+  await apiFetch<void>("/usuarios/me/foto", { method: "DELETE" });
+}
+
+export function atualizarPerfil(dados: {
+  telefone?: string;
+  email?: string;
+  curso?: string;
+  periodo?: string;
+}): Promise<Usuario> {
+  return apiFetch<Usuario>("/usuarios/me", { method: "PUT", body: JSON.stringify(dados) });
+}
+
 export const api = {
   get: <T>(caminho: string) => apiFetch<T>(caminho, { method: "GET" }),
   post: <T>(caminho: string, body?: unknown) =>
