@@ -1,0 +1,162 @@
+import { describe, it } from "node:test";
+import assert from "node:assert/strict";
+import { chamar, criarConta, usarServidor } from "./helpers";
+import { prisma } from "../src/lib/prisma";
+import { codigoDaChamada, janelaDe } from "../src/lib/presencaCodigo";
+import * as aulasService from "../src/modules/aulas/aulas.service";
+
+usarServidor();
+
+async function admin() {
+  return (await criarConta({ eAdmin: true })).token;
+}
+
+async function aluno(diaAula: "TERCA" | "QUARTA" = "TERCA", arquivado = false) {
+  const c = await criarConta();
+  await prisma.usuario.update({ where: { uuid: c.usuario.uuid }, data: { diaAula, arquivado } });
+  return c;
+}
+
+let n = 0;
+async function aula(dados: { finalizada?: boolean; chamadaAberta?: boolean } = {}) {
+  n += 1;
+  return prisma.aula.create({
+    data: { dataAula: new Date(), diaAula: "TERCA", qrCodePresenca: `qr-ch-${Date.now()}-${n}`, ...dados },
+  });
+}
+
+const agoraJanela = () => janelaDe(Date.now());
+
+describe("chamada: abrir e fechar", () => {
+  it("so admin; abrir e idempotente; fechar", async () => {
+    const adm = await admin();
+    const al = await aluno();
+    const a = await aula();
+    assert.equal((await chamar("POST", `/aulas/${a.uuid}/chamada/abrir`, { token: al.token })).status, 403);
+    const r1 = await chamar("POST", `/aulas/${a.uuid}/chamada/abrir`, { token: adm });
+    assert.equal(r1.status, 200);
+    assert.equal(r1.corpo.chamadaAberta, true);
+    assert.equal((await chamar("POST", `/aulas/${a.uuid}/chamada/abrir`, { token: adm })).corpo.chamadaAberta, true);
+    assert.equal((await chamar("POST", `/aulas/${a.uuid}/chamada/fechar`, { token: al.token })).status, 403);
+    const f = await chamar("POST", `/aulas/${a.uuid}/chamada/fechar`, { token: adm });
+    assert.equal(f.status, 200);
+    assert.equal(f.corpo.chamadaAberta, false);
+  });
+
+  it("abrir em aula finalizada -> 409", async () => {
+    const adm = await admin();
+    const a = await aula({ finalizada: true });
+    const r = await chamar("POST", `/aulas/${a.uuid}/chamada/abrir`, { token: adm });
+    assert.equal(r.status, 409);
+    assert.match(JSON.stringify(r.corpo), /Aula ja finalizada nao pode abrir chamada\./);
+  });
+
+  it("finalizar fecha a chamada", async () => {
+    const adm = await admin();
+    const a = await aula({ chamadaAberta: true });
+    assert.equal((await chamar("POST", `/aulas/${a.uuid}/finalizar`, { token: adm })).status, 200);
+    assert.equal((await prisma.aula.findUniqueOrThrow({ where: { uuid: a.uuid } })).chamadaAberta, false);
+  });
+});
+
+describe("chamada: codigo", () => {
+  it("so com chamada aberta, so admin", async () => {
+    const adm = await admin();
+    const al = await aluno();
+    const a = await aula();
+    const caminho = `/aulas/${a.uuid}/chamada/codigo`;
+    const fechada = await chamar("GET", caminho, { token: adm });
+    assert.equal(fechada.status, 409);
+    assert.match(JSON.stringify(fechada.corpo), /A chamada nao esta aberta\./);
+    await chamar("POST", `/aulas/${a.uuid}/chamada/abrir`, { token: adm });
+    const r = await chamar("GET", caminho, { token: adm });
+    assert.equal(r.status, 200);
+    assert.equal(r.corpo.aberta, true);
+    assert.equal(r.corpo.janelaSegundos, 20);
+    assert.equal(r.corpo.presentes, 0);
+    assert.ok(r.corpo.url.includes(`/presenca-confirmar?aula=${a.uuid}&token=`));
+    assert.ok(new Date(r.corpo.expiraEm).getTime() > new Date(r.corpo.agora).getTime());
+    assert.equal((await chamar("GET", caminho, { token: al.token })).status, 403);
+    assert.equal((await chamar("GET", caminho)).status, 401);
+  });
+
+  it("aula finalizada -> 409", async () => {
+    const adm = await admin();
+    const a = await aula({ finalizada: true, chamadaAberta: true });
+    assert.equal((await chamar("GET", `/aulas/${a.uuid}/chamada/codigo`, { token: adm })).status, 409);
+  });
+
+  it("contagem de presentes acompanha as presencas", async () => {
+    const adm = await admin();
+    const a = await aula({ chamadaAberta: true });
+    const al = await aluno();
+    const cod = await chamar("GET", `/aulas/${a.uuid}/chamada/codigo`, { token: adm });
+    const token = new URL(cod.corpo.url).searchParams.get("token");
+    assert.equal((await chamar("POST", `/aulas/${a.uuid}/presenca`, { token: al.token, corpo: { token } })).status, 201);
+    assert.equal((await chamar("GET", `/aulas/${a.uuid}/chamada/codigo`, { token: adm })).corpo.presentes, 1);
+  });
+});
+
+describe("chamada: presenca", () => {
+  it("com o codigo da tela: 201, repetir 409, outro dia 403, arquivada 403", async () => {
+    const a = await aula({ chamadaAberta: true });
+    const codigo = codigoDaChamada(a.uuid, agoraJanela());
+    const al = await aluno();
+    const ok = await chamar("POST", `/aulas/${a.uuid}/presenca`, { token: al.token, corpo: { token: codigo } });
+    assert.equal(ok.status, 201);
+    const dup = await chamar("POST", `/aulas/${a.uuid}/presenca`, { token: al.token, corpo: { token: codigo } });
+    assert.equal(dup.status, 409);
+    assert.match(JSON.stringify(dup.corpo), /Presenca ja registrada/);
+    const outro = await aluno("QUARTA");
+    assert.equal((await chamar("POST", `/aulas/${a.uuid}/presenca`, { token: outro.token, corpo: { token: codigo } })).status, 403);
+    const arq = await aluno("TERCA", true);
+    assert.equal((await chamar("POST", `/aulas/${a.uuid}/presenca`, { token: arq.token, corpo: { token: codigo } })).status, 403);
+  });
+
+  it("chamada fechada -> 409; vencido -> 400; outra aula -> 400", async () => {
+    const al = await aluno();
+    const fechada = await aula();
+    const r = await chamar("POST", `/aulas/${fechada.uuid}/presenca`, {
+      token: al.token,
+      corpo: { token: codigoDaChamada(fechada.uuid, agoraJanela()) },
+    });
+    assert.equal(r.status, 409);
+    assert.match(JSON.stringify(r.corpo), /A chamada nao esta aberta\./);
+
+    const aberta = await aula({ chamadaAberta: true });
+    const venc = await chamar("POST", `/aulas/${aberta.uuid}/presenca`, {
+      token: al.token,
+      corpo: { token: codigoDaChamada(aberta.uuid, agoraJanela() - 2) },
+    });
+    assert.equal(venc.status, 400);
+    assert.match(JSON.stringify(venc.corpo), /QR vencido\. Escaneie o QR da tela de novo\./);
+
+    const inv = await chamar("POST", `/aulas/${aberta.uuid}/presenca`, {
+      token: al.token,
+      corpo: { token: codigoDaChamada(fechada.uuid, agoraJanela()) },
+    });
+    assert.equal(inv.status, 400);
+    assert.match(JSON.stringify(inv.corpo), /QR code invalido para esta aula\./);
+  });
+
+  it("servico aceita agoraMs injetado (expiracao deterministica)", async () => {
+    const a = await aula({ chamadaAberta: true });
+    const al = await aluno();
+    const t0 = Date.UTC(2027, 0, 1, 12, 0, 0);
+    const codigo = codigoDaChamada(a.uuid, janelaDe(t0));
+    await assert.rejects(aulasService.marcarPresenca(a.uuid, al.usuario.uuid, codigo, t0 + 60_000), /QR vencido/);
+    const p = await aulasService.marcarPresenca(a.uuid, al.usuario.uuid, codigo, t0 + 25_000);
+    assert.equal(p.usuarioUuid, al.usuario.uuid);
+  });
+
+  it("limite: 21a tentativa do mesmo aluno no minuto -> 429", async () => {
+    const a = await aula({ chamadaAberta: true });
+    const al = await aluno();
+    for (let i = 0; i < 20; i++) {
+      const r = await chamar("POST", `/aulas/${a.uuid}/presenca`, { token: al.token, corpo: { token: "lixo" } });
+      assert.equal(r.status, 400);
+    }
+    const r = await chamar("POST", `/aulas/${a.uuid}/presenca`, { token: al.token, corpo: { token: "lixo" } });
+    assert.equal(r.status, 429);
+  });
+});

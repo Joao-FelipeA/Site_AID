@@ -1,3 +1,4 @@
+import { codigoDaChamada, janelaDe } from "../src/lib/presencaCodigo";
 import { describe, it, before, beforeEach } from "node:test";
 import assert from "node:assert/strict";
 import ExcelJS from "exceljs";
@@ -37,7 +38,7 @@ async function alunoMatriculado(nome = "Aluno Arq") {
 async function aulaDeTerca(finalizada = false) {
   n += 1;
   return prisma.aula.create({
-    data: { dataAula: new Date(), diaAula: "TERCA", qrCodePresenca: `qr-arq-${Date.now()}-${n}`, finalizada },
+    data: { dataAula: new Date(), diaAula: "TERCA", qrCodePresenca: `qr-arq-${Date.now()}-${n}`, finalizada, chamadaAberta: true },
   });
 }
 
@@ -94,7 +95,7 @@ describe("arquivamento de contas", () => {
     assert.equal(me.status, 200);
     assert.equal(me.corpo.arquivado, true);
 
-    const p = await chamar("POST", `/aulas/${aula.uuid}/presenca`, { token: a.token, corpo: { token: aula.qrCodePresenca } });
+    const p = await chamar("POST", `/aulas/${aula.uuid}/presenca`, { token: a.token, corpo: { token: codigoDaChamada(aula.uuid, janelaDe(Date.now())) } });
     assert.equal(p.status, 403);
     assert.match(p.corpo.message ?? p.corpo.mensagem ?? p.corpo.erro ?? JSON.stringify(p.corpo), /arquivada/);
     const pa = await chamar("PUT", `/aulas/${aula.uuid}/presenca-admin`, {
