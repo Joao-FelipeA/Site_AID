@@ -1,7 +1,18 @@
-import { Prisma, StatusInscricao } from "@prisma/client";
+import { DiaSemana, HorarioRobotica, Prisma, StatusInscricao } from "@prisma/client";
 import { prisma } from "../../lib/prisma";
 import { AppError } from "../../lib/appError";
 import { criarLimitador } from "../../lib/limitador";
+import { env } from "../../config/env";
+import { gerarSenhaTemporaria, hashSenha } from "../../lib/senha";
+import { alocarDias } from "../../services/alocacaoDias";
+import { alocarHorariosRobotica } from "../../services/alocacaoRobotica";
+import { transacao } from "../planejamento/semestres.service";
+import {
+  dadosDoResultadoAlocacao,
+  dadosDoResultadoRobotica,
+  obterOcupacaoAtual,
+  obterOcupacaoRoboticaAtual,
+} from "../usuarios/usuarios.service";
 import type { NovaInscricaoInput } from "./inscricoes.schema";
 
 /** Teto de pendentes; objeto mutavel so para os testes poderem reduzi-lo. */
@@ -142,4 +153,216 @@ export async function recusar(uuids: string[]): Promise<number> {
 export async function excluir(uuid: string): Promise<void> {
   const r = await prisma.inscricao.deleteMany({ where: { uuid } });
   if (r.count === 0) throw new AppError(404, "Inscricao nao encontrada.");
+}
+
+export interface InscricaoAprovada {
+  uuid: string;
+  nome: string;
+  rgm: string;
+  telefone: string;
+  tipo: "criada" | "reativada";
+  diaAula: DiaSemana | null;
+  horarioRobotica: HorarioRobotica | null;
+  avisoRobotica?: string;
+  /** Existe so nesta resposta: nunca e gravada em claro nem registrada em log. */
+  senhaTemporaria?: string;
+}
+
+export interface InscricaoIgnorada {
+  uuid: string;
+  motivo: "conta ativa" | "sem vaga" | "nao encontrada" | "ja decidida";
+}
+
+export interface ResultadoAprovacao {
+  aprovadas: InscricaoAprovada[];
+  ignoradas: InscricaoIgnorada[];
+}
+
+/** Pontos de troca para os testes simularem falha/corrida no meio da aprovacao. */
+export const ganchosAprovacao: { antesDeCriarConta?: (rgm: string) => Promise<void> | void } = {};
+
+// Serializa as aprovacoes: leituras de ocupacao e criacao de contas nao se cruzam entre lotes.
+const TRAVA_APROVACAO = 7_301_002;
+const TENTATIVAS_APROVACAO = 3;
+
+const SEM_ROBOTICA = {
+  interesseRobotica: false,
+  horarioRoboticaPedido: null,
+  horarioRobotica: null,
+  origemHorarioRobotica: null,
+};
+const AVISO_ROBOTICA = "Sem vaga de robotica: aprovado sem robotica.";
+
+const vazioParaNulo = (v: string): string | null => (v.trim() === "" ? null : v);
+
+type SenhasPreparadas = Map<string, { senhaTemporaria: string; hash: string }>;
+
+/**
+ * Aprova inscricoes pela ordem de chegada, tudo numa transacao. Cria a conta
+ * (senha temporaria), reativa a arquivada ou ignora (conta ativa, sem vaga,
+ * inexistente, ja decidida). Os hashes saem antes da transacao (bcrypt e lento).
+ */
+export async function aprovar(uuids: string[]): Promise<ResultadoAprovacao> {
+  await limparDecididasAntigas();
+  const unicos = [...new Set(uuids)];
+
+  const pendentes = await prisma.inscricao.findMany({
+    where: { uuid: { in: unicos }, status: StatusInscricao.PENDENTE },
+    select: { uuid: true, rgm: true },
+  });
+  const comConta = new Set(
+    (await prisma.usuario.findMany({ where: { rgm: { in: pendentes.map((p) => p.rgm) } }, select: { rgm: true } })).map(
+      (u) => u.rgm,
+    ),
+  );
+  const senhas: SenhasPreparadas = new Map(
+    await Promise.all(
+      pendentes
+        .filter((p) => !comConta.has(p.rgm))
+        .map(async (p) => {
+          const senhaTemporaria = gerarSenhaTemporaria();
+          return [p.uuid, { senhaTemporaria, hash: await hashSenha(senhaTemporaria) }] as const;
+        }),
+    ),
+  );
+
+  for (let tentativa = 1; ; tentativa++) {
+    try {
+      return await transacao((tx) => aprovarNaTransacao(tx, unicos, senhas));
+    } catch (e) {
+      // Outra via criou o mesmo RGM no meio: refaz, e a segunda passada a ve como conta ativa.
+      const corrida = e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2002";
+      if (!corrida || tentativa >= TENTATIVAS_APROVACAO) throw e;
+    }
+  }
+}
+
+async function aprovarNaTransacao(
+  tx: Prisma.TransactionClient,
+  unicos: string[],
+  senhas: SenhasPreparadas,
+): Promise<ResultadoAprovacao> {
+  await tx.$executeRaw`SELECT pg_advisory_xact_lock(${TRAVA_APROVACAO})`;
+
+  const linhas = await tx.inscricao.findMany({
+    where: { uuid: { in: unicos } },
+    orderBy: [{ dtaCriacao: "asc" }, { uuid: "asc" }],
+  });
+  const achadas = new Set(linhas.map((l) => l.uuid));
+  const aprovadas: InscricaoAprovada[] = [];
+  const ignoradas: InscricaoIgnorada[] = unicos
+    .filter((u) => !achadas.has(u))
+    .map((uuid) => ({ uuid, motivo: "nao encontrada" as const }));
+
+  const contas = new Map(
+    (await tx.usuario.findMany({ where: { rgm: { in: linhas.map((l) => l.rgm) } } })).map((u) => [u.rgm, u]),
+  );
+  const ocupacaoDias = await obterOcupacaoAtual(tx);
+  const ocupacaoRobotica = await obterOcupacaoRoboticaAtual(tx);
+
+  for (const l of linhas) {
+    if (l.status !== StatusInscricao.PENDENTE) {
+      ignoradas.push({ uuid: l.uuid, motivo: "ja decidida" });
+      continue;
+    }
+    const existente = contas.get(l.rgm);
+    if (existente && !existente.arquivado) {
+      ignoradas.push({ uuid: l.uuid, motivo: "conta ativa" });
+      continue;
+    }
+
+    const dia = alocarDias(
+      [{ chave: l.uuid, diaPedido1: l.diaPedido1, diaPedido2: l.diaPedido2 }],
+      ocupacaoDias,
+      env.capacidadeMaximaPorDia,
+    ).resultados[0];
+    if (!dia.diaAula) {
+      ignoradas.push({ uuid: l.uuid, motivo: "sem vaga" });
+      continue;
+    }
+
+    let dadosRobotica: ReturnType<typeof dadosDoResultadoRobotica> | typeof SEM_ROBOTICA = SEM_ROBOTICA;
+    let avisoRobotica: string | undefined;
+    if (l.interesseRobotica && l.horarioRoboticaPedido) {
+      const r = alocarHorariosRobotica(
+        [{ chave: l.uuid, horarioPedido: l.horarioRoboticaPedido }],
+        ocupacaoRobotica,
+        env.capacidadeMaximaRobotica,
+      ).resultados[0];
+      if (r.horario) dadosRobotica = dadosDoResultadoRobotica(r);
+      else avisoRobotica = AVISO_ROBOTICA;
+    }
+
+    // Reivindica a inscricao: quem perder a corrida ve count 0 e nao cria nada.
+    const decidida = await tx.inscricao.updateMany({
+      where: { uuid: l.uuid, status: StatusInscricao.PENDENTE },
+      data: { status: StatusInscricao.APROVADA, dtaDecisao: new Date() },
+    });
+    if (decidida.count === 0) {
+      ignoradas.push({ uuid: l.uuid, motivo: "ja decidida" });
+      continue;
+    }
+
+    const dadosAlocacao = { ...dadosDoResultadoAlocacao(dia), ...dadosRobotica };
+    let usuarioUuid: string;
+    let senhaTemporaria: string | undefined;
+    if (existente) {
+      await tx.usuario.update({
+        where: { uuid: existente.uuid },
+        data: {
+          ...dadosAlocacao,
+          arquivado: false,
+          arquivadoEm: null,
+          faltasDesde: new Date(),
+          // So preenche o que esta vazio: o que a conta ja tem prevalece.
+          ...(!existente.telefone && l.telefone ? { telefone: l.telefone } : {}),
+          ...(!existente.email && l.email ? { email: l.email } : {}),
+          ...(!existente.curso && l.curso ? { curso: l.curso } : {}),
+          ...(!existente.periodo && l.periodo ? { periodo: l.periodo } : {}),
+        },
+      });
+      usuarioUuid = existente.uuid;
+    } else {
+      let senha = senhas.get(l.uuid);
+      if (!senha) {
+        const temporaria = gerarSenhaTemporaria();
+        senha = { senhaTemporaria: temporaria, hash: await hashSenha(temporaria) };
+      }
+      await ganchosAprovacao.antesDeCriarConta?.(l.rgm);
+      const criado = await tx.usuario.create({
+        data: {
+          nome: l.nome,
+          rgm: l.rgm,
+          senha: senha.hash,
+          senhaAlterada: false,
+          telefone: vazioParaNulo(l.telefone),
+          email: vazioParaNulo(l.email),
+          curso: vazioParaNulo(l.curso),
+          periodo: vazioParaNulo(l.periodo),
+          ...dadosAlocacao,
+        },
+      });
+      usuarioUuid = criado.uuid;
+      senhaTemporaria = senha.senhaTemporaria;
+    }
+    await tx.inscricao.update({ where: { uuid: l.uuid }, data: { usuarioUuid } });
+
+    ocupacaoDias[dia.diaAula] += 1;
+    const horario = dadosRobotica.horarioRobotica;
+    if (horario) ocupacaoRobotica[horario] += 1;
+
+    aprovadas.push({
+      uuid: l.uuid,
+      nome: l.nome,
+      rgm: l.rgm,
+      telefone: l.telefone,
+      tipo: existente ? "reativada" : "criada",
+      diaAula: dia.diaAula,
+      horarioRobotica: horario,
+      ...(avisoRobotica ? { avisoRobotica } : {}),
+      ...(senhaTemporaria ? { senhaTemporaria } : {}),
+    });
+  }
+
+  return { aprovadas, ignoradas };
 }

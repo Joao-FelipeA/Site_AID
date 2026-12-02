@@ -2,12 +2,14 @@ import { describe, it, before, beforeEach, afterEach } from "node:test";
 import assert from "node:assert/strict";
 import { chamar, criarConta, usarServidor } from "./helpers";
 import { prisma } from "../src/lib/prisma";
+import { env } from "../src/config/env";
 import {
   limparDecididasAntigas,
   limitesInscricao,
   reiniciarLimitadorInscricoes,
   consumirEnvio,
   verificarEnvio,
+  ganchosAprovacao,
 } from "../src/modules/inscricoes/inscricoes.service";
 
 usarServidor();
@@ -301,5 +303,350 @@ describe("inscricoes admin", () => {
     await nova("velha2", { status: "RECUSADA", dtaDecisao: atras(200) });
     await chamar("GET", `${A}?status=RECUSADA`, { token: admin });
     assert.equal(await prisma.inscricao.count({ where: { rgm: "velha2" } }), 0);
+  });
+});
+
+describe("aprovacao em lote", () => {
+  const AP = `${A}/aprovar`;
+  const aprovar = (uuids: string[], token: string | null = admin) =>
+    chamar("POST", AP, { token: token ?? undefined, corpo: { uuids } });
+  let n = 0;
+  const rg = () => `T3${Date.now()}${++n}`;
+  const limparContas = () => prisma.usuario.deleteMany({ where: { rgm: { startsWith: "T3" } } });
+
+  /** Ocupa `qtd` vagas de aula com contas ativas. */
+  async function ocupar(dia: "SEGUNDA" | "TERCA" | "QUARTA" | "QUINTA" | "SEXTA", qtd: number) {
+    await prisma.usuario.createMany({
+      data: Array.from({ length: qtd }, () => ({ nome: "Ocupa", rgm: rg(), senha: "x", diaAula: dia })),
+    });
+  }
+  async function ocuparRobotica(h: "H13" | "H14" | "H15" | "H16", qtd: number) {
+    await prisma.usuario.createMany({
+      data: Array.from({ length: qtd }, () => ({ nome: "Ocupa", rgm: rg(), senha: "x", horarioRobotica: h })),
+    });
+  }
+  const lotar = async (exceto: Record<string, number> = {}) => {
+    for (const d of ["SEGUNDA", "TERCA", "QUARTA", "QUINTA", "SEXTA"] as const) {
+      await ocupar(d, env.capacidadeMaximaPorDia - (exceto[d] ?? 0));
+    }
+  };
+
+  beforeEach(async () => {
+    ganchosAprovacao.antesDeCriarConta = undefined;
+    await limparContas();
+  });
+  afterEach(() => {
+    ganchosAprovacao.antesDeCriarConta = undefined;
+  });
+
+  it("so admin; sem token 401; validacao 400 (vazio e mais de 200)", async () => {
+    assert.equal((await aprovar([], admin)).status, 400);
+    assert.equal((await aprovar(Array.from({ length: 201 }, (_, i) => `u${i}`), admin)).status, 400);
+    assert.equal((await aprovar(["x"], aluno)).status, 403);
+    assert.equal((await aprovar(["x"], null)).status, 401);
+  });
+
+  it("cria conta com senha temporaria que faz login, copia dados e marca a inscricao", async () => {
+    const rgm = rg();
+    const i = await nova(rgm, {
+      nome: "Ana Nova",
+      telefone: "(83) 9 1111-2222",
+      email: "ana@x.com",
+      curso: "ADS",
+      periodo: "2",
+      diaPedido1: "QUARTA",
+      diaPedido2: "QUINTA",
+      interesseRobotica: true,
+      horarioRoboticaPedido: "H14",
+    });
+    const r = await aprovar([i.uuid]);
+    assert.equal(r.status, 200, JSON.stringify(r.corpo));
+    assert.equal(r.headers.get("cache-control"), "no-store");
+    assert.deepEqual(r.corpo.ignoradas, []);
+    assert.equal(r.corpo.aprovadas.length, 1);
+    const a = r.corpo.aprovadas[0];
+    assert.equal(a.uuid, i.uuid);
+    assert.equal(a.tipo, "criada");
+    assert.equal(a.nome, "Ana Nova");
+    assert.equal(a.rgm, rgm);
+    assert.equal(a.telefone, "(83) 9 1111-2222");
+    assert.equal(a.diaAula, "QUARTA");
+    assert.equal(a.horarioRobotica, "H14");
+    assert.equal(a.avisoRobotica, undefined);
+    assert.equal(typeof a.senhaTemporaria, "string");
+
+    const u = await prisma.usuario.findUniqueOrThrow({ where: { rgm } });
+    assert.equal(u.senhaAlterada, false);
+    assert.equal(u.eAdmin, false);
+    assert.equal(u.telefone, "(83) 9 1111-2222");
+    assert.equal(u.email, "ana@x.com");
+    assert.equal(u.curso, "ADS");
+    assert.equal(u.periodo, "2");
+    assert.equal(u.diaAula, "QUARTA");
+    assert.equal(u.horarioRobotica, "H14");
+    assert.equal(u.interesseRobotica, true);
+    const login = await chamar("POST", "/auth/login", { corpo: { rgm, senha: a.senhaTemporaria } });
+    assert.equal(login.status, 200);
+
+    const dep = await prisma.inscricao.findUniqueOrThrow({ where: { uuid: i.uuid } });
+    assert.equal(dep.status, "APROVADA");
+    assert.equal(dep.usuarioUuid, u.uuid);
+    assert.ok(dep.dtaDecisao);
+  });
+
+  it("contatos opcionais vazios da inscricao viram null no usuario", async () => {
+    const rgm = rg();
+    const i = await nova(rgm, { telefone: "(83) 9 1111-2222" });
+    const r = await aprovar([i.uuid]);
+    assert.equal(r.status, 200);
+    const u = await prisma.usuario.findUniqueOrThrow({ where: { rgm } });
+    assert.equal(u.email, null);
+    assert.equal(u.curso, null);
+    assert.equal(u.periodo, null);
+    assert.equal(u.interesseRobotica, false);
+    assert.equal(u.horarioRobotica, null);
+  });
+
+  it("a senha temporaria so existe na resposta da aprovacao", async () => {
+    const i = await nova(rg());
+    const r = await aprovar([i.uuid]);
+    const senha = r.corpo.aprovadas[0].senhaTemporaria as string;
+    for (const status of ["APROVADA", "PENDENTE"]) {
+      const l = await chamar("GET", `${A}?status=${status}`, { token: admin });
+      assert.ok(!JSON.stringify(l.corpo).includes(senha));
+    }
+    const dep = await prisma.inscricao.findUniqueOrThrow({ where: { uuid: i.uuid } });
+    assert.ok(!JSON.stringify(dep).includes(senha));
+  });
+
+  it("dia pedido cheio e 1a e 2a cheias: realoca para dia com vaga", async () => {
+    await ocupar("SEGUNDA", env.capacidadeMaximaPorDia);
+    await ocupar("TERCA", env.capacidadeMaximaPorDia);
+    const a = await nova(rg(), { diaPedido1: "SEGUNDA", diaPedido2: "TERCA" });
+    const r = await aprovar([a.uuid]);
+    assert.equal(r.status, 200);
+    assert.ok(["QUARTA", "QUINTA", "SEXTA"].includes(r.corpo.aprovadas[0].diaAula));
+    const u = await prisma.usuario.findUniqueOrThrow({ where: { rgm: a.rgm } });
+    assert.equal(u.origemDiaAula, "REALOCADO");
+  });
+
+  it("2a opcao quando a 1a esta cheia", async () => {
+    await ocupar("SEGUNDA", env.capacidadeMaximaPorDia);
+    const a = await nova(rg(), { diaPedido1: "SEGUNDA", diaPedido2: "TERCA" });
+    const r = await aprovar([a.uuid]);
+    assert.equal(r.corpo.aprovadas[0].diaAula, "TERCA");
+  });
+
+  it("arquivadas nao ocupam vaga; aprovadas do mesmo lote contam para as seguintes", async () => {
+    await ocupar("SEGUNDA", env.capacidadeMaximaPorDia - 1);
+    await prisma.usuario.createMany({
+      data: Array.from({ length: 5 }, () => ({
+        nome: "Arq",
+        rgm: rg(),
+        senha: "x",
+        diaAula: "SEGUNDA" as const,
+        arquivado: true,
+      })),
+    });
+    const a = await nova(rg(), { diaPedido1: "SEGUNDA", diaPedido2: "TERCA", dtaCriacao: new Date(Date.now() - 2000) });
+    const b = await nova(rg(), { diaPedido1: "SEGUNDA", diaPedido2: "TERCA", dtaCriacao: new Date(Date.now() - 1000) });
+    const r = await aprovar([a.uuid, b.uuid]);
+    assert.equal(r.corpo.aprovadas[0].diaAula, "SEGUNDA");
+    assert.equal(r.corpo.aprovadas[1].diaAula, "TERCA");
+  });
+
+  it("lote maior que as vagas: excedente fica PENDENTE 'sem vaga' e a capacidade nunca estoura", async () => {
+    await lotar({ SEGUNDA: 2 });
+    const is = [];
+    for (let k = 0; k < 3; k++) is.push(await nova(rg(), { dtaCriacao: new Date(Date.now() - 3000 + k) }));
+    const r = await aprovar(is.map((i) => i.uuid));
+    assert.equal(r.status, 200);
+    assert.equal(r.corpo.aprovadas.length, 2);
+    assert.deepEqual(r.corpo.ignoradas, [{ uuid: is[2].uuid, motivo: "sem vaga" }]);
+    const dep = await prisma.inscricao.findUniqueOrThrow({ where: { uuid: is[2].uuid } });
+    assert.equal(dep.status, "PENDENTE");
+    assert.equal(dep.dtaDecisao, null);
+    assert.equal(await prisma.usuario.count({ where: { rgm: dep.rgm } }), 0);
+    for (const d of ["SEGUNDA", "TERCA", "QUARTA", "QUINTA", "SEXTA"] as const) {
+      assert.ok((await prisma.usuario.count({ where: { diaAula: d, arquivado: false } })) <= env.capacidadeMaximaPorDia);
+    }
+  });
+
+  it("respeita a ordem de chegada, nao a ordem do corpo", async () => {
+    await lotar({ SEGUNDA: 1 });
+    const velha = await nova(rg(), { dtaCriacao: new Date(Date.now() - 5000) });
+    const recente = await nova(rg(), { dtaCriacao: new Date(Date.now() - 1000) });
+    const r = await aprovar([recente.uuid, velha.uuid]);
+    assert.deepEqual(r.corpo.aprovadas.map((a: any) => a.uuid), [velha.uuid]);
+    assert.deepEqual(r.corpo.ignoradas, [{ uuid: recente.uuid, motivo: "sem vaga" }]);
+  });
+
+  it("conta ativa: ignorada, inscricao continua PENDENTE e a conta nao muda", async () => {
+    const conta = await criarConta({ nome: "Original" });
+    const antes = await prisma.usuario.findUniqueOrThrow({ where: { uuid: conta.usuario.uuid } });
+    const i = await nova(conta.rgm, { nome: "Outro Nome", telefone: "999" });
+    const r = await aprovar([i.uuid]);
+    assert.deepEqual(r.corpo, { aprovadas: [], ignoradas: [{ uuid: i.uuid, motivo: "conta ativa" }] });
+    assert.equal((await prisma.inscricao.findUniqueOrThrow({ where: { uuid: i.uuid } })).status, "PENDENTE");
+    const depois = await prisma.usuario.findUniqueOrThrow({ where: { uuid: conta.usuario.uuid } });
+    assert.deepEqual(depois, antes);
+  });
+
+  it("conta arquivada: reativada, senha anterior vale, sem senhaTemporaria, dia redistribuido", async () => {
+    const conta = await criarConta({ nome: "Antiga", senha: "minha-senha-antiga-9" });
+    await prisma.usuario.update({
+      where: { uuid: conta.usuario.uuid },
+      data: { arquivado: true, arquivadoEm: new Date(), telefone: "111", email: null, frequencia: 7 },
+    });
+    const i = await nova(conta.rgm, {
+      nome: "Nome Novo",
+      telefone: "222",
+      email: "volta@x.com",
+      curso: "",
+      diaPedido1: "QUINTA",
+      diaPedido2: "QUARTA",
+      interesseRobotica: true,
+      horarioRoboticaPedido: "H16",
+    });
+    const r = await aprovar([i.uuid]);
+    assert.equal(r.status, 200, JSON.stringify(r.corpo));
+    const a = r.corpo.aprovadas[0];
+    assert.equal(a.tipo, "reativada");
+    assert.equal(a.senhaTemporaria, undefined);
+    assert.equal(a.diaAula, "QUINTA");
+    assert.equal(a.horarioRobotica, "H16");
+    assert.equal(a.telefone, "222");
+    const u = await prisma.usuario.findUniqueOrThrow({ where: { uuid: conta.usuario.uuid } });
+    assert.equal(u.arquivado, false);
+    assert.equal(u.arquivadoEm, null);
+    assert.ok(u.faltasDesde);
+    assert.equal(u.nome, "Antiga");
+    assert.equal(u.telefone, "111"); // ja preenchido: prevalece
+    assert.equal(u.email, "volta@x.com"); // vazio: preenchido
+    assert.equal(u.curso, null); // '' nao vira texto vazio
+    assert.equal(u.frequencia, 7);
+    assert.equal(u.diaAula, "QUINTA");
+    assert.equal(
+      (await chamar("POST", "/auth/login", { corpo: { rgm: conta.rgm, senha: "minha-senha-antiga-9" } })).status,
+      200,
+    );
+    const dep = await prisma.inscricao.findUniqueOrThrow({ where: { uuid: i.uuid } });
+    assert.equal(dep.status, "APROVADA");
+    assert.equal(dep.usuarioUuid, conta.usuario.uuid);
+  });
+
+  it("conta arquivada sem vaga em nenhum dia continua arquivada e pendente", async () => {
+    await lotar();
+    const conta = await criarConta();
+    await prisma.usuario.update({ where: { uuid: conta.usuario.uuid }, data: { arquivado: true, arquivadoEm: new Date() } });
+    const i = await nova(conta.rgm);
+    const r = await aprovar([i.uuid]);
+    assert.deepEqual(r.corpo.ignoradas, [{ uuid: i.uuid, motivo: "sem vaga" }]);
+    assert.equal((await prisma.usuario.findUniqueOrThrow({ where: { uuid: conta.usuario.uuid } })).arquivado, true);
+    assert.equal((await prisma.inscricao.findUniqueOrThrow({ where: { uuid: i.uuid } })).status, "PENDENTE");
+  });
+
+  it("robotica sem vaga: aprova sem robotica e avisa", async () => {
+    for (const h of ["H13", "H14", "H15", "H16"] as const) await ocuparRobotica(h, env.capacidadeMaximaRobotica);
+    const i = await nova(rg(), { interesseRobotica: true, horarioRoboticaPedido: "H13" });
+    const r = await aprovar([i.uuid]);
+    assert.equal(r.status, 200);
+    const a = r.corpo.aprovadas[0];
+    assert.equal(a.horarioRobotica, null);
+    assert.equal(typeof a.avisoRobotica, "string");
+    assert.ok(a.avisoRobotica.length > 0);
+    const u = await prisma.usuario.findUniqueOrThrow({ where: { rgm: a.rgm } });
+    assert.equal(u.horarioRobotica, null);
+    assert.equal(u.interesseRobotica, false);
+  });
+
+  it("uuid inexistente e ja decidida sao ignorados", async () => {
+    const aprov = await nova(rg(), { status: "APROVADA", dtaDecisao: new Date() });
+    const rec = await nova(rg(), { status: "RECUSADA", dtaDecisao: new Date() });
+    const r = await aprovar(["nao-existe", aprov.uuid, rec.uuid]);
+    assert.deepEqual(r.corpo.aprovadas, []);
+    const por = new Map(r.corpo.ignoradas.map((x: any) => [x.uuid, x.motivo]));
+    assert.equal(por.get("nao-existe"), "nao encontrada");
+    assert.equal(por.get(aprov.uuid), "ja decidida");
+    assert.equal(por.get(rec.uuid), "ja decidida");
+    assert.equal(await prisma.usuario.count({ where: { rgm: { in: [aprov.rgm, rec.rgm] } } }), 0);
+  });
+
+  it("uuids repetidos no corpo processam uma vez", async () => {
+    const i = await nova(rg());
+    const r = await aprovar([i.uuid, i.uuid]);
+    assert.equal(r.corpo.aprovadas.length, 1);
+    assert.deepEqual(r.corpo.ignoradas, []);
+  });
+
+  it("duas aprovacoes simultaneas da mesma inscricao criam uma conta so, sem 500", async () => {
+    const i = await nova(rg());
+    const rs = await Promise.all([aprovar([i.uuid]), aprovar([i.uuid]), aprovar([i.uuid])]);
+    for (const r of rs) assert.equal(r.status, 200, JSON.stringify(r.corpo));
+    assert.equal(rs.flatMap((r) => r.corpo.aprovadas).length, 1);
+    for (const r of rs.filter((x) => x.corpo.aprovadas.length === 0)) {
+      assert.deepEqual(r.corpo.ignoradas, [{ uuid: i.uuid, motivo: "ja decidida" }]);
+    }
+    assert.equal(await prisma.usuario.count({ where: { rgm: i.rgm } }), 1);
+  });
+
+  it("lotes simultaneos nao estouram a capacidade", async () => {
+    await lotar({ SEGUNDA: 3 });
+    const is = [];
+    for (let k = 0; k < 6; k++) is.push(await nova(rg(), { dtaCriacao: new Date(Date.now() - 9000 + k) }));
+    const rs = await Promise.all([aprovar(is.slice(0, 3).map((x) => x.uuid)), aprovar(is.slice(3).map((x) => x.uuid))]);
+    for (const r of rs) assert.equal(r.status, 200);
+    assert.equal(rs.flatMap((r) => r.corpo.aprovadas).length, 3);
+    assert.ok((await prisma.usuario.count({ where: { diaAula: "SEGUNDA", arquivado: false } })) <= env.capacidadeMaximaPorDia);
+  });
+
+  it("falha no meio desfaz tudo (nada fica pela metade)", async () => {
+    const a = await nova(rg(), { dtaCriacao: new Date(Date.now() - 2000) });
+    const b = await nova(rg(), { dtaCriacao: new Date(Date.now() - 1000) });
+    ganchosAprovacao.antesDeCriarConta = async (rgm) => {
+      if (rgm === b.rgm) throw new Error("falha simulada");
+    };
+    const r = await aprovar([a.uuid, b.uuid]);
+    assert.equal(r.status, 500);
+    assert.equal(await prisma.usuario.count({ where: { rgm: { in: [a.rgm, b.rgm] } } }), 0);
+    for (const x of [a, b]) {
+      const dep = await prisma.inscricao.findUniqueOrThrow({ where: { uuid: x.uuid } });
+      assert.equal(dep.status, "PENDENTE");
+      assert.equal(dep.usuarioUuid, null);
+      assert.equal(dep.dtaDecisao, null);
+    }
+  });
+
+  it("RGM criado por outra via no meio da corrida: sem 500, vira 'conta ativa' e o resto e aprovado", async () => {
+    const a = await nova(rg(), { dtaCriacao: new Date(Date.now() - 2000) });
+    const b = await nova(rg(), { dtaCriacao: new Date(Date.now() - 1000) });
+    let uma = true;
+    ganchosAprovacao.antesDeCriarConta = async (rgm) => {
+      if (rgm === b.rgm && uma) {
+        uma = false;
+        await prisma.usuario.create({ data: { nome: "Corrida", rgm: b.rgm, senha: "x" } });
+      }
+    };
+    const r = await aprovar([a.uuid, b.uuid]);
+    assert.equal(r.status, 200, JSON.stringify(r.corpo));
+    assert.deepEqual(r.corpo.aprovadas.map((x: any) => x.uuid), [a.uuid]);
+    assert.deepEqual(r.corpo.ignoradas, [{ uuid: b.uuid, motivo: "conta ativa" }]);
+    assert.equal(await prisma.usuario.count({ where: { rgm: { in: [a.rgm, b.rgm] } } }), 2);
+    assert.equal((await prisma.inscricao.findUniqueOrThrow({ where: { uuid: a.uuid } })).status, "APROVADA");
+  });
+
+  it("usuarioUuid pendurado (conta apagada depois) nao atrapalha novas decisoes", async () => {
+    const rgm = rg();
+    const i = await nova(rgm);
+    const r1 = await aprovar([i.uuid]);
+    assert.equal(r1.corpo.aprovadas.length, 1);
+    await prisma.usuario.delete({ where: { rgm } });
+    const r2 = await aprovar([i.uuid]);
+    assert.deepEqual(r2.corpo.ignoradas, [{ uuid: i.uuid, motivo: "ja decidida" }]);
+    const j = await nova(rgm);
+    const r3 = await aprovar([j.uuid]);
+    assert.equal(r3.status, 200);
+    assert.equal(r3.corpo.aprovadas[0].tipo, "criada");
+    assert.equal((await chamar("GET", `${A}?status=APROVADA`, { token: admin })).status, 200);
   });
 });

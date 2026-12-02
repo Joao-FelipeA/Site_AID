@@ -21,7 +21,7 @@ import { contatoPlanilhaSchema, CriarUsuarioInput, AtualizarUsuarioInput, Atuali
 
 type ClientOuTx = PrismaClient | Prisma.TransactionClient;
 
-async function obterOcupacaoAtual(client: ClientOuTx, excluirUsuarioUuid?: string): Promise<OcupacaoPorDia> {
+export async function obterOcupacaoAtual(client: ClientOuTx, excluirUsuarioUuid?: string): Promise<OcupacaoPorDia> {
   const grupos = await client.usuario.groupBy({
     by: ["diaAula"],
     _count: { _all: true },
@@ -39,7 +39,7 @@ async function obterOcupacaoAtual(client: ClientOuTx, excluirUsuarioUuid?: strin
   return ocupacao;
 }
 
-async function obterOcupacaoRoboticaAtual(
+export async function obterOcupacaoRoboticaAtual(
   client: ClientOuTx,
   excluirUsuarioUuid?: string,
 ): Promise<OcupacaoPorHorario> {
@@ -60,7 +60,7 @@ async function obterOcupacaoRoboticaAtual(
   return ocupacao;
 }
 
-function dadosDoResultadoAlocacao(resultado: ResultadoAlocacaoAluno) {
+export function dadosDoResultadoAlocacao(resultado: ResultadoAlocacaoAluno) {
   return {
     diaPedido1: resultado.diaPedido1,
     diaPedido2: resultado.diaPedido2,
@@ -69,7 +69,7 @@ function dadosDoResultadoAlocacao(resultado: ResultadoAlocacaoAluno) {
   };
 }
 
-function dadosDoResultadoRobotica(resultado: ResultadoAlocacaoRobotica) {
+export function dadosDoResultadoRobotica(resultado: ResultadoAlocacaoRobotica) {
   return {
     interesseRobotica: true,
     horarioRoboticaPedido: resultado.horarioPedido,

@@ -1,6 +1,7 @@
 import { Request, Response } from "express";
 import * as svc from "./inscricoes.service";
 import {
+  aprovarInscricoesSchema,
   configInscricaoSchema,
   listarInscricoesSchema,
   novaInscricaoSchema,
@@ -39,6 +40,13 @@ export async function atualizarConfig(req: Request, res: Response) {
 export async function recusar(req: Request, res: Response) {
   const { uuids } = recusarInscricoesSchema.parse(req.body);
   res.json({ recusadas: await svc.recusar(uuids) });
+}
+
+export async function aprovar(req: Request, res: Response) {
+  const { uuids } = aprovarInscricoesSchema.parse(req.body);
+  // A resposta carrega senhas temporarias: nada de cache.
+  res.set("Cache-Control", "no-store");
+  res.json(await svc.aprovar(uuids));
 }
 
 export async function excluir(req: Request, res: Response) {

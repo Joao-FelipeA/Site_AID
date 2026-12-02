@@ -44,3 +44,7 @@ export const configInscricaoSchema = z.object({ aberta: z.boolean() });
 export const recusarInscricoesSchema = z.object({
   uuids: z.array(z.string().min(1).max(60)).min(1).max(200),
 });
+
+export const aprovarInscricoesSchema = z.object({
+  uuids: z.array(z.string().min(1).max(60)).min(1).max(200),
+});

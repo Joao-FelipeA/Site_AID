@@ -15,4 +15,5 @@ adminInscricoesRouter.get("/", asyncHandler(c.listar));
 adminInscricoesRouter.get("/config", asyncHandler(c.obterConfig));
 adminInscricoesRouter.put("/config", asyncHandler(c.atualizarConfig));
 adminInscricoesRouter.post("/recusar", asyncHandler(c.recusar));
+adminInscricoesRouter.post("/aprovar", asyncHandler(c.aprovar));
 adminInscricoesRouter.delete("/:uuid", asyncHandler(c.excluir));
