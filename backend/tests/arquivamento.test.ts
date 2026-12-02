@@ -159,6 +159,69 @@ describe("arquivamento de contas", () => {
   });
 });
 
+describe("encerrar turma", () => {
+  beforeEach(async () => {
+    await prisma.presenca.deleteMany();
+    await prisma.aula.deleteMany();
+    await prisma.usuario.deleteMany({ where: { eAdmin: false } });
+  });
+
+  async function turma() {
+    const a = await alunoMatriculado("Aluno Turma A");
+    const b = await alunoMatriculado("Aluno Turma B");
+    const c = await alunoMatriculado("Aluno Turma C");
+    await prisma.usuario.update({ where: { uuid: c.usuario.uuid }, data: { arquivado: true, arquivadoEm: new Date() } });
+    return { a, b, c };
+  }
+
+  it("previa conta so alunos ativos", async () => {
+    await turma();
+    const r = await chamar("GET", "/usuarios/encerrar-turma", { token: admin });
+    assert.equal(r.status, 200);
+    assert.deepEqual(r.corpo, { total: 2 });
+  });
+
+  it("exige confirmacao", async () => {
+    await turma();
+    for (const corpo of [undefined, { confirmar: false }, { confirmar: "true" }]) {
+      const r = await chamar("POST", "/usuarios/encerrar-turma", { token: admin, corpo });
+      assert.equal(r.status, 400);
+    }
+    assert.equal(await prisma.usuario.count({ where: { eAdmin: false, arquivado: true } }), 1);
+  });
+
+  it("arquiva todos os ativos e poupa administradores", async () => {
+    const { a } = await turma();
+    const aula = await aulaDeTerca(true);
+    await prisma.presenca.create({ data: { aulaUuid: aula.uuid, usuarioUuid: a.usuario.uuid } });
+    const presencasAntes = await prisma.presenca.count();
+
+    const r = await chamar("POST", "/usuarios/encerrar-turma", { token: admin, corpo: { confirmar: true } });
+    assert.equal(r.status, 200);
+    assert.equal(r.corpo.arquivados, 2);
+    assert.equal(await prisma.usuario.count({ where: { eAdmin: false, arquivado: false } }), 0);
+    assert.equal((await prisma.usuario.findUniqueOrThrow({ where: { uuid: adminUuid } })).arquivado, false);
+    assert.equal(await prisma.presenca.count(), presencasAntes);
+  });
+
+  it("repetir nao muda nada", async () => {
+    await turma();
+    await chamar("POST", "/usuarios/encerrar-turma", { token: admin, corpo: { confirmar: true } });
+    const r = await chamar("POST", "/usuarios/encerrar-turma", { token: admin, corpo: { confirmar: true } });
+    assert.equal(r.status, 200);
+    assert.equal(r.corpo.arquivados, 0);
+  });
+
+  it("so admin", async () => {
+    const outro = await criarConta();
+    assert.equal((await chamar("GET", "/usuarios/encerrar-turma", { token: outro.token })).status, 403);
+    assert.equal(
+      (await chamar("POST", "/usuarios/encerrar-turma", { token: outro.token, corpo: { confirmar: true } })).status,
+      403,
+    );
+  });
+});
+
 describe("arquivado nao volta a ocupar vaga", () => {
   beforeEach(async () => {
     await prisma.presenca.deleteMany();

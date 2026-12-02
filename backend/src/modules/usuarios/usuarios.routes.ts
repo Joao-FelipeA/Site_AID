@@ -14,7 +14,10 @@ usuariosRouter.get("/me", asyncHandler(usuariosController.obterPerfil));
 usuariosRouter.put("/me/senha", asyncHandler(usuariosController.alterarSenha));
 
 usuariosRouter.get("/", exigirAdmin, asyncHandler(usuariosController.listar));
-usuariosRouter.get("/:uuid", exigirAdmin, asyncHandler(usuariosController.obterPorId));
+// Antes de "/:uuid", senao "encerrar-turma" seria lido como um uuid.
+usuariosRouter.get("/encerrar-turma", exigirAdmin, asyncHandler(usuariosController.previaEncerrarTurma));
+usuariosRouter.post("/encerrar-turma", exigirAdmin, asyncHandler(usuariosController.encerrarTurma));
+usuariosRouter.get("/:uuid",exigirAdmin, asyncHandler(usuariosController.obterPorId));
 usuariosRouter.post("/", exigirAdmin, asyncHandler(usuariosController.criar));
 usuariosRouter.put("/:uuid", exigirAdmin, asyncHandler(usuariosController.atualizar));
 usuariosRouter.delete("/:uuid", exigirAdmin, asyncHandler(usuariosController.remover));

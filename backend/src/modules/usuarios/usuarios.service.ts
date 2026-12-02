@@ -314,6 +314,22 @@ export async function arquivarUsuario(uuid: string) {
   return prisma.usuario.findUniqueOrThrow({ where: { uuid } });
 }
 
+/** Previa do "encerrar turma": alunos (nao administradores) ainda ativos. */
+export function contarAtivosParaEncerrar(): Promise<number> {
+  return prisma.usuario.count({ where: { eAdmin: false, arquivado: false } });
+}
+
+/** Arquiva todos os alunos ativos de uma vez; o historico de presenca e mantido. */
+export async function encerrarTurma(): Promise<number> {
+  const fotos: string[] = [];
+  const total = await transacao(async (tx) => {
+    const ativos = await tx.usuario.findMany({ where: { eAdmin: false, arquivado: false }, select: { uuid: true } });
+    return arquivarUsuarios(tx, ativos.map((a) => a.uuid), fotos);
+  });
+  await Promise.all(fotos.map(removerArquivo));
+  return total;
+}
+
 /** Devolve o acesso; o dia de aula e atribuido depois. */
 export function reativarUsuario(uuid: string) {
   return prisma.usuario.update({ where: { uuid }, data: { arquivado: false, arquivadoEm: null } });

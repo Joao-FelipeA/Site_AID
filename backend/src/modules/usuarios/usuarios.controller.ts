@@ -13,6 +13,7 @@ import {
 import * as usuariosService from "./usuarios.service";
 import { criarLimitador } from "../../lib/limitador";
 import { calcularFaltas } from "./faltas";
+import { sincronizarPlanilhaFrequencia } from "../../services/frequenciaSheetService";
 
 // Por IP + RGM (adivinhacao de uma conta) e por IP (varias contas). O limite
 // por IP e folgado porque um laboratorio inteiro pode sair pelo mesmo IP.
@@ -83,6 +84,25 @@ export async function remover(req: Request, res: Response): Promise<void> {
 
 export async function arquivar(req: Request, res: Response): Promise<void> {
   res.json(sanitizar(await usuariosService.arquivarUsuario(req.params.uuid)));
+}
+
+export async function previaEncerrarTurma(_req: Request, res: Response): Promise<void> {
+  res.json({ total: await usuariosService.contarAtivosParaEncerrar() });
+}
+
+export async function encerrarTurma(req: Request, res: Response): Promise<void> {
+  if (req.body?.confirmar !== true) {
+    throw new AppError(400, "Confirmacao obrigatoria: envie { confirmar: true }.");
+  }
+  const arquivados = await usuariosService.encerrarTurma();
+
+  let avisoPlanilha: string | undefined;
+  try {
+    await sincronizarPlanilhaFrequencia();
+  } catch (erro) {
+    avisoPlanilha = `Turma encerrada, mas falhou ao sincronizar a planilha de frequencia: ${(erro as Error).message}`;
+  }
+  res.json({ arquivados, avisoPlanilha });
 }
 
 export async function reativar(req: Request, res: Response): Promise<void> {
