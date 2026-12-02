@@ -272,7 +272,7 @@ export function InscricoesTab({ mostrarMensagem }: Props) {
               : "Fechadas, o formulário público avisa que não há inscrições no momento."}
           </p>
         </div>
-        <button type="button" role="switch" aria-checked={aberta === true} aria-label="Abrir/Fechar inscrições" onClick={alternarAbertura} disabled={ocupado || aberta === null}
+        <button type="button" role="switch" aria-checked={aberta === true} aria-label={aberta ? "Fechar inscrições" : "Abrir inscrições"} onClick={alternarAbertura} disabled={ocupado || aberta === null}
           className={aberta ? BOTAO_PERIGO : BOTAO_CIANO}>
           {aberta ? "Fechar inscrições" : "Abrir inscrições"}
         </button>

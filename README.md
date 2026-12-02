@@ -242,10 +242,10 @@ contato."): nao revela se o RGM ja existe.
    automaticos nao passam pelo Supabase).
 6. Rode `npx prisma migrate deploy` no backend. Esse comando ja inclui a
    migracao das noticias, alem da do planejamento (as duas so criam tabelas
-   novas).
-7. Confira a migracao `20261207000000_inscricoes_e_doadores` (apenas aditiva: cria
-   `inscricao`, `configuracao_inscricao` e as colunas `telefone`/`email` de doacao);
-   ela vem no mesmo `migrate deploy`.
+   novas; a das inscricoes esta no passo 7).
+7. Confira a migracao `20261207000000_inscricoes_e_doadores` (aditiva: adiciona
+   tabelas, colunas, enum, indices e a linha de configuracao; nao apaga nem altera
+   dados existentes); ela vem no mesmo `migrate deploy`.
 8. Com `TRUST_PROXY=1` no Render, confira nos logs (`TRUST_PROXY=1` impresso na
    inicializacao) e teste que dois IPs diferentes tem limites separados.
 9. Ordem de publicacao: faca o merge num horario tranquilo. O Vercel costuma
