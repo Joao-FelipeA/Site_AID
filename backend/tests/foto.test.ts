@@ -60,6 +60,16 @@ describe("processarFoto", () => {
     assert.ok(r2 > 200 && g2 > 200, `base deveria ser branca, veio ${r2},${g2}`);
   });
 
+  it("duas chamadas simultaneas terminam e dao o mesmo resultado de uma so", async () => {
+    const [a, b] = await Promise.all([processarFoto(await jpg(300, 200)), processarFoto(await jpg(200, 300))]);
+    for (const r of [a, b]) {
+      assert.deepEqual([(await sharp(r.mini).metadata()).width, (await sharp(r.perfil).metadata()).width], [96, 512]);
+    }
+    // Uma falha na fila nao trava as seguintes.
+    await assert.rejects(processarFoto(Buffer.from("x")), erro400("Envie uma imagem PNG, JPG ou WebP."));
+    assert.equal((await sharp((await processarFoto(await jpg(50, 50))).mini).metadata()).width, 96);
+  });
+
   it("rejeita nao imagem", async () => {
     await assert.rejects(processarFoto(Buffer.from("isto nao e uma imagem")), erro400("Envie uma imagem PNG, JPG ou WebP."));
   });
@@ -160,7 +170,7 @@ describe("rotas da foto", () => {
     assert.equal(mini.headers.get("content-type"), "image/webp");
     assert.equal(mini.headers.get("cache-control"), "private, max-age=300");
     assert.equal(mini.headers.get("x-content-type-options"), "nosniff");
-    assert.equal(mini.headers.get("vary"), "Authorization");
+    assert.match(mini.headers.get("vary") ?? "", /(^|,\s*)Authorization(,|$)/);
     const m = await sharp(mini.bytes).metadata();
     assert.deepEqual([m.width, m.height], [96, 96]);
 

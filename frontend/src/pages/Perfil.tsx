@@ -11,6 +11,14 @@ import { useAuth } from "../lib/auth";
 import type { Usuario } from "../lib/types";
 
 const LIMITE_BYTES = 5 * 1024 * 1024;
+/** Primeira mensagem de cada campo em `detalhes.fieldErrors`; sem ela, so a mensagem geral. */
+function mensagemDeErro(e: unknown, padrao: string): string {
+  if (!(e instanceof ApiError)) return padrao;
+  const campos = (e.detalhes as { fieldErrors?: Record<string, string[] | undefined> } | undefined)?.fieldErrors;
+  const mensagens = Object.values(campos ?? {}).flatMap((m) => (m?.[0] ? [m[0]] : []));
+  return mensagens.length ? mensagens.join(" ") : e.message;
+}
+
 const CLASSE_CAMPO =
   "w-full rounded-md input-glow-border bg-sunken px-3 py-2.5 text-base text-ice focus:outline-none";
 
@@ -106,7 +114,7 @@ export function Perfil() {
       setPeriodo(novo.periodo ?? "");
       setOkDados("Dados salvos.");
     } catch (e) {
-      setErroDados(e instanceof ApiError ? e.message : "Falha ao salvar os dados.");
+      setErroDados(mensagemDeErro(e, "Falha ao salvar os dados."));
     } finally {
       setSalvando(false);
     }
@@ -134,7 +142,7 @@ export function Perfil() {
                 onChange={(e) => escolherArquivo(e.target.files?.[0])}
               />
               <button type="button" disabled={ocupado} onClick={() => seletor.current?.click()} className={botao}>
-                {ocupado ? "Enviando…" : "Trocar foto"}
+                {ocupado ? "Enviando…" : usuario.temFoto ? "Trocar foto" : "Adicionar foto"}
               </button>
               {usuario.temFoto && (
                 <button type="button" disabled={ocupado} onClick={() => setConfirmando(true)} className={botao}>
@@ -144,7 +152,7 @@ export function Perfil() {
             </div>
             <p className="flex items-center gap-1.5 text-sm text-gray-400">
               <Icone nome="lock" className="text-[16px]" />
-              Só quem está logado vê esta foto.
+              Só você vê esta foto (por enquanto).
             </p>
           </div>
         </div>

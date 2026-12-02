@@ -9,7 +9,8 @@ import { coletar, definirBuscador, type Fonte } from "../src/modules/noticiasExt
 usarServidor();
 
 const DIA = 86_400_000;
-const haDias = (n: number) => new Date(Date.now() - n * DIA);
+const AGORA = Date.now();
+const haDias = (n: number) => new Date(AGORA - n * DIA);
 
 const RSS = `<?xml version="1.0" encoding="UTF-8"?>
 <rss version="2.0"><channel><title>Teste</title>

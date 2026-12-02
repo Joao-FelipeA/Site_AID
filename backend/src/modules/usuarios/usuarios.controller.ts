@@ -91,7 +91,8 @@ export async function obterFoto(req: Request, res: Response): Promise<void> {
   if (!req.usuario) throw new AppError(401, "Nao autenticado.");
   const tamanho = req.query.tamanho === "mini" ? "mini" : "perfil";
   const conteudo = await usuariosService.lerFoto(req.usuario.sub, tamanho);
-  res.set({ "Content-Type": "image/webp", "Cache-Control": "private, max-age=300", Vary: "Authorization" });
+  res.set({ "Content-Type": "image/webp", "Cache-Control": "private, max-age=300" });
+  res.vary("Authorization");
   res.end(conteudo);
 }
 
