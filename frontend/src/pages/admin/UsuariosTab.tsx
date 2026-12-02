@@ -1,4 +1,6 @@
 import { useMemo, useState, type FormEvent } from "react";
+import { SeloFaltas, ordem } from "../../components/AvisoFaltas";
+import type { NivelFaltas } from "../../lib/types";
 import { Modal } from "../../components/Modal";
 import { SelectDiaSemana } from "../../components/SelectDiaSemana";
 import { SelectHorarioRobotica } from "../../components/SelectHorarioRobotica";
@@ -44,10 +46,13 @@ function indiceOrdenacao(usuario: Usuario, coluna: ColunaOrdenacao): number {
   return indice === -1 ? Number.POSITIVE_INFINITY : indice;
 }
 
+const ordemFaltas = ordem;
+
 export function UsuariosTab({ usuarios, recarregar, mostrarMensagem }: Props) {
   const [modal, setModal] = useState<EstadoModal>({ tipo: "fechado" });
   const [ordenarPor, setOrdenarPor] = useState<ColunaOrdenacao | null>(null);
   const [ordemAscendente, setOrdemAscendente] = useState(true);
+  const [filtroFaltas, setFiltroFaltas] = useState<NivelFaltas>("ok");
 
   function alternarOrdenacao(coluna: ColunaOrdenacao) {
     if (ordenarPor === coluna) {
@@ -59,7 +64,12 @@ export function UsuariosTab({ usuarios, recarregar, mostrarMensagem }: Props) {
   }
 
   const usuariosOrdenados = useMemo(() => {
-    const copia = [...usuarios];
+    // "ok" = sem filtro; os outros mostram quem esta naquela situacao ou pior.
+    const copia = usuarios.filter((u) => {
+      if (filtroFaltas === "ok") return true;
+      const f = u.faltas;
+      return !!f && Math.max(ordemFaltas(f.nivel), ordemFaltas(f.nivelRobotica)) >= ordemFaltas(filtroFaltas);
+    });
     copia.sort((a, b) => {
       // Admins sempre no topo, independente da ordenacao de coluna escolhida.
       const diferencaAdmin = Number(b.eAdmin) - Number(a.eAdmin);
@@ -69,7 +79,7 @@ export function UsuariosTab({ usuarios, recarregar, mostrarMensagem }: Props) {
       return ordemAscendente ? diferenca : -diferenca;
     });
     return copia;
-  }, [usuarios, ordenarPor, ordemAscendente]);
+  }, [usuarios, ordenarPor, ordemAscendente, filtroFaltas]);
 
   async function resetarSenha(usuario: Usuario) {
     if (!confirm(`Redefinir a senha de ${usuario.nome} para a senha padrão (3 letras do nome + RGM)?`)) return;
@@ -101,7 +111,20 @@ export function UsuariosTab({ usuarios, recarregar, mostrarMensagem }: Props) {
     <div>
       <div className="flex flex-wrap justify-between items-center gap-2 mb-4">
         <h3 className="font-sub text-lg text-ice">Gerenciar Usuários</h3>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
+          <label className="flex items-center gap-2 text-sm text-gray-400">
+            Faltas
+            <select
+              value={filtroFaltas}
+              onChange={(e) => setFiltroFaltas(e.target.value as NivelFaltas)}
+              className="rounded-[9px] border border-cyan/30 bg-black/35 px-2 py-1.5 text-sm text-ice"
+            >
+              <option value="ok">Todos</option>
+              <option value="atencao">Em atenção ou pior</option>
+              <option value="limite">No limite ou acima</option>
+              <option value="excedido">Acima do limite</option>
+            </select>
+          </label>
           <button
             onClick={() => setModal({ tipo: "importar" })}
             className="bg-cyan/10 border border-cyan text-cyan hover:bg-cyan hover:text-black px-4 py-2 text-xs transition-colors rounded-[9px]"
@@ -138,6 +161,7 @@ export function UsuariosTab({ usuarios, recarregar, mostrarMensagem }: Props) {
                 Robótica{ordenarPor === "robotica" ? (ordemAscendente ? " ▲" : " ▼") : ""}
               </th>
               <th className="px-4 py-3">Freq.</th>
+              <th className="px-4 py-3">Faltas</th>
               <th className="px-4 py-3">Perfil</th>
               <th className="px-4 py-3 text-right">Ações</th>
             </tr>
@@ -145,7 +169,7 @@ export function UsuariosTab({ usuarios, recarregar, mostrarMensagem }: Props) {
           <tbody className="divide-y divide-cyan/10">
             {usuarios.length === 0 ? (
               <tr>
-                <td colSpan={7} className="px-4 py-6 text-center text-gray-500">
+                <td colSpan={8} className="px-4 py-6 text-center text-gray-500">
                   Nenhum usuário cadastrado.
                 </td>
               </tr>
@@ -197,6 +221,7 @@ export function UsuariosTab({ usuarios, recarregar, mostrarMensagem }: Props) {
                     )}
                   </td>
                   <td className="px-4 py-2">{usuario.frequencia}</td>
+                  <td className="px-4 py-2">{usuario.eAdmin ? <span className="text-gray-600 text-xs">—</span> : <SeloFaltas faltas={usuario.faltas} />}</td>
                   <td className="px-4 py-2">
                     {usuario.eAdmin ? (
                       <span className="text-xs px-2 py-0.5 rounded-full bg-neon/20 text-neon border border-neon/50">

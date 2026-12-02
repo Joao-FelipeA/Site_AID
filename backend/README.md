@@ -127,6 +127,30 @@ precisam de uma conta de servico:
   leva ate isso para deixar de aparecer em quem ja a carregou. A rota do
   admin e as respostas de erro nunca ficam em cache.
 
+- **Faltas**: falta = aula (ou horario de robotica) finalizada do aluno, a partir
+  do dia em que a conta dele existe, sem registro de presenca. `GET /usuarios/me`
+  e a lista do admin trazem `faltas` com a contagem de aulas e de robotica
+  (separadas), o `limite` (`FALTAS_LIMITE`, padrao 3) e o `nivel`: `ok`,
+  `atencao` (falta uma para o limite), `limite` ou `excedido`. O aluno so ve a
+  propria.
+
+- **Exportacao para a coordenacao**: `GET /exportacao/semestre.xlsx` (admin;
+  `?de=AAAA-MM-DD&ate=AAAA-MM-DD` opcionais) devolve um Excel com as abas
+  Frequencia (aluno x aula, P/F, totais), Alunos (resumo e situacao de faltas),
+  Aulas e Robotica, so com aulas finalizadas. Tem nome e RGM dos alunos.
+
+- **Noticias de fora**: manchetes de tecnologia e hardware (so titulo, fonte, data e
+  link; nunca o texto) coletadas de feeds RSS publicos (Adrenaline, Hardware.com.br,
+  Tecnoblog, Canaltech, Olhar Digital e TecMundo; lista em
+  `src/modules/noticiasExternas/coleta.ts`). Nao ha tarefa agendada: a coleta e
+  disparada por quem abre a pagina, no maximo a cada 30 minutos (a primeira, com a
+  tabela vazia, espera). Filtros: so https do dominio da fonte, fora propaganda,
+  jogos/cinema/esportes e assuntos sensiveis; guarda 30 dias. Rotas: `GET
+  /noticias-externas` (publico) e, para admin, `GET /admin-noticias-externas`,
+  `PUT /admin-noticias-externas/:id` (`{ oculta }`) e `POST
+  /admin-noticias-externas/coletar`. Uma oculta pelo admin continua oculta.
+  O filtro nao e perfeito: o admin pode ocultar o que nao servir.
+
 ## Armazenamento de arquivos
 
 Materiais do planejamento e imagens das noticias usam o mesmo

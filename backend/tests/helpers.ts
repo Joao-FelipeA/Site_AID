@@ -98,3 +98,9 @@ async function chamarBruto(metodo: string, caminho: string, body: string | Buffe
   const corpo: any = await resposta.json().catch(() => null);
   return { status: resposta.status, corpo };
 }
+
+/** GET que devolve o corpo como bytes (para baixar arquivos). */
+export async function baixarBytes(caminho: string, token?: string) {
+  const resposta = await fetch(base + caminho, { headers: token ? { Authorization: `Bearer ${token}` } : {} });
+  return { status: resposta.status, headers: resposta.headers, bytes: Buffer.from(await resposta.arrayBuffer()) };
+}

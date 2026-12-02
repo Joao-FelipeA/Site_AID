@@ -3,6 +3,7 @@ import { Link, useSearchParams } from "react-router-dom";
 import { Layout } from "../components/Layout";
 import { Banner } from "../components/Banner";
 import { Icone } from "../components/Icone";
+import { NoticiasDeFora } from "../components/NoticiasDeFora";
 import { api, urlImagemNoticia } from "../lib/api";
 import { useAuth, paginaInicialParaUsuario } from "../lib/auth";
 import type { NoticiaResumo } from "../lib/types";
@@ -57,6 +58,7 @@ export function Inicio() {
 
       {/* A chave reinicia o carregamento ao trocar de página. */}
       <ListaDeNoticias key={pagina} pagina={pagina} />
+      <NoticiasDeFora />
     </Layout>
   );
 }

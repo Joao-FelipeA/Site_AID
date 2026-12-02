@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from "react";
+import { NoticiasDeForaAdmin } from "./NoticiasDeForaAdmin";
 import { Modal } from "../../components/Modal";
 import { api, ApiError, baixarArquivo, enviarImagemNoticia } from "../../lib/api";
 import type { NoticiaAdmin } from "../../lib/types";
@@ -148,6 +149,8 @@ export function NoticiasTab({ mostrarMensagem }: { mostrarMensagem: MostrarMensa
             </tbody>
           </table>
         </div>
+
+        <NoticiasDeForaAdmin mostrarMensagem={mostrarMensagem} />
       </div>
 
       {formulario && (

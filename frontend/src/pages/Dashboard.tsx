@@ -3,6 +3,7 @@ import { Icone } from "../components/Icone";
 import { useEffect, useState } from "react";
 import { Layout } from "../components/Layout";
 import { Banner } from "../components/Banner";
+import { AvisoFaltas } from "../components/AvisoFaltas";
 import { api, ApiError } from "../lib/api";
 import { labelDiaSemana, labelOrigemDiaAula } from "../lib/diasSemana";
 import { labelHorarioRobotica, labelOrigemRobotica } from "../lib/horarioRobotica";
@@ -26,6 +27,7 @@ export function Dashboard() {
         descricao="Seu dia de aula e sua frequência no projeto."
       />
       <Banner texto={erro} tipo="erro" />
+      <AvisoFaltas faltas={perfil?.faltas} />
 
       <section className="relative overflow-hidden rounded-2xl border border-cyan/35 p-6 flex flex-wrap items-center justify-between gap-5 bg-[radial-gradient(520px_220px_at_100%_0%,rgba(12,94,206,0.38),transparent_70%),linear-gradient(135deg,rgba(18,77,62,0.95),rgba(1,39,30,0.96))]">
         <div>

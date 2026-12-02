@@ -1,10 +1,12 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { Layout } from "../components/Layout";
 import { HudContainer } from "../components/HudContainer";
 import { Banner } from "../components/Banner";
 import { api, ApiError } from "../lib/api";
 import { useAuth } from "../lib/auth";
+import { AvisoFaltas } from "../components/AvisoFaltas";
+import type { Usuario } from "../lib/types";
 
 interface Props {
   /** Prefixo da rota da API: "/aulas" (normal) ou "/aulas-robotica". */
@@ -20,6 +22,12 @@ export function PresencaConfirmar({ caminhoBase = "/aulas" }: Props) {
   const [carregando, setCarregando] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
   const [confirmada, setConfirmada] = useState(false);
+  const [perfil, setPerfil] = useState<Usuario | null>(null);
+
+  // O lembrete de faltas e opcional: se nao carregar, a presenca continua funcionando.
+  useEffect(() => {
+    api.get<Usuario>("/usuarios/me").then(setPerfil).catch(() => undefined);
+  }, []);
 
   async function confirmar() {
     if (!aula || !token) return;
@@ -46,6 +54,7 @@ export function PresencaConfirmar({ caminhoBase = "/aulas" }: Props) {
   return (
     <Layout>
       <Banner texto={erro} tipo="erro" />
+      <AvisoFaltas faltas={perfil?.faltas} />
 
       <HudContainer>
         <div className="flex flex-col items-center mb-6 w-full px-2">

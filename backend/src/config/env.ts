@@ -30,6 +30,14 @@ function lerTrustProxy(valor: string | undefined): number {
   return Number(texto);
 }
 
+function lerLimiteDeFaltas(valor: string | undefined): number {
+  if (valor === undefined || valor.trim() === "") return 3;
+  if (!/^\d+$/.test(valor.trim()) || Number(valor) < 1) {
+    throw new Error(`FALTAS_LIMITE invalido: "${valor}". Use um numero inteiro maior que zero.`);
+  }
+  return Number(valor);
+}
+
 const frontendUrl = (process.env.FRONTEND_URL ?? "http://localhost:5500").replace(/\/$/, "");
 
 export const env = {
@@ -47,6 +55,8 @@ export const env = {
   /** URL onde o frontend estatico e servido; usada para montar o link do QR code de presenca. */
   frontendUrl,
   capacidadeMaximaPorDia: Number(process.env.CAPACIDADE_MAXIMA_POR_DIA ?? 15),
+  /** Faltas permitidas por aluno; o aviso aparece ao chegar perto e ao chegar nele. */
+  limiteFaltas: lerLimiteDeFaltas(process.env.FALTAS_LIMITE),
   capacidadeMaximaRobotica: Number(process.env.CAPACIDADE_MAXIMA_ROBOTICA ?? process.env.CAPACIDADE_MAXIMA_POR_DIA ?? 15),
   /** Pasta dos materiais quando o Supabase Storage nao esta configurado. */
   pastaUploads: process.env.UPLOAD_DIR || "uploads",
