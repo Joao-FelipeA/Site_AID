@@ -1,7 +1,8 @@
 import { Request, Response } from "express";
+import { StatusTopico } from "@prisma/client";
 import { AppError } from "../../lib/appError";
 import * as svc from "./forum.service";
-import { editarMensagemSchema, novaMensagemSchema, novoTopicoSchema, paginaDe } from "./forum.schema";
+import { bloqueioSchema, editarMensagemSchema, novaMensagemSchema, novoTopicoSchema, paginaDe } from "./forum.schema";
 
 function topicoUuidDe(req: Request): string {
   const uuid = String(req.params.uuid);
@@ -73,4 +74,53 @@ export async function fotoDoAutor(req: Request, res: Response) {
   res.set({ "Content-Type": "image/webp", "Cache-Control": "private, max-age=300" });
   res.vary("Authorization");
   res.end(conteudo);
+}
+
+// ---------------------------------------------------------------------------
+// Admin (rotas protegidas por autenticar + exigirAdmin no roteador)
+// ---------------------------------------------------------------------------
+export async function listarDenuncias(_req: Request, res: Response) {
+  res.set("Cache-Control", "private, no-store");
+  res.json(await svc.listarDenuncias());
+}
+
+export async function ocultarMensagem(req: Request, res: Response) {
+  await svc.ocultarMensagem(mensagemUuidDe(req));
+  res.status(204).send();
+}
+
+export async function restaurarMensagem(req: Request, res: Response) {
+  await svc.restaurarMensagem(mensagemUuidDe(req));
+  res.status(204).send();
+}
+
+export async function fecharTopico(req: Request, res: Response) {
+  await svc.definirStatusTopico(topicoUuidDe(req), StatusTopico.FECHADO);
+  res.status(204).send();
+}
+
+export async function abrirTopico(req: Request, res: Response) {
+  await svc.definirStatusTopico(topicoUuidDe(req), StatusTopico.ABERTO);
+  res.status(204).send();
+}
+
+export async function excluirTopico(req: Request, res: Response) {
+  await svc.excluirTopico(topicoUuidDe(req));
+  res.status(204).send();
+}
+
+export async function listarBloqueios(_req: Request, res: Response) {
+  res.set("Cache-Control", "private, no-store");
+  res.json(await svc.listarBloqueios());
+}
+
+export async function bloquear(req: Request, res: Response) {
+  const { rgm } = bloqueioSchema.parse(req.body);
+  await svc.bloquearRgm(rgm, req.usuario!.sub);
+  res.status(204).send();
+}
+
+export async function desbloquear(req: Request, res: Response) {
+  await svc.desbloquearRgm(String(req.params.rgm).trim());
+  res.status(204).send();
 }
