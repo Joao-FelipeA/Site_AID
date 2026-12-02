@@ -162,6 +162,10 @@ model Doacao {
   uuid       String   @id @default(uuid())
   nome       String
   contato    String
+  // Formulario novo: telefone e e-mail. Doacoes antigas ficam sem eles; `contato`
+  // continua preenchido (nas novas, com o mesmo valor do telefone).
+  telefone   String?
+  email      String?
   dtaCriacao DateTime @default(now()) @map("dta_criacao")
 
   materiais MaterialDoado[]
@@ -411,4 +415,45 @@ model NoticiaExterna {
 
   @@index([oculta, publicadaEm])
   @@map("noticia_externa")
+}
+
+enum StatusInscricao {
+  PENDENTE
+  APROVADA
+  RECUSADA
+}
+
+// Pedido "Quero participar" feito sem login. O admin aprova (cria/reativa a
+// conta) ou recusa. ATENCAO: o indice unico parcial
+// `inscricao_rgm_pendente_uidx ON inscricao (rgm) WHERE status = 'PENDENTE'`
+// existe so no SQL da migracao (o Prisma nao expressa indice parcial): nao
+// recriar nem apagar numa migracao futura.
+model Inscricao {
+  uuid                  String           @id @default(uuid())
+  nome                  String
+  rgm                   String
+  telefone              String
+  email                 String
+  curso                 String
+  periodo               String
+  diaPedido1            DiaSemana        @map("dia_pedido_1")
+  diaPedido2            DiaSemana        @map("dia_pedido_2")
+  interesseRobotica     Boolean          @default(false) @map("interesse_robotica")
+  horarioRoboticaPedido HorarioRobotica? @map("horario_robotica_pedido")
+  status                StatusInscricao  @default(PENDENTE)
+  dtaCriacao            DateTime         @default(now()) @map("dta_criacao")
+  dtaDecisao            DateTime?        @map("dta_decisao")
+  usuarioUuid           String?          @map("usuario_uuid")
+
+  @@index([status, dtaCriacao])
+  @@map("inscricao")
+}
+
+// Linha unica (id = 1), criada pela migracao: liga/desliga as inscricoes.
+model ConfiguracaoInscricao {
+  id             Int      @id @default(1)
+  aberta         Boolean  @default(false)
+  dtaAtualizacao DateTime @default(now()) @updatedAt @map("dta_atualizacao")
+
+  @@map("configuracao_inscricao")
 }

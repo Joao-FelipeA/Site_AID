@@ -33,6 +33,8 @@ export async function limparBanco(): Promise<void> {
     SELECT tablename::text FROM pg_tables WHERE schemaname = 'public' AND tablename <> '_prisma_migrations'`;
   if (tabelas.length === 0) return;
   await prisma.$executeRawUnsafe(`TRUNCATE ${tabelas.map((t) => `"${t.tablename}"`).join(",")} CASCADE`);
+  // A migracao cria a linha unica de configuracao das inscricoes; o TRUNCATE a apaga.
+  await prisma.$executeRawUnsafe(`INSERT INTO "configuracao_inscricao" ("id", "aberta") VALUES (1, false)`);
 }
 
 let sequencia = 0;

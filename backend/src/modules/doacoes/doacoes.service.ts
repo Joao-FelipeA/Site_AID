@@ -17,7 +17,10 @@ export function criarDoacao(input: CriarDoacaoInput) {
   return prisma.doacao.create({
     data: {
       nome: input.nome,
-      contato: input.contato,
+      // `contato` segue preenchido para o resto do sistema: o telefone, nas novas.
+      contato: (input.telefone ?? input.contato) as string,
+      telefone: input.telefone ?? null,
+      email: input.email ?? null,
       materiais: { create: materiais.map((materialDoado) => ({ materialDoado })) },
     },
     include: { materiais: true },

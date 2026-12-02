@@ -153,6 +153,22 @@ precisam de uma conta de servico:
   ja registradas (listar, editar, remover, adicionar/remover material)
   exige conta de admin. Toda alteracao sincroniza a planilha de doacoes (Nome,
   Contato, materiais concatenados).
+  O corpo do `POST /doacoes` e `{ nome, telefone, email?, materiais? }`:
+  telefone obrigatorio (salvo se vier o campo antigo `contato`) e e-mail
+  opcional, ambos com os validadores de contato dos usuarios. `telefone` e
+  `email` sao colunas novas e nulas em `doacao`; nas doacoes novas `contato`
+  recebe o mesmo valor do telefone (a planilha nao muda). Doacoes antigas
+  continuam listando, sem telefone/e-mail. A resposta publica do POST devolve
+  so `uuid`, `nome` e `materiais`: telefone e e-mail so aparecem nas rotas de
+  admin.
+- **Banco das inscricoes** (migracao `20261207000000_inscricoes_e_doadores`,
+  so aditiva): tabelas `inscricao` (status `PENDENTE`/`APROVADA`/`RECUSADA`) e
+  `configuracao_inscricao` (linha unica `id = 1`, `aberta = false`, inserida
+  pela propria migracao). O indice unico parcial
+  `inscricao_rgm_pendente_uidx ON inscricao (rgm) WHERE status = 'PENDENTE'`
+  (uma pendente por RGM) existe so no SQL da migracao, pois o Prisma nao o
+  expressa; `prisma migrate diff` nao acusa divergencia. Nao o remova em
+  migracoes futuras.
 - **Administradores**: todo `POST/PUT/DELETE` em `/usuarios` exige
   `e_admin = true` no token. Admins podem criar contas comuns ou admin e
   editar qualquer usuario.

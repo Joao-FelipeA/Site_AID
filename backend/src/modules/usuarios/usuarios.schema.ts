@@ -39,7 +39,7 @@ const emailOpcional = z
   .transform((v) => (v === "" ? null : v))
   .optional();
 
-const camposContato = {
+export const camposContato = {
   telefone: textoOpcional(20, "Telefone"),
   email: emailOpcional,
   curso: textoOpcional(80, "Curso"),
