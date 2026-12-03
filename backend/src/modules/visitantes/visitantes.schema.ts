@@ -1,0 +1,17 @@
+import { z } from "zod";
+
+/** Apelido do visitante: aparado, 2 a 40 caracteres, sem caractere nulo. */
+export const apelidoSchema = z
+  .string({ required_error: "Nome e obrigatorio.", invalid_type_error: "Nome invalido." })
+  .trim()
+  .min(2, "Nome deve ter pelo menos 2 caracteres.")
+  .max(40, "Nome deve ter no maximo 40 caracteres.")
+  .refine((v) => !v.includes("\u0000"), "Nome contem caractere invalido.");
+
+export const loginGoogleSchema = z.object({
+  // Um ID token do Google tem poucos KB; o teto barra lixo antes de gastar CPU no verificador.
+  credential: z.string().min(1).max(4096),
+  aceitoRegras: z.boolean().optional(),
+});
+
+export const atualizarVisitanteSchema = z.object({ nome: apelidoSchema });

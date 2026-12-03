@@ -304,6 +304,8 @@ arquivos antigos, e arquivar ou excluir o usuario tambem apaga a foto.
 | POST | /forum/admin/mensagens/:uuid/bloquear-autor | admin | bloqueia o autor pelo RGM guardado na mensagem (nunca devolvido); admin: 400; idempotente (204) |
 | POST/DELETE | /forum/admin/topicos/:uuid (`/fechar`, `/abrir`) | admin | fecha, abre / exclui o topico com tudo |
 | GET/POST/DELETE | /forum/admin/bloqueios(/:rgm) | admin | lista, bloqueia (`{ rgm }`, responde `200 { contaExiste }` para a tela avisar erro de digitacao; o bloqueio e criado mesmo sem conta) e desbloqueia por RGM |
+| POST | /auth/google | publico | `{ credential, aceitoRegras? }`: valida o ID token do Google e devolve `200 { token, visitante: { uuid, nome } }` (JWT de visitante, 8 h). 1o login exige `aceitoRegras: true` (400); sem `GOOGLE_CLIENT_ID`: 503; token invalido/expirado/de outro cliente/e-mail nao verificado: 401; conta bloqueada: 403; 20 por hora por IP (so corpos validos contam) |
+| GET/PUT/DELETE | /visitante/me | so visitante | `{ uuid, nome, email }` (nunca o id do Google); `PUT { nome }` (2 a 40, aparado, sem NUL); `DELETE` apaga a conta (204; a limpeza do texto das mensagens e da Task 2) |
 
 ## Inscricoes no frontend
 
@@ -337,6 +339,40 @@ Telas no frontend: `/forum`, `/forum/:uuid` e aba **Forum** do admin. Pendencias
 a equipe confirmar: o texto das regras de uso (provisorio, mostrado antes da primeira
 mensagem de cada pessoa e aceito por usuario no `localStorage`) e o prazo de guarda das
 mensagens (hoje nao ha apagamento automatico).
+
+## Conta de visitante (login com Google)
+
+Quem e de fora do projeto entra com o Google e vira **visitante**, uma conta separada
+de aluno/admin (tabela `visitante`: `google_sub` unico, `email`, `nome` = apelido de 2 a
+40 caracteres, `aceitou_regras_em`, `bloqueado`, `dta_criacao`, `dta_ultimo_acesso`).
+Nada de senha. O apelido inicial e o primeiro nome do Google (ate 40; menos de 2
+caracteres vira "Visitante") e pode ser trocado em `PUT /visitante/me`.
+
+- **Variavel**: `GOOGLE_CLIENT_ID` (ID do cliente OAuth "Aplicativo da Web" do Google
+  Cloud). Vazia ou ausente, `POST /auth/google` responde 503 `Login com Google
+  indisponivel.` e o resto do sistema segue igual. Nao confundir com
+  `GOOGLE_CLIENT_EMAIL` (conta de servico das planilhas).
+- **Validacao**: `lib/google.ts` usa `google-auth-library` (`OAuth2Client.verifyIdToken`,
+  `audience = GOOGLE_CLIENT_ID`) e exige `sub` e `email_verified`. Para testes,
+  `verificadorGoogle.verificar` e o ponto de substituicao (a suite nunca chama o
+  Google); `verificarComCliente` testa a regra com um cliente simulado.
+- **Token**: JWT `{ sub: <uuid do visitante>, eAdmin: false, tipo: "visitante" }`, 8 h
+  fixas. `autenticar` (todas as rotas de aluno e de admin) **recusa** `tipo` presente
+  com 401. `autenticarForum` aceita aluno/admin (mesmas regras de `autenticar`,
+  inclusive a trava da senha padrao e a releitura da conta) **ou** visitante (relido do
+  banco; apagado = 401) e define `req.usuario` ou `req.visitante`.
+  `autenticarOpcional` nunca falha: sem token ou com qualquer token invalido a
+  requisicao segue anonima. Esses dois so serao usados nas rotas do forum (Task 2) e em
+  `/visitante/*`.
+- **Concorrencia**: dois primeiros logins simultaneos do mesmo Google criam uma conta
+  so (a violacao de unicidade e tratada como login normal).
+- **Migracao** `20261209000000_forum_publico` (so aditiva): tabela `visitante`;
+  `usuario.foto_publica` (padrao `false`) e `usuario.nome_exibicao`;
+  `forum_mensagem.autor_visitante_uuid` (FK `ON DELETE SET NULL`, com indice) e
+  `autor_tipo` (`ALUNO` | `ADMIN` | `VISITANTE`, padrao `ALUNO`; mensagens antigas de
+  admin viram `ADMIN`); `forum_mensagem.autor_rgm` passa a aceitar nulo.
+- **Apagar a conta**: por enquanto remove a linha e as mensagens ficam sem
+  `autor_visitante_uuid` (FK). Anonimizar o texto e excluir topicos solitarios e a Task 2.
 
 ## Scripts
 

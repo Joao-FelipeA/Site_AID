@@ -11,6 +11,7 @@ import { adminNoticiasExternasRouter, noticiasExternasRouter } from "./modules/n
 import { adminNoticiasRouter, noticiasRouter } from "./modules/noticias/noticias.routes";
 import { adminInscricoesRouter, inscricoesRouter } from "./modules/inscricoes/inscricoes.routes";
 import { forumRouter } from "./modules/forum/forum.routes";
+import { authGoogleRouter, visitanteRouter } from "./modules/visitantes/visitantes.routes";
 import { errorHandler } from "./middlewares/errorHandler";
 
 export const app = express();
@@ -29,6 +30,7 @@ app.get("/health", (_req: Request, res: Response) => {
 });
 
 app.use("/auth", authRouter);
+app.use("/auth", authGoogleRouter);
 app.use("/usuarios", usuariosRouter);
 app.use("/aulas", aulasRouter);
 app.use("/aulas-robotica", aulasRoboticaRouter);
@@ -42,5 +44,6 @@ app.use("/admin-noticias", adminNoticiasRouter);
 app.use("/inscricoes", inscricoesRouter);
 app.use("/admin-inscricoes", adminInscricoesRouter);
 app.use("/forum", forumRouter);
+app.use("/visitante", visitanteRouter);
 
 app.use(errorHandler);

@@ -424,6 +424,8 @@ export async function bloquearRgm(rgm: string, adminUuid: string): Promise<{ con
 export async function bloquearAutorDaMensagem(uuid: string, adminUuid: string): Promise<void> {
   const m = await prisma.forumMensagem.findUnique({ where: { uuid }, select: { autorRgm: true } });
   if (!m) throw new AppError(404, "Mensagem nao encontrada.");
+  // Mensagem de visitante nao tem RGM; o bloqueio de visitante entra na Task 2.
+  if (!m.autorRgm) throw new AppError(409, "Esta mensagem nao tem RGM para bloquear.");
   await bloquearRgm(m.autorRgm, adminUuid);
 }
 

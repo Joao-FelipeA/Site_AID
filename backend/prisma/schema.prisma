@@ -76,6 +76,8 @@ model Usuario {
   curso                  String?
   periodo                String?
   fotoChave              String?                @map("foto_chave")
+  fotoPublica            Boolean                @default(false) @map("foto_publica")
+  nomeExibicao           String?                @map("nome_exibicao")
   arquivado              Boolean                @default(false)
   arquivadoEm            DateTime?              @map("arquivado_em")
   faltasDesde            DateTime?              @map("faltas_desde")
@@ -486,24 +488,28 @@ model ForumTopico {
 // autor_nome/autor_rgm/autor_admin sao instantaneos da criacao: a mensagem
 // sobrevive a exclusao da conta (autor_uuid vira nulo). autor_rgm nunca sai em resposta.
 model ForumMensagem {
-  uuid       String         @id @default(uuid())
-  topicoUuid String         @map("topico_uuid")
-  autorUuid  String?        @map("autor_uuid")
-  autorRgm   String         @map("autor_rgm")
-  autorNome  String         @map("autor_nome")
-  autorAdmin Boolean        @default(false) @map("autor_admin")
-  texto      String
-  ehPrimeira Boolean        @default(false) @map("eh_primeira")
-  estado     EstadoMensagem @default(VISIVEL)
-  dtaCriacao DateTime       @default(now()) @map("dta_criacao")
-  dtaEdicao  DateTime?      @map("dta_edicao")
+  uuid               String         @id @default(uuid())
+  topicoUuid         String         @map("topico_uuid")
+  autorUuid          String?        @map("autor_uuid")
+  autorRgm           String?        @map("autor_rgm")
+  autorNome          String         @map("autor_nome")
+  autorAdmin         Boolean        @default(false) @map("autor_admin")
+  autorTipo          TipoAutor      @default(ALUNO) @map("autor_tipo")
+  autorVisitanteUuid String?        @map("autor_visitante_uuid")
+  texto              String
+  ehPrimeira         Boolean        @default(false) @map("eh_primeira")
+  estado             EstadoMensagem @default(VISIVEL)
+  dtaCriacao         DateTime       @default(now()) @map("dta_criacao")
+  dtaEdicao          DateTime?      @map("dta_edicao")
 
-  topico    ForumTopico     @relation(fields: [topicoUuid], references: [uuid], onDelete: Cascade)
-  autor     Usuario?        @relation(fields: [autorUuid], references: [uuid], onDelete: SetNull)
-  denuncias ForumDenuncia[]
+  topico         ForumTopico     @relation(fields: [topicoUuid], references: [uuid], onDelete: Cascade)
+  autor          Usuario?        @relation(fields: [autorUuid], references: [uuid], onDelete: SetNull)
+  autorVisitante Visitante?      @relation(fields: [autorVisitanteUuid], references: [uuid], onDelete: SetNull)
+  denuncias      ForumDenuncia[]
 
   @@index([topicoUuid, dtaCriacao])
   @@index([autorUuid])
+  @@index([autorVisitanteUuid])
   @@map("forum_mensagem")
 }
 
@@ -527,4 +533,27 @@ model ForumBloqueio {
   bloqueadoPor String   @map("bloqueado_por")
 
   @@map("forum_bloqueio")
+}
+
+enum TipoAutor {
+  ALUNO
+  ADMIN
+  VISITANTE
+}
+
+// Conta de quem e de fora do projeto: entra com o Google (sem senha). google_sub e
+// email nunca saem em resposta publica; so o admin ve o e-mail.
+model Visitante {
+  uuid            String   @id @default(uuid())
+  googleSub       String   @unique @map("google_sub")
+  email           String
+  nome            String
+  aceitouRegrasEm DateTime @map("aceitou_regras_em")
+  bloqueado       Boolean  @default(false)
+  dtaCriacao      DateTime @default(now()) @map("dta_criacao")
+  dtaUltimoAcesso DateTime @default(now()) @map("dta_ultimo_acesso")
+
+  forumMensagens ForumMensagem[]
+
+  @@map("visitante")
 }
