@@ -32,6 +32,36 @@ export async function atualizar(req: Request, res: Response) {
 }
 
 export async function apagar(req: Request, res: Response) {
+  // Conta ja apagada no meio (outra aba, admin): nada a fazer, o resultado e o mesmo.
   await svc.apagarConta(uuidDoVisitante(req));
+  res.status(204).end();
+}
+
+// ---------------------------------------------------------------------------
+// Admin (rotas montadas em /forum/admin, depois de autenticar + exigirAdmin)
+// ---------------------------------------------------------------------------
+function uuidDe(req: Request): string {
+  const uuid = String(req.params.uuid);
+  if (uuid.length > 60) throw new AppError(404, "Visitante nao encontrado.");
+  return uuid;
+}
+
+export async function listarAdmin(_req: Request, res: Response) {
+  res.set("Cache-Control", "private, no-store");
+  res.json(await svc.listarParaAdmin());
+}
+
+export async function bloquearAdmin(req: Request, res: Response) {
+  await svc.definirBloqueio(uuidDe(req), true);
+  res.status(204).end();
+}
+
+export async function desbloquearAdmin(req: Request, res: Response) {
+  await svc.definirBloqueio(uuidDe(req), false);
+  res.status(204).end();
+}
+
+export async function apagarAdmin(req: Request, res: Response) {
+  await svc.apagarContaComoAdmin(uuidDe(req));
   res.status(204).end();
 }

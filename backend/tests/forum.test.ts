@@ -37,11 +37,9 @@ describe("nomeParaExibicao", () => {
 });
 
 describe("forum: acesso", () => {
-  it("sem sessao: 401 em todas as rotas", async () => {
+  it("sem sessao: 401 em todas as rotas de escrita (a leitura e publica)", async () => {
     const uuid = await novoTopico(maria.token);
     const rotas: Array<[string, string, unknown]> = [
-      ["GET", T, undefined],
-      ["GET", `${T}/${uuid}`, undefined],
       ["POST", T, { titulo: "a", texto: "b" }],
       ["POST", `${T}/${uuid}/mensagens`, { texto: "b" }],
     ];
@@ -95,7 +93,7 @@ describe("forum: criar e ler", () => {
 
     const lista = await chamar("GET", T, { token: maria.token });
     const item = lista.corpo.itens.find((i: any) => i.uuid === uuid);
-    assert.deepEqual(item.autor, { nome: "Maria S.", admin: false });
+    assert.deepEqual(item.autor, { nome: "Maria S.", admin: false, tipo: "ALUNO" });
     assert.equal(item.respostas, 0);
     assert.equal(item.status, "ABERTO");
     const detalhe = await chamar("GET", `${T}/${uuid}`, { token: outro.token });
@@ -110,8 +108,8 @@ describe("forum: criar e ler", () => {
     const a = await novoTopico(admin.token);
     const o = await novoTopico(outro.token);
     const lista = await chamar("GET", T, { token: maria.token });
-    assert.deepEqual(lista.corpo.itens.find((i: any) => i.uuid === a).autor, { nome: "Carlos P.", admin: true });
-    assert.deepEqual(lista.corpo.itens.find((i: any) => i.uuid === o).autor, { nome: "Joao", admin: false });
+    assert.deepEqual(lista.corpo.itens.find((i: any) => i.uuid === a).autor, { nome: "Carlos P.", admin: true, tipo: "ADMIN" });
+    assert.deepEqual(lista.corpo.itens.find((i: any) => i.uuid === o).autor, { nome: "Joao", admin: false, tipo: "ALUNO" });
   });
 
   it("minha so para o autor; texto com <script> volta como texto", async () => {
@@ -631,7 +629,7 @@ describe("forum admin: denuncias", () => {
       assert.deepEqual(Object.keys(item).sort(), [
         "autor", "denuncias", "estado", "mensagemUuid", "primeiraEm", "texto", "topicoTitulo", "topicoUuid",
       ]);
-      assert.deepEqual(item.autor, { nome: "Maria S.", admin: false });
+      assert.deepEqual(item.autor, { nome: "Maria S.", admin: false, tipo: "ALUNO" });
       assert.equal(item.topicoUuid, t);
       assert.equal(item.topicoTitulo, "Titulo da denuncia");
       assert.equal(item.estado, "VISIVEL");

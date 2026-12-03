@@ -270,7 +270,7 @@ describe("/visitante/me", () => {
     assert.equal((await chamar("DELETE", ME, { token })).status, 204);
   });
 
-  it("DELETE apaga a conta, solta as mensagens (autor nulo) e o token deixa de valer", async () => {
+  it("DELETE apaga a conta, apaga o texto das mensagens e o token deixa de valer", async () => {
     const topico = await prisma.forumTopico.create({ data: { titulo: "T" } });
     const msg = await prisma.forumMensagem.create({
       data: {
@@ -285,8 +285,9 @@ describe("/visitante/me", () => {
     const r = await chamar("DELETE", ME, { token });
     assert.equal(r.status, 204);
     assert.equal(await prisma.visitante.count({ where: { uuid } }), 0);
-    const depois = await prisma.forumMensagem.findUniqueOrThrow({ where: { uuid: msg.uuid } });
-    assert.equal(depois.autorVisitanteUuid, null);
+    // topico so com a mensagem do visitante: excluido junto
+    assert.equal(await prisma.forumMensagem.count({ where: { uuid: msg.uuid } }), 0);
+    assert.equal(await prisma.forumTopico.count({ where: { uuid: topico.uuid } }), 0);
     assert.equal((await chamar("GET", ME, { token })).status, 401);
   });
 });
@@ -311,8 +312,10 @@ describe("token de visitante fora do forum", () => {
     ["GET", "/admin-noticias"],
     ["GET", "/admin-noticias-externas"],
     ["GET", "/forum/admin/denuncias"],
-    ["GET", "/forum/topicos"],
-    ["POST", "/forum/topicos"],
+    ["GET", "/forum/admin/visitantes"],
+    ["POST", "/forum/admin/visitantes/x/bloquear"],
+    ["DELETE", "/forum/admin/visitantes/x"],
+    ["GET", "/forum/autores/x/foto"],
   ];
   for (const [metodo, caminho] of rotas) {
     it(`${metodo} ${caminho} -> 401`, async () => {
@@ -494,7 +497,7 @@ describe("revisao 1", () => {
       ["GET", "/admin-inscricoes"],
       ["GET", "/admin-noticias"],
       ["GET", "/forum/admin/denuncias"],
-      ["GET", "/forum/topicos"],
+      ["GET", "/forum/admin/visitantes"],
     ];
     for (const [quem, rotulo] of [["aluno", "aluno real"], ["admin", "admin real"]] as const) {
       for (const [metodo, caminho] of rotas) {

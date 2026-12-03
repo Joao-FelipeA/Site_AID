@@ -290,22 +290,26 @@ arquivos antigos, e arquivar ou excluir o usuario tambem apaga a foto.
 | PUT/DELETE | /admin-noticias/:id | admin | editar, publicar ou despublicar / excluir |
 | POST | /admin-noticias/imagens | admin | enviar imagem; devolve `{ chave }` |
 | GET | /admin-noticias/:id/imagem | admin | imagem de qualquer noticia, inclusive rascunho |
-| GET | /forum/topicos?pagina= | logado | topicos por atividade recente, 20 por pagina, com autor (`"Maria S."`), respostas e `autorUuid` (so se a conta esta ativa e tem foto) |
-| POST | /forum/topicos | aluno ativo ou admin, nao bloqueado | cria topico + mensagem inicial (`{ titulo, texto }`; titulo ate 150, texto ate 5.000) |
-| GET | /forum/topicos/:uuid?pagina= | logado | mensagens em ordem, 50 por pagina; ocultas/removidas viram texto de aviso (o admin recebe `textoOriginal` das ocultas) |
-| POST | /forum/topicos/:uuid/mensagens | aluno ativo ou admin, nao bloqueado | responde (`{ texto }`); topico fechado: 409 |
-| PUT | /forum/mensagens/:uuid | autor ativo, nao bloqueado | edita (`{ texto }`) |
-| DELETE | /forum/mensagens/:uuid | o autor, mesmo arquivado ou bloqueado | apaga a propria mensagem (funciona em topico fechado) |
-| POST | /forum/mensagens/:uuid/denunciar | ativo, nao bloqueado | denuncia (uma por pessoa; repetir e aceito em silencio, mas se a denuncia anterior dessa pessoa ja foi resolvida pelo admin ela e reaberta); a propria: 400 |
-| GET | /forum/autores/:uuid/foto | logado | so a miniatura (96 px) do autor, mesmo com `?tamanho=perfil` (404 sem foto, arquivado ou excluido) |
+| GET | /forum/topicos?pagina= | publico (sessao opcional) | topicos por atividade recente, 20 por pagina, com `autor: { nome, admin, tipo }` (`tipo`: `ALUNO` \| `ADMIN` \| `VISITANTE`), respostas e `autorUuid` (so de aluno/admin com conta ativa e foto; para anonimo, so se a foto e publica). 120 leituras por minuto por IP (429). Sem token: `Cache-Control: public, max-age=60`; com token: `private, no-store` (`Vary: Authorization`) |
+| POST | /forum/topicos | aluno ativo, admin ou visitante, nao bloqueado | cria topico + mensagem inicial (`{ titulo, texto }`; titulo ate 150, texto ate 5.000) |
+| GET | /forum/topicos/:uuid?pagina= | publico (sessao opcional) | mensagens em ordem, 50 por pagina; ocultas/removidas viram texto de aviso. Anonimo (ou token invalido) nao recebe `minha` nem `textoOriginal`; logado recebe `minha` (aluno, admin ou visitante) e o admin recebe `textoOriginal` das ocultas. Mesmos limite e cache da lista |
+| POST | /forum/topicos/:uuid/mensagens | aluno ativo, admin ou visitante, nao bloqueado | responde (`{ texto }`); topico fechado: 409 |
+| PUT | /forum/mensagens/:uuid | autor (aluno, admin ou visitante) ativo, nao bloqueado | edita (`{ texto }`) |
+| DELETE | /forum/mensagens/:uuid | o autor (inclusive visitante), mesmo arquivado ou bloqueado | apaga a propria mensagem (funciona em topico fechado) |
+| POST | /forum/mensagens/:uuid/denunciar | aluno ativo, admin ou visitante, nao bloqueado | denuncia (uma por pessoa; repetir e aceito em silencio, mas se a denuncia anterior dessa pessoa ja foi resolvida pelo admin ela e reaberta); a propria: 400 |
+| GET | /forum/sitemap.xml | publico | `<urlset>` com ate 1.000 topicos mais recentes (`<loc>${FRONTEND_URL}/forum/<uuid>` e `<lastmod>` ISO), `application/xml`, `Cache-Control: public, max-age=300`; sem dados pessoais; conta no limite de 120 leituras/min |
+| GET | /forum/autores/:uuid/foto | aluno ou admin logado | so a miniatura (96 px) do autor, mesmo com `?tamanho=perfil` (404 sem foto, arquivado ou excluido) |
 | GET | /forum/admin/denuncias | admin | fila de denuncias abertas (com o texto original) |
 | POST | /forum/admin/mensagens/:uuid/ocultar \| restaurar | admin | oculta (resolve denuncias) / restaura ou descarta denuncias |
 | POST | /forum/admin/mensagens/:uuid/remover | admin | apaga o texto (REMOVIDA, nome mantido, denuncias resolvidas); mensagem inicial sem respostas exclui o topico; repetir: 204 |
-| POST | /forum/admin/mensagens/:uuid/bloquear-autor | admin | bloqueia o autor pelo RGM guardado na mensagem (nunca devolvido); admin: 400; idempotente (204) |
+| POST | /forum/admin/mensagens/:uuid/bloquear-autor | admin | bloqueia o autor: aluno pelo RGM guardado na mensagem (nunca devolvido); visitante pela conta (`visitante.bloqueado`; conta ja apagada: 409); admin: 400; idempotente (204) |
+| GET | /forum/admin/visitantes | admin | `[{ uuid, nome, email, dtaCriacao, bloqueado, mensagens }]` (o e-mail so existe aqui) |
+| POST | /forum/admin/visitantes/:uuid/bloquear \| desbloquear | admin | 204, idempotentes; 404 se a conta nao existe |
+| DELETE | /forum/admin/visitantes/:uuid | admin | apaga a conta e o que ela escreveu (mesma logica de `DELETE /visitante/me`); 204; 404 se nao existe |
 | POST/DELETE | /forum/admin/topicos/:uuid (`/fechar`, `/abrir`) | admin | fecha, abre / exclui o topico com tudo |
 | GET/POST/DELETE | /forum/admin/bloqueios(/:rgm) | admin | lista, bloqueia (`{ rgm }`, responde `200 { contaExiste }` para a tela avisar erro de digitacao; o bloqueio e criado mesmo sem conta) e desbloqueia por RGM |
 | POST | /auth/google | publico | `{ credential, aceitoRegras? }`: valida o ID token do Google e devolve `200 { token, visitante: { uuid, nome } }` (JWT de visitante, 8 h). 1o login exige `aceitoRegras: true` (400); sem `GOOGLE_CLIENT_ID`: 503; token invalido/expirado/de outro cliente/e-mail nao verificado: 401; conta bloqueada: 403; 20 por hora por IP (so corpos validos contam) |
-| GET/PUT/DELETE | /visitante/me | so visitante | `{ uuid, nome, email }` (nunca o id do Google); `PUT { nome }` (2 a 40, aparado, sem NUL); `DELETE` apaga a conta (204; a limpeza do texto das mensagens e da Task 2) |
+| GET/PUT/DELETE | /visitante/me | so visitante | `{ uuid, nome, email }` (nunca o id do Google); `PUT { nome }` (2 a 40, aparado, sem NUL); `DELETE` apaga a conta e as mensagens (204; veja "Apagar a conta") |
 
 ## Inscricoes no frontend
 
@@ -323,14 +327,24 @@ ser confirmado com a instituicao (texto, prazo de guarda e menores).
 
 ## Forum (backend)
 
-Modulo `modules/forum`. Tudo exige sessao (visitante: 401). Le quem esta logado,
-inclusive conta arquivada ou bloqueada; escreve so conta ativa cujo RGM nao esta em
+Modulo `modules/forum`. **Ler e publico** (`GET /forum/topicos`, `/forum/topicos/:uuid`,
+`/forum/sitemap.xml`; sessao ausente ou invalida = anonimo, nunca erro 500; 120 leituras
+por minuto por IP, contando toda requisicao). O resto exige sessao: **escrever, editar,
+apagar e denunciar** aceitam aluno/admin **ou visitante** (`autenticarForum`); as rotas de
+admin e a foto do autor continuam so para aluno/admin (token de visitante: 401). Le tambem
+conta arquivada ou bloqueada; escreve so conta ativa cujo RGM nao esta em
 `forum_bloqueio` (administradores ignoram bloqueios, para a moderacao nunca ficar de fora; senao 403: "Conta arquivada: nao pode escrever no forum." ou
 "Voce nao pode escrever no forum."). Texto sempre devolvido como texto puro.
-Limite: 6 criacoes (topicos + respostas) a cada 5 minutos por conta (429), contado
-so depois de a requisicao ser valida. Cada mensagem guarda um instantaneo do autor
-(`autor_nome` no formato "Maria S.", `autor_rgm`, `autor_admin`): o RGM existe so no
-banco e nunca sai em resposta. `autor_uuid` tem chave estrangeira `ON DELETE SET NULL`:
+Limite: aluno/admin 6 criacoes (topicos + respostas) a cada 5 minutos por conta; visitante
+4 a cada 5 minutos **e** 20 por dia (429; contado so depois de a requisicao ser valida,
+com a mesma regra "verificar antes, consumir depois" nos dois). Visitante bloqueado
+(`visitante.bloqueado`): leitura liberada, escrita 403 "Voce nao pode escrever no forum.",
+mas apagar as proprias mensagens e a propria conta continua permitido. Cada mensagem guarda um instantaneo do autor
+(`autor_nome`, `autor_rgm`, `autor_admin`, `autor_tipo`): o RGM existe so no banco e nunca
+sai em resposta. Nome do aluno = `usuario.nome_exibicao` se houver, senao "Maria S."
+(so vale para mensagens novas); nome do visitante = apelido; `autor.tipo` (`ALUNO` \|
+`ADMIN` \| `VISITANTE`) e o selo. Mensagem de visitante: `autor_visitante_uuid` preenchido,
+`autor_uuid` e `autor_rgm` nulos; `autorUuid` na resposta so existe para aluno/admin. `autor_uuid` tem chave estrangeira `ON DELETE SET NULL`:
 excluir a conta atualiza `forum_mensagem` (autor_uuid vira nulo) e mantem a mensagem, com o nome exibido e sem foto; ha indice em `autor_uuid` para essa operacao. Conta arquivada ou bloqueada nao edita nem denuncia, mas ainda apaga as proprias mensagens. Migracao
 `20261208000000_forum` (so acrescenta tabelas e enums: `forum_topico`, `forum_mensagem`,
 `forum_denuncia`, `forum_bloqueio`).
@@ -362,7 +376,7 @@ caracteres vira "Visitante") e pode ser trocado em `PUT /visitante/me`.
   inclusive a trava da senha padrao e a releitura da conta) **ou** visitante (relido do
   banco; apagado = 401) e define `req.usuario` ou `req.visitante`.
   `autenticarOpcional` nunca falha: sem token ou com qualquer token invalido a
-  requisicao segue anonima. Esses dois so serao usados nas rotas do forum (Task 2) e em
+  requisicao segue anonima. Esses dois so sao usados nas rotas do forum e em
   `/visitante/*`.
 - **Concorrencia**: dois primeiros logins simultaneos do mesmo Google criam uma conta
   so (a violacao de unicidade e tratada como login normal).
@@ -371,8 +385,15 @@ caracteres vira "Visitante") e pode ser trocado em `PUT /visitante/me`.
   `forum_mensagem.autor_visitante_uuid` (FK `ON DELETE SET NULL`, com indice) e
   `autor_tipo` (`ALUNO` | `ADMIN` | `VISITANTE`, padrao `ALUNO`; mensagens antigas de
   admin viram `ADMIN`); `forum_mensagem.autor_rgm` passa a aceitar nulo.
-- **Apagar a conta**: por enquanto remove a linha e as mensagens ficam sem
-  `autor_visitante_uuid` (FK). Anonimizar o texto e excluir topicos solitarios e a Task 2.
+- **Apagar a conta** (`DELETE /visitante/me` e `DELETE /forum/admin/visitantes/:uuid`, mesma
+  funcao `apagarRastrosDoVisitante`), numa transacao: trava a linha da conta (`FOR UPDATE`),
+  depois os topicos onde ele escreveu, em ordem fixa (o mesmo bloqueio de linha de
+  `responder`); exclui os topicos que ficam sem outra mensagem (mensagem inicial sem
+  respostas); nas demais, texto apagado, estado `REMOVIDA`, `autor_nome` "Visitante
+  removido" e `autor_visitante_uuid` nulo, com as denuncias resolvidas; por fim apaga a
+  conta. Quem escreve como visitante trava a propria linha (`FOR KEY SHARE`) antes do
+  topico: uma escrita que perde a corrida recebe 401, nunca 500 nem texto que sobreviva
+  a conta. As denuncias que o visitante fez continuam na fila (so guardam um id sem dados).
 
 ## Scripts
 

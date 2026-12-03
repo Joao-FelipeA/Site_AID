@@ -5,6 +5,7 @@ import { env } from "../../config/env";
 import { assinarToken } from "../../lib/jwt";
 import { criarLimitador } from "../../lib/limitador";
 import { verificarIdTokenGoogle } from "../../lib/google";
+import { apagarRastrosDoVisitante } from "../forum/forum.service";
 
 const LOGINS_POR_HORA = 20;
 /** Sessao do visitante: 8 horas fixas (independente de JWT_EXPIRES_IN). */
@@ -121,16 +122,45 @@ export async function renomear(uuid: string, nome: string) {
 }
 
 /**
- * Apaga a conta do visitante. Mesmo bloqueado, ele pode apagar.
- *
- * TODO(Task 2): antes de apagar a linha, apagar o texto das mensagens do visitante
- * (estado REMOVIDA, autor_nome "Visitante removido") e excluir os topicos que ficarem
- * sem outras mensagens, tudo na mesma transacao e com o mesmo bloqueio de linha do
- * topico que o forum usa. Por enquanto so a linha sai; a FK ON DELETE SET NULL deixa
- * autor_visitante_uuid nulo nas mensagens (banco consistente, texto ainda nao apagado).
+ * Apaga a conta do visitante e o que ele escreveu (texto apagado, mensagens anonimizadas, topicos que
+ * ficam sem outras mensagens excluidos), tudo numa transacao com o bloqueio de linha do topico do forum.
+ * Mesmo bloqueado, ele pode apagar. Devolve false se a conta ja nao existia.
  */
-export async function apagarConta(uuid: string): Promise<void> {
-  await prisma.$transaction(async (tx) => {
-    await tx.visitante.deleteMany({ where: { uuid } });
+export async function apagarConta(uuid: string): Promise<boolean> {
+  return prisma.$transaction((tx) => apagarRastrosDoVisitante(tx, uuid));
+}
+
+// ---------------------------------------------------------------------------
+// Moderacao (so admin; o e-mail nunca sai em rota publica)
+// ---------------------------------------------------------------------------
+export async function listarParaAdmin() {
+  const visitantes = await prisma.visitante.findMany({
+    orderBy: [{ dtaCriacao: "desc" }, { uuid: "asc" }],
+    select: {
+      uuid: true,
+      nome: true,
+      email: true,
+      dtaCriacao: true,
+      bloqueado: true,
+      _count: { select: { forumMensagens: true } },
+    },
   });
+  return visitantes.map((v) => ({
+    uuid: v.uuid,
+    nome: v.nome,
+    email: v.email,
+    dtaCriacao: v.dtaCriacao,
+    bloqueado: v.bloqueado,
+    mensagens: v._count.forumMensagens,
+  }));
+}
+
+/** Idempotente: repetir o mesmo valor e no-op. 404 so se a conta nao existe. */
+export async function definirBloqueio(uuid: string, bloqueado: boolean): Promise<void> {
+  const { count } = await prisma.visitante.updateMany({ where: { uuid }, data: { bloqueado } });
+  if (count === 0) throw new AppError(404, "Visitante nao encontrado.");
+}
+
+export async function apagarContaComoAdmin(uuid: string): Promise<void> {
+  if (!(await apagarConta(uuid))) throw new AppError(404, "Visitante nao encontrado.");
 }

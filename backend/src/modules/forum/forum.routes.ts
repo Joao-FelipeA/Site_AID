@@ -1,12 +1,19 @@
-import { Router } from "express";
+import { NextFunction, Request, Response, Router } from "express";
 import { asyncHandler } from "../../lib/asyncHandler";
-import { autenticar, exigirAdmin } from "../../middlewares/auth";
+import { autenticar, autenticarForum, autenticarOpcional, exigirAdmin } from "../../middlewares/auth";
+import * as v from "../visitantes/visitantes.controller";
 import * as c from "./forum.controller";
+import { consumirLeitura } from "./forum.service";
 
-// Tudo exige sessao: visitante nao ve nada do forum.
 export const forumRouter = Router();
 
-// Moderacao: so admin. Montado antes das demais rotas para nenhum caminho colidir.
+/** Leitura publica: 120 por minuto por IP, contando toda requisicao (antes de qualquer outra coisa). */
+function limitarLeitura(req: Request, _res: Response, next: NextFunction): void {
+  consumirLeitura(req.ip ?? "desconhecido");
+  next();
+}
+
+// Moderacao: so admin (token de aluno/admin; visitante recebe 401). Montado antes das demais rotas.
 const admin = Router();
 admin.use(autenticar, exigirAdmin);
 admin.get("/denuncias", asyncHandler(c.listarDenuncias));
@@ -20,14 +27,23 @@ admin.delete("/topicos/:uuid", asyncHandler(c.excluirTopico));
 admin.get("/bloqueios", asyncHandler(c.listarBloqueios));
 admin.post("/bloqueios", asyncHandler(c.bloquear));
 admin.delete("/bloqueios/:rgm", asyncHandler(c.desbloquear));
+admin.get("/visitantes", asyncHandler(v.listarAdmin));
+admin.post("/visitantes/:uuid/bloquear", asyncHandler(v.bloquearAdmin));
+admin.post("/visitantes/:uuid/desbloquear", asyncHandler(v.desbloquearAdmin));
+admin.delete("/visitantes/:uuid", asyncHandler(v.apagarAdmin));
 forumRouter.use("/admin", admin);
 
-forumRouter.use(autenticar);
-forumRouter.get("/topicos", asyncHandler(c.listar));
-forumRouter.post("/topicos", asyncHandler(c.criarTopico));
-forumRouter.get("/topicos/:uuid", asyncHandler(c.obter));
-forumRouter.post("/topicos/:uuid/mensagens", asyncHandler(c.responder));
-forumRouter.put("/mensagens/:uuid", asyncHandler(c.editarMensagem));
-forumRouter.delete("/mensagens/:uuid", asyncHandler(c.apagarMensagem));
-forumRouter.post("/mensagens/:uuid/denunciar", asyncHandler(c.denunciarMensagem));
-forumRouter.get("/autores/:uuid/foto", asyncHandler(c.fotoDoAutor));
+// Leitura publica (sem sessao; sessao invalida vale como anonimo).
+forumRouter.get("/sitemap.xml", limitarLeitura, asyncHandler(c.sitemap));
+forumRouter.get("/topicos", limitarLeitura, autenticarOpcional, asyncHandler(c.listar));
+forumRouter.get("/topicos/:uuid", limitarLeitura, autenticarOpcional, asyncHandler(c.obter));
+
+// Escrita: aluno/admin ou visitante.
+forumRouter.post("/topicos", autenticarForum, asyncHandler(c.criarTopico));
+forumRouter.post("/topicos/:uuid/mensagens", autenticarForum, asyncHandler(c.responder));
+forumRouter.put("/mensagens/:uuid", autenticarForum, asyncHandler(c.editarMensagem));
+forumRouter.delete("/mensagens/:uuid", autenticarForum, asyncHandler(c.apagarMensagem));
+forumRouter.post("/mensagens/:uuid/denunciar", autenticarForum, asyncHandler(c.denunciarMensagem));
+
+// Foto do autor: continua so para quem tem sessao de aluno/admin (a regra publica entra na etapa da foto).
+forumRouter.get("/autores/:uuid/foto", autenticar, asyncHandler(c.fotoDoAutor));
