@@ -153,6 +153,7 @@ function dadosDoAutor(autor: Autor) {
     autorRgm: autor.rgm,
     autorNome: nomeParaExibicao(autor.nome),
     autorAdmin: autor.eAdmin,
+    autorTipo: autor.eAdmin ? ("ADMIN" as const) : ("ALUNO" as const),
   };
 }
 

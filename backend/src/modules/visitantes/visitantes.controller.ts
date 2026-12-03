@@ -11,7 +11,7 @@ export async function loginGoogle(req: Request, res: Response) {
   // Sem await entre verificar e consumir: requisicoes em paralelo nao furam o limite.
   svc.consumirLogin(ip);
   res.set("Cache-Control", "no-store");
-  res.json(await svc.entrarComGoogle(credential, aceitoRegras));
+  res.json(await svc.entrarComGoogle(credential, aceitoRegras, ip));
 }
 
 /** So visitante: o token de aluno/admin passa em autenticarForum mas nao tem conta aqui. */

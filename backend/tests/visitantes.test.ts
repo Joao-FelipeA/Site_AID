@@ -442,7 +442,9 @@ describe("migracao forum_publico", () => {
     });
     const correcao = sql.split(";").map((s) => s.trim()).filter((s) => /^UPDATE\s+"forum_mensagem"/i.test(s.replace(/--.*$/gm, "").trim()));
     assert.equal(correcao.length, 1, "a migracao precisa ter um UPDATE da correcao de dados");
-    await prisma.$executeRawUnsafe(correcao[0].replace(/--.*$/gm, ""));
+    // Escopo so nas linhas deste teste: arquivos de teste nao interferem entre si.
+    const escopada = `${correcao[0].replace(/--.*$/gm, "").trim()} AND "uuid" IN ('${velha.uuid}', '${aluna.uuid}')`;
+    await prisma.$executeRawUnsafe(escopada);
     assert.equal((await prisma.forumMensagem.findUniqueOrThrow({ where: { uuid: velha.uuid } })).autorTipo, "ADMIN");
     assert.equal((await prisma.forumMensagem.findUniqueOrThrow({ where: { uuid: aluna.uuid } })).autorTipo, "ALUNO");
   });
@@ -460,5 +462,106 @@ describe("migracao forum_publico", () => {
     const u = (await criarConta()).usuario;
     assert.equal(u.fotoPublica, false);
     assert.equal(u.nomeExibicao, null);
+  });
+});
+
+describe("revisao 1", () => {
+  it("mensagens novas de admin e aluno no forum gravam autor_tipo ADMIN / ALUNO", async () => {
+    const t = await chamar("POST", "/forum/topicos", { token: admin.token, corpo: { titulo: "T admin", texto: "a" } });
+    assert.equal(t.status, 201, JSON.stringify(t.corpo));
+    const r = await chamar("POST", `/forum/topicos/${t.corpo.uuid}/mensagens`, { token: admin.token, corpo: { texto: "b" } });
+    assert.equal(r.status, 201, JSON.stringify(r.corpo));
+    const a = await chamar("POST", `/forum/topicos/${t.corpo.uuid}/mensagens`, { token: aluno.token, corpo: { texto: "c" } });
+    assert.equal(a.status, 201, JSON.stringify(a.corpo));
+    const t2 = await chamar("POST", "/forum/topicos", { token: aluno.token, corpo: { titulo: "T aluno", texto: "d" } });
+    const msgs = await prisma.forumMensagem.findMany({
+      where: { topicoUuid: { in: [t.corpo.uuid, t2.corpo.uuid] } },
+      orderBy: { dtaCriacao: "asc" },
+    });
+    assert.deepEqual(msgs.map((m) => m.texto + ":" + m.autorTipo), ["a:ADMIN", "b:ADMIN", "c:ALUNO", "d:ALUNO"]);
+  });
+
+  describe("token forjado com uuid real e tipo visitante", () => {
+    const rotas: Array<[string, string]> = [
+      ["GET", "/usuarios/me"],
+      ["GET", "/usuarios"],
+      ["GET", "/aulas"],
+      ["GET", "/aulas-robotica"],
+      ["GET", "/doacoes"],
+      ["GET", "/planejamento/estado"],
+      ["GET", "/planejamento/exportar"],
+      ["GET", "/exportacao/semestre.xlsx"],
+      ["GET", "/admin-inscricoes"],
+      ["GET", "/admin-noticias"],
+      ["GET", "/forum/admin/denuncias"],
+      ["GET", "/forum/topicos"],
+    ];
+    for (const [quem, rotulo] of [["aluno", "aluno real"], ["admin", "admin real"]] as const) {
+      for (const [metodo, caminho] of rotas) {
+        it(`${rotulo}: ${metodo} ${caminho} -> 401`, async () => {
+          const conta = quem === "admin" ? admin : aluno;
+          const forjado = assinarToken({ sub: conta.usuario.uuid, eAdmin: conta.usuario.eAdmin, tipo: "visitante" });
+          assert.equal((await chamar(metodo, caminho, { token: forjado })).status, 401);
+        });
+      }
+    }
+    it("o mesmo uuid sem o tipo continua valendo (so o tipo barrou)", async () => {
+      assert.equal((await chamar("GET", "/admin-inscricoes", { token: admin.token })).status, 200);
+      assert.equal((await chamar("GET", "/usuarios/me", { token: aluno.token })).status, 200);
+    });
+  });
+
+  it("apelido: emoji e acentos contam por pontos de codigo, igual no login e no PUT", async () => {
+    identidade = { sub: "sub-emoji", email: "e@gmail.com", nome: "\u{1F600}".repeat(40) + " Silva" };
+    const r = await entrar();
+    assert.equal(Array.from(r.corpo.visitante.nome).length, 40);
+    const volta = await chamar("PUT", ME, { token: r.corpo.token, corpo: { nome: r.corpo.visitante.nome } });
+    assert.equal(volta.status, 200, JSON.stringify(volta.corpo));
+    assert.equal(volta.corpo.nome, r.corpo.visitante.nome);
+    assert.equal((await chamar("PUT", ME, { token: r.corpo.token, corpo: { nome: "\u{1F600}".repeat(41) } })).status, 400);
+    assert.equal((await chamar("PUT", ME, { token: r.corpo.token, corpo: { nome: "\u{1F600}" } })).status, 400);
+    assert.equal((await chamar("PUT", ME, { token: r.corpo.token, corpo: { nome: "\u{1F600}\u{1F600}" } })).status, 200);
+    assert.equal((await chamar("PUT", ME, { token: r.corpo.token, corpo: { nome: "Jos\u00e9 \u00c2ngela" } })).status, 200);
+  });
+
+  it("falha de rede ao falar com o Google -> 503 e nao gasta tentativa do limite", async () => {
+    const { ErroGoogleIndisponivel } = await import("../src/lib/google");
+    const antes = verificadorGoogle.verificar;
+    verificadorGoogle.verificar = async () => {
+      throw new ErroGoogleIndisponivel();
+    };
+    try {
+      for (let i = 0; i < 25; i++) {
+        const r = await entrar();
+        assert.equal(r.status, 503);
+        assert.equal(r.corpo.erro, "Login com Google indisponivel.");
+      }
+    } finally {
+      verificadorGoogle.verificar = antes;
+    }
+    for (let i = 0; i < 20; i++) assert.equal((await entrar()).status, 200, `tentativa ${i + 1}`);
+    assert.equal((await entrar()).status, 429);
+  });
+
+  it("verificarComCliente: falha de rede/chaves -> ErroGoogleIndisponivel; token ruim continua erro comum", async () => {
+    const { ErroGoogleIndisponivel } = await import("../src/lib/google");
+    const falha = (e: Error) => ({ verifyIdToken: async () => { throw e; } }) as never;
+    const rede = Object.assign(new Error("getaddrinfo ENOTFOUND www.googleapis.com"), { code: "ENOTFOUND" });
+    await assert.rejects(verificarComCliente(falha(rede), "t", "c"), ErroGoogleIndisponivel);
+    const gax = Object.assign(new Error("x"), { name: "GaxiosError" });
+    await assert.rejects(verificarComCliente(falha(gax), "t", "c"), ErroGoogleIndisponivel);
+    await assert.rejects(verificarComCliente(falha(new Error("Failed to retrieve verification certificates: boom")), "t", "c"), ErroGoogleIndisponivel);
+    for (const msg of ["Wrong recipient, payload audience != requiredAudience", "Token used too late, 1 > 0", "Invalid token signature: x", "No pem found for envelope"]) {
+      await assert.rejects(verificarComCliente(falha(new Error(msg)), "t", "c"), (e: unknown) => !(e instanceof ErroGoogleIndisponivel), msg);
+    }
+  });
+
+  it("verificador real sem GOOGLE_CLIENT_ID lanca 503 (defesa extra)", async () => {
+    env.googleClientId = "";
+    try {
+      await assert.rejects(verificarOriginal("qualquer"), (e: any) => e.status === 503);
+    } finally {
+      env.googleClientId = "cliente-de-teste.apps.googleusercontent.com";
+    }
   });
 });

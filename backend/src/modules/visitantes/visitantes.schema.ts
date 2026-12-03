@@ -4,8 +4,9 @@ import { z } from "zod";
 export const apelidoSchema = z
   .string({ required_error: "Nome e obrigatorio.", invalid_type_error: "Nome invalido." })
   .trim()
-  .min(2, "Nome deve ter pelo menos 2 caracteres.")
-  .max(40, "Nome deve ter no maximo 40 caracteres.")
+  // Conta em pontos de codigo (como apelidoInicial), nao em unidades UTF-16: emoji conta 1.
+  .refine((v) => Array.from(v).length >= 2, "Nome deve ter pelo menos 2 caracteres.")
+  .refine((v) => Array.from(v).length <= 40, "Nome deve ter no maximo 40 caracteres.")
   .refine((v) => !v.includes("\u0000"), "Nome contem caractere invalido.");
 
 export const loginGoogleSchema = z.object({

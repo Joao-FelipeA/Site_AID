@@ -47,11 +47,17 @@ function respostaDeLogin(v: { uuid: string; nome: string }) {
   };
 }
 
-export async function entrarComGoogle(credential: string, aceitoRegras: boolean | undefined) {
+export async function entrarComGoogle(credential: string, aceitoRegras: boolean | undefined, ip?: string) {
   let identidade;
   try {
     identidade = await verificarIdTokenGoogle(credential);
-  } catch {
+  } catch (erro) {
+    if (erro instanceof AppError && erro.status === 503) {
+      // Google fora do ar nao e tentativa do usuario: devolve a ficha do limite.
+      // (Quem insiste continua limitado so pelo tempo da propria falha; sem outro custo alem da chamada.)
+      if (ip) limitadorLogin.devolver(ip);
+      throw erro;
+    }
     throw new AppError(401, MSG_TOKEN_GOOGLE);
   }
   if (!identidade?.sub || !identidade.email) {
