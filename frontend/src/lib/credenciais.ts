@@ -1,3 +1,9 @@
+/** Ouvinte de `beforeunload`: pede confirmacao antes de recarregar ou fechar a pagina. */
+export function segurarSaida(e: BeforeUnloadEvent): void {
+  e.preventDefault();
+  e.returnValue = "";
+}
+
 /** Copia para a area de transferencia; false quando o navegador nao deixa. */
 export async function copiarTexto(texto: string): Promise<boolean> {
   try {

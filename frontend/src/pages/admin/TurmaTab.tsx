@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
 import { Banner } from "../../components/Banner";
 import { Modal } from "../../components/Modal";
 import { api, ApiError, enviarPlanilhaTurma } from "../../lib/api";
+import { segurarSaida } from "../../lib/credenciais";
 import { formatarData, labelDiaSemana, ORDEM_DIAS_SEMANA } from "../../lib/diasSemana";
 import { acentuar } from "../../lib/erros";
 import { HORARIO_ROBOTICA, labelHorarioRobotica } from "../../lib/horarioRobotica";
@@ -262,6 +263,8 @@ export function TurmaTab({ recarregarUsuarios }: { recarregarUsuarios: () => Pro
     const nomes = Object.fromEntries((dados?.candidatos ?? []).map((c) => [c.rgm, c.nome]));
     void executar("confirmar", async () => {
       let resultado: ResultadoTurma;
+      // Sair com o pedido no ar criaria as contas e perderia as senhas.
+      window.addEventListener("beforeunload", segurarSaida);
       try {
         resultado = await api.post<ResultadoTurma>("/admin-turma/confirmar");
       } catch (e) {
@@ -271,6 +274,12 @@ export function TurmaTab({ recarregarUsuarios }: { recarregarUsuarios: () => Pro
           if (lista) {
             setPendenciasServidor(lista);
             setErroEtapa({ etapa: "confirmar", texto: "Nada foi confirmado: complete o que falta, indicado abaixo." });
+          } else if (e.status === 404) {
+            setErroEtapa({
+              etapa: "confirmar",
+              texto:
+                "A seleção não está mais aberta: pode ter sido concluída ou descartada. Antes de enviar a planilha de novo, confira na aba Usuários se as contas foram criadas.",
+            });
           } else {
             setErroEtapa({ etapa: "confirmar", texto: texto(e.message) });
           }
@@ -283,6 +292,8 @@ export function TurmaTab({ recarregarUsuarios }: { recarregarUsuarios: () => Pro
         }
         carregar();
         return;
+      } finally {
+        window.removeEventListener("beforeunload", segurarSaida);
       }
       // Primeiro as senhas na tela; atualizar as listas nao pode escondê-las.
       setEntrega({ resultado, nomes });
@@ -341,7 +352,7 @@ export function TurmaTab({ recarregarUsuarios }: { recarregarUsuarios: () => Pro
             {ocupado === "candidatos" && <p className="text-sm text-gray-400">Enviando…</p>}
             <Banner texto={erroDe("candidatos")} />
             <Banner texto={modal?.tipo === "descartar" ? null : erroDe("descartar")} />
-            {leitura && (
+            {leitura && (selecao || leitura.lidos === 0) && (
               <>
                 <p role="status" className="text-sm text-gray-300">
                   {leitura.lidos === 0
@@ -353,10 +364,14 @@ export function TurmaTab({ recarregarUsuarios }: { recarregarUsuarios: () => Pro
             )}
           </Passo>
 
-          <Passo numero={2} titulo="Reunião" aguardando={selecao ? null : "Envie primeiro a planilha de candidatos."}>
+          <Passo
+            numero={2}
+            titulo="Reunião"
+            aguardando={selecao ? null : "Envie primeiro a planilha de candidatos."}
+            erro={erroDe("reuniao")}
+          >
             <EscolherArquivo rotulo="Planilha de quem compareceu (.xlsx)" desabilitado={bloqueado} onEscolher={escolherReuniao} />
             {ocupado === "reuniao" && <p className="text-sm text-gray-400">Enviando…</p>}
-            <Banner texto={erroDe("reuniao")} />
             {reuniao && (
               <>
                 <p role="status" className="text-sm text-gray-300">
@@ -405,6 +420,7 @@ export function TurmaTab({ recarregarUsuarios }: { recarregarUsuarios: () => Pro
             numero={4}
             titulo="Distribuir"
             aguardando={podeDistribuir ? null : "Marque as duas opções de dia de pelo menos um presente."}
+            erro={erroDe("distribuir")}
           >
             <p className="text-sm text-gray-400">
               Na ordem da planilha: 1ª opção se houver vaga, senão a 2ª; com as duas cheias a pessoa fica “a decidir” e você
@@ -414,7 +430,6 @@ export function TurmaTab({ recarregarUsuarios }: { recarregarUsuarios: () => Pro
             <button type="button" disabled={bloqueado} onClick={distribuir} className={`${BOTAO_CIANO} self-start`}>
               {ocupado === "distribuir" ? "Distribuindo…" : "Distribuir"}
             </button>
-            <Banner texto={erroDe("distribuir")} />
             {distribuicao && (
               <div role="status" className="flex flex-col gap-2 text-sm text-gray-300">
                 <p>Última distribuição: {plural(distribuicao.alocados, "pessoa com dia", "pessoas com dia")}.</p>
@@ -428,7 +443,12 @@ export function TurmaTab({ recarregarUsuarios }: { recarregarUsuarios: () => Pro
             )}
           </Passo>
 
-          <Passo numero={5} titulo="Confirmar" aguardando={comReuniao ? null : "Envie primeiro a planilha da reunião."}>
+          <Passo
+            numero={5}
+            titulo="Confirmar"
+            aguardando={comReuniao ? null : "Envie primeiro a planilha da reunião."}
+            erro={erroDe("confirmar")}
+          >
             {elegiveis.length === 0 ? (
               <p className="text-sm text-gray-400">Nenhum presente pode receber conta ainda.</p>
             ) : listaPendencias.length > 0 ? (
@@ -447,7 +467,6 @@ export function TurmaTab({ recarregarUsuarios }: { recarregarUsuarios: () => Pro
             >
               Revisar e confirmar
             </button>
-            <Banner texto={erroDe("confirmar")} />
           </Passo>
         </>
       )}
@@ -508,13 +527,32 @@ export function TurmaTab({ recarregarUsuarios }: { recarregarUsuarios: () => Pro
   );
 }
 
-function Passo({ numero, titulo, aguardando, children }: { numero: number; titulo: string; aguardando?: string | null; children: ReactNode }) {
+interface PassoProps {
+  numero: number;
+  titulo: string;
+  /** Texto do que falta para o passo abrir; null quando esta liberado. */
+  aguardando?: string | null;
+  /** Aparece mesmo com o passo fechado: a falha pode ter sido justamente o que o fechou. */
+  erro?: string | null;
+  children: ReactNode;
+}
+
+function Passo({ numero, titulo, aguardando, erro, children }: PassoProps) {
+  const aviso = useRef<HTMLDivElement>(null);
+  // Se a tela encolher ou o passo fechar, o aviso continua a vista.
+  useEffect(() => {
+    if (erro) aviso.current?.scrollIntoView({ block: "nearest" });
+  }, [erro, aguardando]);
+
   return (
     <section aria-labelledby={`passo-${numero}`} className="cartao p-4 flex flex-col gap-3 min-w-0">
       <h2 id={`passo-${numero}`} className={`font-sub text-lg ${aguardando ? "text-gray-500" : "text-ice"}`}>
         {numero}. {titulo}
       </h2>
       {aguardando ? <p className="text-sm text-gray-500">{aguardando}</p> : children}
+      <div ref={aviso} className="empty:hidden">
+        <Banner texto={erro ?? null} />
+      </div>
     </section>
   );
 }

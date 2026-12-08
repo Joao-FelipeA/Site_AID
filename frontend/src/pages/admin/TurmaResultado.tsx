@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { Banner } from "../../components/Banner";
 import { Modal } from "../../components/Modal";
-import { baixarCredenciais, copiarTexto } from "../../lib/credenciais";
+import { baixarCredenciais, copiarTexto, segurarSaida } from "../../lib/credenciais";
 import { labelDiaSemana } from "../../lib/diasSemana";
 import { labelHorarioRobotica } from "../../lib/horarioRobotica";
 import type { PessoaDaTurma, ResultadoTurma } from "../../lib/types";
@@ -56,12 +56,8 @@ export function TurmaResultado({ resultado, nomes, onFechar }: Props) {
   // Recarregar ou fechar a aba do navegador tambem perderia as senhas.
   useEffect(() => {
     if (!faltaSalvar) return;
-    const avisar = (e: BeforeUnloadEvent) => {
-      e.preventDefault();
-      e.returnValue = "";
-    };
-    window.addEventListener("beforeunload", avisar);
-    return () => window.removeEventListener("beforeunload", avisar);
+    window.addEventListener("beforeunload", segurarSaida);
+    return () => window.removeEventListener("beforeunload", segurarSaida);
   }, [faltaSalvar]);
 
   function tentarFechar() {
@@ -128,7 +124,8 @@ export function TurmaResultado({ resultado, nomes, onFechar }: Props) {
                       </button>
                     )}
                     {email ? (
-                      <a href={email} aria-label={`E-mail para ${p.nome}`} className={BOTAO_CIANO}>
+                      // Em outra aba: um programa de e-mail no navegador nao pode tomar o lugar desta tela.
+                      <a href={email} target="_blank" rel="noopener noreferrer" aria-label={`E-mail para ${p.nome}`} className={BOTAO_CIANO}>
                         E-mail
                       </a>
                     ) : (
