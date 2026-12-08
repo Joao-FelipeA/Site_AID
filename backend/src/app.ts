@@ -10,6 +10,7 @@ import { exportacaoRouter } from "./modules/exportacao/exportacao.routes";
 import { adminNoticiasExternasRouter, noticiasExternasRouter } from "./modules/noticiasExternas/noticiasExternas.routes";
 import { adminNoticiasRouter, noticiasRouter } from "./modules/noticias/noticias.routes";
 import { materiaisRouter } from "./modules/materiais/materiais.routes";
+import { imersaoRouter } from "./modules/turma/imersao.routes";
 import { adminInscricoesRouter, inscricoesRouter } from "./modules/inscricoes/inscricoes.routes";
 import { adminTurmaRouter } from "./modules/turma/turma.routes";
 import { forumRouter } from "./modules/forum/forum.routes";
@@ -47,6 +48,7 @@ app.use("/admin-noticias", adminNoticiasRouter);
 app.use("/inscricoes", inscricoesRouter);
 app.use("/admin-inscricoes", adminInscricoesRouter);
 app.use("/admin-turma", adminTurmaRouter);
+app.use("/imersao", imersaoRouter);
 app.use("/forum", forumRouter);
 app.use("/visitante", visitanteRouter);
 

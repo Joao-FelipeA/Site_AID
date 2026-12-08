@@ -155,6 +155,8 @@ export interface CandidatoTurma {
   periodo: string | null;
   presente: boolean;
   soNaReuniao: boolean;
+  /** Quando confirmou presenca pelo QR da imersao. */
+  checkinEm: string | null;
   diaPedido1: DiaSemana | null;
   diaPedido2: DiaSemana | null;
   diaAula: DiaSemana | null;
@@ -171,7 +173,13 @@ export interface Vagas {
 }
 
 export interface RespostaTurma {
-  selecao: { id: number | string; criadaEm: string; reuniaoEnviada: boolean } | null;
+  selecao: {
+    id: number | string;
+    criadaEm: string;
+    reuniaoEnviada: boolean;
+    checkinAberto: boolean;
+    linkGrupo: string | null;
+  } | null;
   candidatos: CandidatoTurma[];
   vagas: { dias: Record<Exclude<DiaSemana, "SEXTA">, Vagas>; robotica: Vagas };
 }

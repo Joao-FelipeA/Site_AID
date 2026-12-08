@@ -19,13 +19,16 @@ function usaMenosMovimento(): boolean {
 
 export function Chamada() {
   const { tipo, uuid } = useParams();
-  if ((tipo !== "aula" && tipo !== "robotica") || !uuid) return <Navigate to="/admin" replace />;
+  if ((tipo !== "aula" && tipo !== "robotica" && tipo !== "imersao") || !uuid) return <Navigate to="/admin" replace />;
   return <TelaoChamada tipo={tipo} uuid={uuid} />;
 }
 
 function TelaoChamada({ tipo, uuid }: { tipo: TipoChamada; uuid: string }) {
   const navigate = useNavigate();
-  const abaVolta = tipo === "robotica" ? "robotica" : "aulas";
+  const abaVolta = tipo === "robotica" ? "robotica" : tipo === "imersao" ? "turma" : "aulas";
+  const imersao = tipo === "imersao";
+  const nomeDaChamada = imersao ? "check-in" : "chamada";
+  const encerradaTexto = imersao ? "Check-in encerrado" : "Chamada encerrada";
 
   const [fase, setFase] = useState<Fase>("carregando");
   const [mensagemErro, setMensagemErro] = useState<string | null>(null);
@@ -165,6 +168,10 @@ function TelaoChamada({ tipo, uuid }: { tipo: TipoChamada; uuid: string }) {
 
   // Data/horario da aula (opcional: se falhar, o telao segue funcionando).
   useEffect(() => {
+    if (tipo === "imersao") {
+      setTitulo("Imersão do Projeto AID");
+      return;
+    }
     let vivo = true;
     const caminho = tipo === "robotica" ? `/aulas-robotica/${uuid}` : `/aulas/${uuid}`;
     api
@@ -193,7 +200,7 @@ function TelaoChamada({ tipo, uuid }: { tipo: TipoChamada; uuid: string }) {
         navigate(`/admin?aba=${abaVolta}`);
         return;
       }
-      setErroEncerrar(e instanceof ApiError ? e.message : "Sem conexão. Não foi possível encerrar a chamada.");
+      setErroEncerrar(e instanceof ApiError ? e.message : "Sem conexão. Não foi possível encerrar.");
       setEncerrando(false);
     }
   }
@@ -208,12 +215,12 @@ function TelaoChamada({ tipo, uuid }: { tipo: TipoChamada; uuid: string }) {
         <div>
           <p className="text-sm sm:text-lg text-gray-300">{titulo || "Chamada"}</p>
           {fase !== "encerrada" && fase !== "indisponivel" && (
-            <h1 className="font-headline text-2xl sm:text-4xl font-bold">Escaneie para marcar presença</h1>
+            <h1 className="font-headline text-2xl sm:text-4xl font-bold">{imersao ? "Escaneie para confirmar presença" : "Escaneie para marcar presença"}</h1>
           )}
         </div>
         {fase !== "encerrada" && fase !== "indisponivel" && (
           <p className="font-headline text-3xl sm:text-5xl font-bold tabular-nums" role="status" aria-live="polite">
-            {presentes} {presentes === 1 ? "presente" : "presentes"}
+            {presentes} {imersao ? (presentes === 1 ? "confirmado" : "confirmados") : presentes === 1 ? "presente" : "presentes"}
           </p>
         )}
       </header>
@@ -221,18 +228,18 @@ function TelaoChamada({ tipo, uuid }: { tipo: TipoChamada; uuid: string }) {
       <main className="flex flex-col items-center gap-5 w-full">
         {fase === "encerrada" ? (
           <p role="status" className="font-headline text-3xl sm:text-5xl font-bold text-center py-20">
-            Chamada encerrada
+            {encerradaTexto}
           </p>
         ) : qrValido ? (
           <div className="w-full max-w-[min(90vw,65vh)] aspect-square">
-            <img src={qrSrc} alt="QR code da chamada" className="w-full h-full rounded-lg bg-white" />
+            <img src={qrSrc} alt={`QR code do ${imersao ? "check-in" : "registro de presença"}`} className="w-full h-full rounded-lg bg-white" />
           </div>
         ) : (
           <p role="status" className="text-xl sm:text-3xl text-center py-20 text-gray-200">
             {fase === "offline"
               ? (mensagemErro ?? "Sem conexão. Tentando de novo…")
               : fase === "indisponivel"
-                ? "Não foi possível abrir esta chamada."
+                ? `Não foi possível abrir o telão do ${nomeDaChamada}.`
                 : fase === "ativa" && teveQr
                   ? "Atualizando código…"
                   : "Carregando…"}
@@ -281,7 +288,7 @@ function TelaoChamada({ tipo, uuid }: { tipo: TipoChamada; uuid: string }) {
             disabled={encerrando}
             className="border-2 border-yellow-400 text-yellow-300 px-6 py-3 text-base sm:text-xl rounded hover:bg-yellow-400 hover:text-black transition-colors disabled:opacity-60"
           >
-            {encerrando ? "Encerrando…" : "Encerrar chamada"}
+            {encerrando ? "Encerrando…" : `Encerrar ${nomeDaChamada}`}
           </button>
         )}
       </footer>

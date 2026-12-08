@@ -51,6 +51,7 @@ tanto no dev server quanto no preview - nao precisa de config extra tipo
 | `/presenca-confirmar?aula=&token=` | Aberta ao escanear o QR code da aula |
 | `/presenca-confirmar-robotica?aula=&token=` | Aberta ao escanear o QR code da aula de robotica |
 | `/quero-participar` | Inscricao de quem quer participar - acesso publico |
+| `/imersao?c=` | Check-in da imersao, aberto pelo QR do telao - acesso publico |
 | `/forum`, `/forum/:uuid` | Forum: leitura publica |
 | `/perfil` | Meu perfil: foto e dados de contato |
 | `/chamada/:tipo/:uuid` | Telao do QR code da chamada (so admins) |
