@@ -9,6 +9,7 @@ import { HORARIO_ROBOTICA } from "../lib/horarioRobotica";
 import { api, ApiError } from "../lib/api";
 import { acentuar, errosPorCampo, type ErrosPorCampo } from "../lib/erros";
 import type { DiaSemana, HorarioRobotica } from "../lib/types";
+import { soNumeros } from "../lib/rgm";
 
 const CAMPO =
   "w-full rounded-[10px] border border-cyan/30 bg-black/35 px-3.5 py-2.5 text-ice placeholder:text-gray-600 focus:border-cyan focus:outline-none";
@@ -174,7 +175,7 @@ export function QueroParticipar() {
               </Campo>
               <Campo id="rgm" rotulo="RGM *" erro={erroDe("rgm")}>
                 <input id="rgm" type="text" required maxLength={40} inputMode="numeric" value={rgm}
-                  onChange={(e) => setRgm(e.target.value)} className={CAMPO} {...ligar("rgm")} />
+                  onChange={(e) => setRgm(soNumeros(e.target.value))} className={CAMPO} {...ligar("rgm")} />
               </Campo>
               <Campo id="telefone" rotulo="Telefone ou WhatsApp *" erro={erroDe("telefone")}>
                 <input id="telefone" type="tel" required maxLength={20} autoComplete="tel" placeholder="(83) 9 XXXX-XXXX"

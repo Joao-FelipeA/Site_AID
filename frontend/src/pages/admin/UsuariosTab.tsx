@@ -21,6 +21,7 @@ import type {
   Usuario,
 } from "../../lib/types";
 import type { MostrarMensagem } from "./AdminDashboard";
+import { soNumeros } from "../../lib/rgm";
 
 interface Props {
   usuarios: Usuario[];
@@ -345,7 +346,7 @@ export function UsuariosTab({ usuarios, recarregar, mostrarMensagem }: Props) {
                         {labelDiaSemana(usuario.diaAula)}
                       </span>
                     ) : (
-                      <span className="text-gray-600 text-xs">—</span>
+                      <span className="text-gray-400 text-xs">—</span>
                     )}
                   </td>
                   <td className="px-4 py-2">
@@ -361,11 +362,11 @@ export function UsuariosTab({ usuarios, recarregar, mostrarMensagem }: Props) {
                         <span className="text-xs text-yellow-400">sem vaga</span>
                       )
                     ) : (
-                      <span className="text-gray-600 text-xs">—</span>
+                      <span className="text-gray-400 text-xs">—</span>
                     )}
                   </td>
                   <td className="px-4 py-2">{usuario.frequencia}</td>
-                  <td className="px-4 py-2">{usuario.eAdmin ? <span className="text-gray-600 text-xs">—</span> : <SeloFaltas faltas={usuario.faltas} />}</td>
+                  <td className="px-4 py-2">{usuario.eAdmin ? <span className="text-gray-400 text-xs">—</span> : <SeloFaltas faltas={usuario.faltas} />}</td>
                   <td className="px-4 py-2">
                     {usuario.eAdmin ? (
                       <span className="text-xs px-2 py-0.5 rounded-full bg-neon/20 text-neon border border-neon/50">
@@ -632,7 +633,7 @@ function NovoUsuarioModal({
       {erro && <div className="text-red-400 text-xs mb-2">{erro}</div>}
       <form onSubmit={salvar} className="flex flex-col gap-3">
         <Campo label="Nome *" value={nome} onChange={setNome} required />
-        <Campo label="RGM *" value={rgm} onChange={setRgm} required />
+        <Campo label="RGM *" value={rgm} onChange={(v) => setRgm(soNumeros(v))} inputMode="numeric" required />
         <Campo
           label="Senha (opcional — em branco, gera uma senha temporária aleatória)"
           value={senha}
@@ -741,7 +742,7 @@ function EditarUsuarioModal({
       {erro && <div className="text-red-400 text-xs mb-2">{erro}</div>}
       <form onSubmit={salvar} className="flex flex-col gap-3">
         <Campo label="Nome" value={nome} onChange={setNome} />
-        <Campo label="RGM" value={rgm} onChange={setRgm} />
+        <Campo label="RGM" value={rgm} onChange={(v) => setRgm(soNumeros(v))} inputMode="numeric" />
         <Campo label="Nova senha (deixe em branco para não alterar)" value={senha} onChange={setSenha} />
         <Campo label="Telefone" value={telefone} onChange={setTelefone} />
         <Campo label="E-mail" type="email" value={email} onChange={setEmail} />
@@ -1400,7 +1401,7 @@ function RelatorioImportacaoModal({
                         <span className="text-red-400">sem vaga</span>
                       )
                     ) : (
-                      <span className="text-gray-600">—</span>
+                      <span className="text-gray-400">—</span>
                     )}
                   </td>
                 </tr>
@@ -1441,6 +1442,7 @@ function Campo({
   type = "text",
   placeholder,
   required,
+  inputMode,
 }: {
   label: string;
   value: string;
@@ -1448,6 +1450,7 @@ function Campo({
   type?: string;
   placeholder?: string;
   required?: boolean;
+  inputMode?: "numeric";
 }) {
   return (
     <div>
@@ -1455,6 +1458,7 @@ function Campo({
       <input
         type={type}
         required={required}
+        inputMode={inputMode}
         placeholder={placeholder}
         value={value}
         onChange={(e) => onChange(e.target.value)}

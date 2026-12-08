@@ -8,6 +8,7 @@ const ACENTOS: [string, string][] = [
   ["deve ter no maximo", "deve ter no máximo"],
   ["e obrigatorio", "é obrigatório"],
   ["invalido", "inválido"],
+  ["Credenciais invalidas", "Credenciais inválidas"],
   ["nao pode escrever no forum", "não pode escrever no fórum"],
   ["Nome no forum", "Nome no fórum"],
   ["Envie uma foto antes de torna-la publica", "Envie uma foto antes de torná-la pública"],
