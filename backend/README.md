@@ -450,6 +450,16 @@ maximo uma aberta) e `turma_candidato` (RGM unico na selecao), separadas de
 | POST | /admin-turma/distribuir | preenche dia e robotica dos presentes -> `{ alocados, aDecidir: [{ uuid, nome, motivo }], semOpcoes: [{ uuid, nome }] }` |
 | POST | /admin-turma/confirmar | cria, reativa ou atualiza as contas e conclui -> `{ pessoas, ignoradas }` |
 | DELETE | /admin-turma | descarta a selecao e apaga os candidatos (204) |
+| POST | /admin-turma/checkin/abrir | `{ linkGrupo }` (`https://chat.whatsapp.com/...`); marca a presenca como recebida |
+| POST | /admin-turma/checkin/encerrar | fecha o check-in; obrigatorio antes de confirmar |
+| GET | /admin-turma/checkin/codigo | QR do telao (409 se fechado) |
+
+**Check-in da imersao** (publico, sem login, migracao
+`20261212000000_checkin_da_imersao`): `POST /imersao/entrar { codigo }` troca o QR
+(janela de 20 s) por um passe de 5 min; `POST /imersao/buscar { passe, rgm }`
+devolve o nome abreviado (8 tentativas por passe); `POST /imersao/confirmar`
+grava uma unica vez presenca, dias e robotica e devolve o link do grupo e um
+recibo; `POST /imersao/recibo { recibo }` mostra o link de novo.
 
 - **Arquivo:** `Content-Type: application/octet-stream`, ate **5 MB** (413),
   **1000 linhas** de dados (400), nada abaixo da linha 20000 (400) e 8 MB

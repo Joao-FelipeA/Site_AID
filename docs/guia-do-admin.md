@@ -29,15 +29,17 @@ tela filtra Ativos, Arquivados e Todos.
 
 ## Turma nova pelas planilhas
 
-Aba **Turma** (`/admin?aba=turma`). Monta a turma a partir de duas planilhas
-`.xlsx` da instituição: a de candidatos e a de quem foi à reunião. A seleção
-fica salva no servidor (pode fechar a página e voltar), uma por vez.
+Aba **Turma** (`/admin?aba=turma`). Monta a turma a partir da planilha `.xlsx`
+de candidatos da instituição. A presença na imersão vem do check-in por QR code
+(ou de uma segunda planilha, com quem compareceu). A seleção fica salva no
+servidor (pode fechar a página e voltar), uma por vez.
 
 1. **Candidatos:** envie o `.xlsx`. A tela mostra quantos foram lidos e as
    linhas que ficaram de fora.
-2. **Reunião:** envie a lista de quem compareceu (cruzada pelo RGM). Quem só
-   está nela entra com a marca **Só na reunião**. Enviar de novo pede
-   confirmação, porque substitui a presença marcada à mão.
+2. **Imersão (presença):** use o [check-in](#check-in-da-imersão) ou envie a
+   lista de quem compareceu (cruzada pelo RGM). Quem só está na lista entra com a
+   marca **Só na reunião**. Enviar a lista depois do check-in (ou de novo) pede
+   confirmação, porque substitui as presenças já registradas.
 3. **Presença e dias:** corrija a presença e marque, para cada presente, a 1ª e a
    2ª opção de dia e, se quiser, robótica. Cada mudança é salva na hora; se
    falhar, o aviso aparece na própria pessoa. Há busca por nome ou RGM e filtros.
@@ -55,6 +57,25 @@ fica salva no servidor (pode fechar a página e voltar), uma por vez.
 
 > **As senhas aparecem só nessa janela.** O site não envia nada sozinho. Os links
 > levam a senha na mensagem e podem ficar no histórico do navegador.
+
+### Check-in da imersão
+
+1. Crie o grupo no WhatsApp e copie o link de convite
+   (`https://chat.whatsapp.com/...`).
+2. No passo 2 da aba Turma, cole o link e clique em **Abrir check-in**. O telão
+   abre em outra aba (se o navegador bloquear, use o link **Telão**). Projete-o.
+3. Cada pessoa escaneia o QR, informa o RGM, confere o nome abreviado, escolhe
+   as duas opções de dia e a robótica, e recebe o link do grupo. Depois de
+   escanear, há 5 minutos para preencher.
+4. Ao final, clique em **Encerrar check-in**. Só depois dá para confirmar a turma.
+
+Quem confirmou aparece presente, com os dias e a marca **Check-in**; tudo pode ser
+corrigido à mão. RGM fora da planilha, ou já confirmado em outro aparelho, vê o
+aviso para procurar a equipe.
+
+> O check-in confia no RGM: quem souber o RGM de um colega ausente consegue
+> confirmar por ele estando na sala. Confira o total com quem está presente e não
+> compartilhe fotos do telão.
 
 **Cuidados com a planilha**
 

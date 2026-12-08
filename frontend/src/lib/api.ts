@@ -321,9 +321,11 @@ export const api = {
   delete: <T>(caminho: string) => apiFetch<T>(caminho, { method: "DELETE" }),
 };
 
-export type TipoChamada = "aula" | "robotica";
+export type TipoChamada = "aula" | "robotica" | "imersao";
 
 function caminhoChamada(tipo: TipoChamada, uuid: string): string {
+  // A imersao tem uma selecao por vez, entao o caminho nao leva o id.
+  if (tipo === "imersao") return "/admin-turma/checkin";
   return `${tipo === "robotica" ? "/aulas-robotica" : "/aulas"}/${uuid}/chamada`;
 }
 
@@ -332,7 +334,7 @@ export function abrirChamada(tipo: TipoChamada, uuid: string): Promise<unknown> 
 }
 
 export function fecharChamada(tipo: TipoChamada, uuid: string): Promise<unknown> {
-  return api.post(`${caminhoChamada(tipo, uuid)}/fechar`);
+  return api.post(`${caminhoChamada(tipo, uuid)}/${tipo === "imersao" ? "encerrar" : "fechar"}`);
 }
 
 export function buscarCodigoChamada(tipo: TipoChamada, uuid: string): Promise<CodigoChamada> {
