@@ -24,3 +24,6 @@ adminTurmaRouter.put("/candidatos/:uuid", asyncHandler(c.atualizarCandidato));
 adminTurmaRouter.post("/distribuir", asyncHandler(c.distribuir));
 adminTurmaRouter.post("/confirmar", asyncHandler(c.confirmar));
 adminTurmaRouter.delete("/", asyncHandler(c.descartar));
+adminTurmaRouter.post("/checkin/abrir", asyncHandler(c.abrirCheckin));
+adminTurmaRouter.post("/checkin/encerrar", asyncHandler(c.encerrarCheckin));
+adminTurmaRouter.get("/checkin/codigo", asyncHandler(c.codigoCheckin));

@@ -5,6 +5,7 @@ import { Noticia } from "./pages/Noticia";
 import { Login } from "./pages/Login";
 import { TrocarSenha } from "./pages/TrocarSenha";
 import { Dashboard } from "./pages/Dashboard";
+import { Imersao } from "./pages/Imersao";
 import { Materiais } from "./pages/Materiais";
 import { Perfil } from "./pages/Perfil";
 import { PresencaConfirmar } from "./pages/PresencaConfirmar";
@@ -31,6 +32,7 @@ export function App() {
       <Route path="/quem-somos" element={<QuemSomos />} />
       <Route path="/fale-conosco" element={<FaleConosco />} />
       <Route path="/quero-participar" element={<QueroParticipar />} />
+      <Route path="/imersao" element={<Imersao />} />
       <Route path="/forum" element={<Forum />} />
       <Route path="/forum/:uuid" element={<ForumTopico />} />
       <Route path="/minha-conta" element={<MinhaConta />} />

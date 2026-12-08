@@ -567,6 +567,8 @@ model TurmaSelecao {
   unica          Boolean  @unique @default(true)
   reuniaoEnviada Boolean  @default(false) @map("reuniao_enviada")
   criadaEm       DateTime @default(now()) @map("criada_em")
+  checkinAberto  Boolean  @default(false) @map("checkin_aberto")
+  linkGrupo      String?  @map("link_grupo")
 
   candidatos TurmaCandidato[]
 
@@ -592,6 +594,7 @@ model TurmaCandidato {
   robotica        Boolean          @default(false)
   diaAula         DiaSemana?       @map("dia_aula")
   horarioRobotica HorarioRobotica? @map("horario_robotica")
+  checkinEm       DateTime?        @map("checkin_em")
 
   @@unique([selecaoId, rgm])
   @@map("turma_candidato")

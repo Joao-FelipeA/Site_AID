@@ -18,6 +18,7 @@ import type {
   Vagas,
 } from "../../lib/types";
 import { BOTAO_CIANO, BOTAO_NEUTRO, BOTAO_PERIGO } from "./turmaEstilos";
+import { CheckinImersao } from "./CheckinImersao";
 import { TurmaResultado } from "./TurmaResultado";
 import { useSegurarVoltar } from "../../lib/useSegurarVoltar";
 
@@ -164,6 +165,16 @@ export function TurmaTab({ recarregarUsuarios }: { recarregarUsuarios: () => Pro
   }, [recarregar]);
 
   useEffect(carregar, [carregar]);
+
+  // Ao voltar do telao para esta aba, mostra quem confirmou. Nunca por cima de algo ainda salvando.
+  const atualizarSeParado = useCallback(async () => {
+    if (pendentes.current === 0 && !ocupadoRef.current) await recarregar();
+  }, [recarregar]);
+  useEffect(() => {
+    const aoFocar = () => void atualizarSeParado().catch(() => undefined);
+    window.addEventListener("focus", aoFocar);
+    return () => window.removeEventListener("focus", aoFocar);
+  }, [atualizarSeParado]);
 
   const trocarNaTela = (uuid: string, troca: (c: CandidatoTurma) => CandidatoTurma) =>
     setDados((d) => d && { ...d, candidatos: d.candidatos.map((c) => (c.uuid === uuid ? troca(c) : c)) });
@@ -416,10 +427,20 @@ export function TurmaTab({ recarregarUsuarios }: { recarregarUsuarios: () => Pro
 
           <Passo
             numero={2}
-            titulo="Reunião"
+            titulo="Imersão (presença)"
             aguardando={selecao ? null : "Envie primeiro a planilha de candidatos."}
             erro={erroDe("reuniao")}
           >
+            {selecao && (
+              <CheckinImersao
+                key={selecao.id}
+                selecao={selecao}
+                confirmados={candidatos.filter((c) => c.checkinEm).length}
+                desabilitado={bloqueado}
+                onMudou={atualizarSeParado}
+              />
+            )}
+            <p className="text-sm text-gray-400">Ou, se preferir, envie a planilha de quem compareceu:</p>
             <EscolherArquivo rotulo="Planilha de quem compareceu (.xlsx)" desabilitado={bloqueado} onEscolher={escolherReuniao} />
             {ocupado === "reuniao" && <p className="text-sm text-gray-400">Enviando…</p>}
             {reuniao && (
@@ -442,7 +463,7 @@ export function TurmaTab({ recarregarUsuarios }: { recarregarUsuarios: () => Pro
             )}
           </Passo>
 
-          <Passo numero={3} titulo="Presença e dias" aguardando={comReuniao ? null : "Envie primeiro a planilha da reunião."}>
+          <Passo numero={3} titulo="Presença e dias" aguardando={comReuniao ? null : "Abra o check-in ou envie a planilha de quem compareceu."}>
             <p className="text-sm text-gray-400">
               Marque para cada presente a 1ª e a 2ª opção de dia e, se quiser, a robótica. Cada mudança é salva na hora.
             </p>
@@ -523,7 +544,7 @@ export function TurmaTab({ recarregarUsuarios }: { recarregarUsuarios: () => Pro
           <Passo
             numero={5}
             titulo="Confirmar"
-            aguardando={comReuniao ? null : "Envie primeiro a planilha da reunião."}
+            aguardando={comReuniao ? null : "Abra o check-in ou envie a planilha de quem compareceu."}
             erro={erroDe("confirmar")}
           >
             {elegiveis.length === 0 ? (
@@ -551,7 +572,7 @@ export function TurmaTab({ recarregarUsuarios }: { recarregarUsuarios: () => Pro
       <Modal aberto={modal?.tipo === "reenviar"} onFechar={() => setModal(null)} titulo="Enviar a reunião de novo?">
         <div className="flex flex-col gap-4 text-sm text-gray-300">
           <p>
-            Vale a última lista enviada: a presença marcada ou desmarcada à mão será substituída pela da planilha. Os dias já
+            Vale a última lista enviada: a presença do check-in e a marcada à mão serão substituídas pela da planilha. Os dias já
             preenchidos continuam.
           </p>
           <div className="flex flex-wrap justify-end gap-2">
@@ -743,6 +764,7 @@ function Candidato({ c, vagas, erro, bloqueado, onSalvar }: CandidatoProps) {
           </p>
           <p className="flex flex-wrap gap-x-3 text-xs">
             {c.soNaReuniao && <span className="font-semibold text-yellow-300">Só na reunião</span>}
+            {c.checkinEm && <span className="font-semibold text-cyan">Check-in</span>}
             {c.conta === "ativa" && <span className="text-cyan">Já tem conta ativa</span>}
             {c.conta === "arquivada" && <span className="text-cyan">Conta arquivada: será reativada</span>}
             {c.conta === null && <span className="text-gray-500">Sem conta</span>}
