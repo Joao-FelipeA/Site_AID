@@ -156,6 +156,8 @@ describe("POST /auth/google", () => {
       ["", "Visitante"],
       ["   ", "Visitante"],
       ["Jo\u0000ao Silva", "Joao"],
+      ["\u202EJo\u200Bao Silva", "Joao"],
+      ["\u200B\u200B Silva", "Silva"],
     ];
     for (const [nome, esperado] of casos) {
       identidade = { sub: `sub-${Math.random()}`, email: "a@gmail.com", nome };
@@ -255,7 +257,7 @@ describe("/visitante/me", () => {
   });
 
   it("PUT valida o apelido: 2 a 40, sem NUL, nao vazio, tipo string", async () => {
-    for (const nome of ["", "   ", "a", " b ", "x".repeat(41), "ab\u0000cd", 5, null]) {
+    for (const nome of ["", "   ", "a", " b ", "x".repeat(41), "ab\u0000cd", "\u200B\u200B", "Ma\u200Bria", "\u202Eanairam", "ab\ncd", 5, null]) {
       const r = await chamar("PUT", ME, { token, corpo: { nome } });
       assert.equal(r.status, 400, JSON.stringify(nome));
     }

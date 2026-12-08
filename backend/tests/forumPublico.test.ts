@@ -454,15 +454,22 @@ describe("forum publico: selos e nome exibido", () => {
     assert.equal((await chamar("GET", `${T}/${t3}`)).corpo.mensagens[0].autor.nome, "Paula R.");
   });
 
-  it("autorUuid: anonimo so recebe se a foto e publica; logado recebe de quem tem foto; visitante nunca", async () => {
+  it("autorUuid segue a visibilidade da foto: publica para todos; senao so autor e admin; mensagem de visitante nunca", async () => {
     const conta = await criarConta({ nome: "Foto Dona" });
     const t = await novoTopico(conta.token, "foto", "x");
     await prisma.usuario.update({ where: { uuid: conta.usuario.uuid }, data: { fotoChave: "foto/x" } });
     const uuidAutor = async (token?: string) => (await chamar("GET", `${T}/${t}`, { token })).corpo.mensagens[0].autorUuid;
-    assert.equal(await uuidAutor(maria.token), conta.usuario.uuid);
-    assert.equal(await uuidAutor(), null);
+    const naLista = async (token?: string) =>
+      (await chamar("GET", T, { token })).corpo.itens.find((i: any) => i.uuid === t).autorUuid;
+    for (const ver of [uuidAutor, naLista]) {
+      assert.equal(await ver(), null);
+      assert.equal(await ver(maria.token), null);
+      assert.equal(await ver(conta.token), conta.usuario.uuid);
+      assert.equal(await ver(admin.token), conta.usuario.uuid);
+    }
     await prisma.usuario.update({ where: { uuid: conta.usuario.uuid }, data: { fotoPublica: true } });
     assert.equal(await uuidAutor(), conta.usuario.uuid);
+    assert.equal(await uuidAutor(maria.token), conta.usuario.uuid);
     const lista = await chamar("GET", T);
     assert.equal(lista.corpo.itens.find((i: any) => i.uuid === t).autorUuid, conta.usuario.uuid);
     const v = await criarVisitante();

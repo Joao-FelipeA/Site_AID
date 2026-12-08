@@ -5,6 +5,7 @@ import { env } from "../../config/env";
 import { assinarToken } from "../../lib/jwt";
 import { criarLimitador } from "../../lib/limitador";
 import { verificarIdTokenGoogle } from "../../lib/google";
+import { INVISIVEIS } from "../../lib/texto";
 import { apagarRastrosDoVisitante } from "../forum/forum.service";
 
 const LOGINS_POR_HORA = 20;
@@ -34,9 +35,15 @@ export function exigirLoginGoogleConfigurado(): void {
   if (!env.googleClientId) throw new AppError(503, "Login com Google indisponivel.");
 }
 
-/** Primeiro nome do Google, sem NUL, ate 40 caracteres; menos de 2 caracteres vira "Visitante". */
+/** Primeiro nome do Google, sem caracteres de controle ou invisiveis, ate 40 caracteres; menos de 2 caracteres vira "Visitante". */
 export function apelidoInicial(nomeGoogle: string): string {
-  const primeiro = nomeGoogle.replace(/\u0000/g, "").trim().split(/\s+/)[0] ?? "";
+  const invisiveis = new RegExp(INVISIVEIS, "gu");
+  const primeiro =
+    nomeGoogle
+      .trim()
+      .split(/\s+/)
+      .map((parte) => parte.replace(invisiveis, ""))
+      .find(Boolean) ?? "";
   const letras = Array.from(primeiro).slice(0, 40);
   return letras.length >= 2 ? letras.join("") : APELIDO_PADRAO;
 }

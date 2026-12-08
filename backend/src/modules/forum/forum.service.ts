@@ -18,6 +18,8 @@ const DIA_MS = 24 * 60 * 60 * 1000;
 // Leitura publica: por IP, contada a cada requisicao (inclusive 404 e com sessao).
 const LEITURAS_POR_MINUTO = 120;
 const JANELA_LEITURA_MS = 60 * 1000;
+// Miniaturas de autor: contador proprio e folgado (uma turma inteira atras do mesmo IP).
+const FOTOS_POR_MINUTO = 600;
 export const TOPICOS_NO_SITEMAP = 1000;
 export const NOME_VISITANTE_REMOVIDO = "Visitante removido";
 
@@ -28,6 +30,7 @@ let limitador = criarLimitador(CRIACOES_POR_JANELA, JANELA_MS);
 let limitadorVisitante = criarLimitador(CRIACOES_VISITANTE_POR_JANELA, JANELA_MS);
 let limitadorVisitanteDia = criarLimitador(CRIACOES_VISITANTE_POR_DIA, DIA_MS);
 let limitadorLeitura = criarLimitador(LEITURAS_POR_MINUTO, JANELA_LEITURA_MS);
+let limitadorFoto = criarLimitador(FOTOS_POR_MINUTO, JANELA_LEITURA_MS);
 
 /** Zera os contadores de criacao e de leitura (uso em testes). */
 export function reiniciarLimitadorForum(): void {
@@ -35,6 +38,7 @@ export function reiniciarLimitadorForum(): void {
   limitadorVisitante = criarLimitador(CRIACOES_VISITANTE_POR_JANELA, JANELA_MS);
   limitadorVisitanteDia = criarLimitador(CRIACOES_VISITANTE_POR_DIA, DIA_MS);
   limitadorLeitura = criarLimitador(LEITURAS_POR_MINUTO, JANELA_LEITURA_MS);
+  limitadorFoto = criarLimitador(FOTOS_POR_MINUTO, JANELA_LEITURA_MS);
 }
 
 /**
@@ -65,12 +69,22 @@ export function consumirLeitura(ip: string): void {
   limitadorLeitura.consumir(ip);
 }
 
+/** Conta um pedido de miniatura do IP (separado das leituras); lanca 429 a partir do 601o no minuto. */
+export function consumirFoto(ip: string): void {
+  limitadorFoto.consumir(ip);
+}
+
 /** Quem esta lendo: nada (anonimo), conta de aluno/admin ou visitante. Define `minha` e `textoOriginal`. */
 export type Leitor = { usuarioId: string; eAdmin: boolean } | { visitanteId: string } | null;
 
-/** Sessao de aluno ou admin (visitante conta como anonimo para a foto dos autores). */
-function temContaDeAluno(leitor: Leitor): boolean {
-  return leitor !== null && "usuarioId" in leitor;
+/**
+ * Quais contas tem a foto visivel para este leitor: admin ve todas; aluno ve as publicas e a propria;
+ * anonimo e visitante, so as publicas. Vale para a miniatura e para o `autorUuid`.
+ */
+function fotoVisivelPara(leitor: Leitor): Prisma.UsuarioWhereInput {
+  if (leitor === null || !("usuarioId" in leitor)) return { fotoPublica: true };
+  if (leitor.eAdmin) return {};
+  return { OR: [{ fotoPublica: true }, { uuid: leitor.usuarioId }] };
 }
 
 /** Quem altera ou apaga: so o necessario para achar "o que e seu". */
@@ -87,14 +101,13 @@ function filtroDoAutor(quem: Identidade): Prisma.ForumMensagemWhereInput {
 export { exigirPodeEscrever };
 
 /**
- * Entre os autores dados, so quem ainda tem conta ativa com foto aparece (para a miniatura).
- * Para quem le sem conta de aluno/admin (anonimo ou visitante), so quem marcou a foto como publica.
+ * Entre os autores dados, so quem ainda tem conta ativa com foto visivel para o leitor aparece (para a miniatura).
  */
-async function autoresComFoto(uuids: Array<string | null>, soPublicas: boolean): Promise<Set<string>> {
+async function autoresComFoto(uuids: Array<string | null>, leitor: Leitor): Promise<Set<string>> {
   const ids = [...new Set(uuids.filter((u): u is string => u !== null))];
   if (ids.length === 0) return new Set();
   const contas = await prisma.usuario.findMany({
-    where: { uuid: { in: ids }, arquivado: false, fotoChave: { not: null }, ...(soPublicas ? { fotoPublica: true } : {}) },
+    where: { AND: [{ uuid: { in: ids }, arquivado: false, fotoChave: { not: null } }, fotoVisivelPara(leitor)] },
     select: { uuid: true },
   });
   return new Set(contas.map((c) => c.uuid));
@@ -133,7 +146,7 @@ export async function listarTopicos(pagina: number, leitor: Leitor) {
   const inicial = new Map(iniciais.map((m) => [m.topicoUuid, m]));
   const comFoto = await autoresComFoto(
     iniciais.filter((m) => m.autorTipo !== TipoAutor.VISITANTE).map((m) => m.autorUuid),
-    !temContaDeAluno(leitor),
+    leitor,
   );
   return {
     itens: topicos.map((t) => {
@@ -168,7 +181,7 @@ export async function obterTopico(uuid: string, pagina: number, leitor: Leitor) 
   ]);
   const comFoto = await autoresComFoto(
     mensagens.filter((m) => m.autorTipo !== TipoAutor.VISITANTE).map((m) => m.autorUuid),
-    !temContaDeAluno(leitor),
+    leitor,
   );
   return {
     topico: { uuid: topico.uuid, titulo: topico.titulo, status: topico.status, dtaCriacao: topico.dtaCriacao },
@@ -384,9 +397,8 @@ export async function denunciarMensagem(autor: Autor, uuid: string): Promise<voi
  */
 export async function lerFotoDoAutor(uuid: string, leitor: Leitor): Promise<Buffer> {
   const naoEncontrada = () => new AppError(404, "Foto nao encontrada.");
-  const veSemSerPublica = leitor !== null && "usuarioId" in leitor && (leitor.eAdmin || leitor.usuarioId === uuid);
   const conta = await prisma.usuario.findFirst({
-    where: { uuid, arquivado: false, fotoChave: { not: null }, ...(veSemSerPublica ? {} : { fotoPublica: true }) },
+    where: { AND: [{ uuid, arquivado: false, fotoChave: { not: null } }, fotoVisivelPara(leitor)] },
     select: { fotoChave: true },
   });
   if (!conta?.fotoChave) throw naoEncontrada();

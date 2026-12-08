@@ -102,12 +102,21 @@ export async function obterFoto(req: Request, res: Response): Promise<void> {
   await responderFoto(req, res, req.usuario.sub);
 }
 
+/** uuid da URL nas rotas de foto do admin. O PostgreSQL recusa o caractere nulo (viraria 500). */
+function uuidDaFoto(req: Request): string {
+  const uuid = String(req.params.uuid);
+  if (uuid.length > 60 || uuid.includes("\u0000")) throw new AppError(404, "Foto nao encontrada.");
+  return uuid;
+}
+
 /** Foto de qualquer conta, para o admin (rota protegida por exigirAdmin). */
 export async function obterFotoDeUsuario(req: Request, res: Response): Promise<void> {
-  const uuid = String(req.params.uuid);
-  // O PostgreSQL recusa o caractere nulo (viraria 500).
-  if (uuid.length > 60 || uuid.includes("\u0000")) throw new AppError(404, "Foto nao encontrada.");
-  await responderFoto(req, res, uuid);
+  await responderFoto(req, res, uuidDaFoto(req));
+}
+
+export async function removerFotoDeUsuario(req: Request, res: Response): Promise<void> {
+  await usuariosService.apagarFoto(uuidDaFoto(req));
+  res.status(204).send();
 }
 
 export async function definirFotoPublica(req: Request, res: Response): Promise<void> {

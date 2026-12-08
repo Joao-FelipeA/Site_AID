@@ -578,10 +578,103 @@ describe("GET /forum/autores/:uuid/foto: quem pode ver", () => {
     assert.equal(corpos.size, 1);
   });
 
-  it("conta no limite de leitura publica", async () => {
+  it("limite proprio de 600 por minuto, independente do limite de leitura", async () => {
     reiniciarLimitadorForum();
-    for (let i = 0; i < 120; i++) assert.equal((await chamarBruto("GET", doAutor("x"))).status, 404);
+    for (let i = 0; i < 600; i++) assert.equal((await chamarBruto("GET", doAutor("x"))).status, 404);
     assert.equal((await chamarBruto("GET", doAutor("x"))).status, 429);
+    // as fotos nao gastaram as leituras
+    for (let i = 0; i < 120; i++) assert.equal((await chamar("GET", "/forum/topicos")).status, 200);
+    assert.equal((await chamar("GET", "/forum/topicos")).status, 429);
     reiniciarLimitadorForum();
+    // e as leituras esgotadas nao barram as fotos
+    for (let i = 0; i < 121; i++) await chamar("GET", "/forum/topicos");
+    assert.equal((await chamarBruto("GET", doAutor("x"))).status, 404);
+    reiniciarLimitadorForum();
+  });
+});
+
+describe("trocar a foto exige novo consentimento", () => {
+  it("o envio de uma foto nova desliga fotoPublica", async () => {
+    const c = await comFoto();
+    await marcar(c.token, true);
+    assert.equal((await chamarBruto("PUT", "/usuarios/me/foto", { token: c.token, corpo: await jpg(120, 120) })).status, 200);
+    assert.equal((await fotoDe(c.usuario.uuid)).fotoPublica, false);
+    assert.equal((await chamarBruto("GET", doAutor(c.usuario.uuid))).status, 404);
+  });
+
+  it("envio que falha mantem a foto e a escolha", async () => {
+    const c = await comFoto();
+    await marcar(c.token, true);
+    const r = await chamarBruto("PUT", "/usuarios/me/foto", { token: c.token, corpo: Buffer.from("nao e imagem") });
+    assert.equal(r.status, 400);
+    assert.equal((await fotoDe(c.usuario.uuid)).fotoPublica, true);
+  });
+});
+
+describe("DELETE /usuarios/:uuid/foto (admin)", () => {
+  it("apaga as duas copias e desliga a marca; repetir e 204", async () => {
+    const admin = await criarConta({ eAdmin: true });
+    const c = await comFoto();
+    await marcar(c.token, true);
+    const base = (await fotoDe(c.usuario.uuid)).fotoChave!;
+    for (let i = 0; i < 2; i++) {
+      assert.equal((await chamarBruto("DELETE", daConta(c.usuario.uuid), { token: admin.token })).status, 204);
+    }
+    const depois = await fotoDe(c.usuario.uuid);
+    assert.deepEqual([depois.fotoChave, depois.fotoPublica], [null, false]);
+    for (const k of ambas(base)) assert.ok(!(await existe(k)), k);
+  });
+
+  it("aluno 403, sem sessao e visitante 401 (nada apagado); usuario inexistente 404", async () => {
+    const admin = await criarConta({ eAdmin: true });
+    const c = await comFoto();
+    const outro = await criarConta();
+    for (const [token, status] of [[outro.token, 403], [c.token, 403], [undefined, 401], [await visitante(), 401]] as const) {
+      assert.equal((await chamarBruto("DELETE", daConta(c.usuario.uuid), { token })).status, status);
+    }
+    assert.ok((await fotoDe(c.usuario.uuid)).fotoChave);
+    for (const id of ["nao-existe", "a%00b", "x".repeat(100)]) {
+      assert.equal((await chamarBruto("DELETE", daConta(id), { token: admin.token })).status, 404, id);
+    }
+  });
+});
+
+describe("apagar a foto durante uma troca", () => {
+  it("409 e a foto nova fica", async () => {
+    const c = await comFoto();
+    const nova = novaChaveDeFoto();
+    const delegate = prisma.usuario as any;
+    const original = delegate.findUnique;
+    let trocou = false;
+    // Troca a foto logo depois de o apagar ler a chave antiga (a leitura da autenticacao nao pede fotoChave).
+    delegate.findUnique = async (args: any) => {
+      const achado = await original.call(delegate, args);
+      if (args?.select?.fotoChave && !trocou) {
+        trocou = true;
+        await prisma.usuario.update({ where: { uuid: c.usuario.uuid }, data: { fotoChave: nova } });
+      }
+      return achado;
+    };
+    try {
+      const r = await chamarBruto("DELETE", "/usuarios/me/foto", { token: c.token });
+      assert.equal(r.status, 409);
+    } finally {
+      delegate.findUnique = original;
+    }
+    assert.equal((await fotoDe(c.usuario.uuid)).fotoChave, nova);
+  });
+});
+
+describe("nomeExibicao sem caracteres invisiveis", () => {
+  it("recusa controle, largura zero e inversao de direcao (Cc e Cf)", async () => {
+    const c = await criarConta();
+    const ruins = ["\u200B\u200B", "Ma\u200Bria", "Ma\u200Dria", "\u202Eanairam", "ab\u2066cd", "ab\u00ADcd", "ab\ncd", "ab\tcd", "ab\u007Fcd", "ab\u0085cd"];
+    for (const nomeExibicao of ruins) {
+      const r = await chamar("PUT", "/usuarios/me", { token: c.token, corpo: { nomeExibicao } });
+      assert.equal(r.status, 400, JSON.stringify(nomeExibicao));
+    }
+    assert.equal((await fotoDe(c.usuario.uuid)).nomeExibicao, null);
+    const ok = await chamar("PUT", "/usuarios/me", { token: c.token, corpo: { nomeExibicao: "Jos\u00E9 d'\u00C1vila" } });
+    assert.equal(ok.status, 200);
   });
 });

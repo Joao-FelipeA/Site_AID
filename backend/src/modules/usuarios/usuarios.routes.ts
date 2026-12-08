@@ -30,6 +30,7 @@ usuariosRouter.post("/encerrar-turma", exigirAdmin, asyncHandler(usuariosControl
 usuariosRouter.get("/:uuid", exigirAdmin, asyncHandler(usuariosController.obterPorId));
 // Depois de "/me/foto": "me" nunca e lido como uuid.
 usuariosRouter.get("/:uuid/foto", exigirAdmin, asyncHandler(usuariosController.obterFotoDeUsuario));
+usuariosRouter.delete("/:uuid/foto", exigirAdmin, asyncHandler(usuariosController.removerFotoDeUsuario));
 usuariosRouter.post("/", exigirAdmin, asyncHandler(usuariosController.criar));
 usuariosRouter.put("/:uuid", exigirAdmin, asyncHandler(usuariosController.atualizar));
 usuariosRouter.delete("/:uuid", exigirAdmin, asyncHandler(usuariosController.remover));

@@ -224,6 +224,8 @@ describe("forum: criar e ler", () => {
     const ver = async () => (await chamar("GET", `${T}/${uuid}`, { token: maria.token })).corpo.mensagens[0];
     assert.equal((await ver()).autorUuid, null); // sem foto
     await prisma.usuario.update({ where: { uuid: conta.usuario.uuid }, data: { fotoChave: "foto/x" } });
+    assert.equal((await ver()).autorUuid, null); // foto nao publica: outro aluno nao recebe o id
+    await prisma.usuario.update({ where: { uuid: conta.usuario.uuid }, data: { fotoPublica: true } });
     assert.equal((await ver()).autorUuid, conta.usuario.uuid);
     const lista = await chamar("GET", T, { token: maria.token });
     assert.equal(lista.corpo.itens.find((i: any) => i.uuid === uuid).autorUuid, conta.usuario.uuid);

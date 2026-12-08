@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { DiaSemana, HorarioRobotica } from "@prisma/client";
+import { INVISIVEIS } from "../../lib/texto";
 
 const diaSemanaEnum = z.nativeEnum(DiaSemana);
 const horarioRoboticaEnum = z.nativeEnum(HorarioRobotica);
@@ -85,13 +86,13 @@ export const atualizarUsuarioSchema = z.object({
 });
 export type AtualizarUsuarioInput = z.infer<typeof atualizarUsuarioSchema>;
 
-/** Nome no forum: aparado, 2 a 40 pontos de codigo, sem caractere nulo; vazio limpa (null). */
+/** Nome no forum: aparado, 2 a 40 pontos de codigo, sem caracteres de controle ou invisiveis; vazio limpa (null). */
 const nomeExibicaoOpcional = z
   .string()
   .trim()
   .refine((v) => v === "" || Array.from(v).length >= 2, "Nome no forum deve ter pelo menos 2 caracteres.")
   .refine((v) => Array.from(v).length <= 40, "Nome no forum deve ter no maximo 40 caracteres.")
-  .refine((v) => !v.includes("\u0000"), "Nome no forum contem caractere invalido.")
+  .refine((v) => !INVISIVEIS.test(v), "Nome no forum contem caractere invalido.")
   .transform((v) => (v === "" ? null : v))
   .optional();
 

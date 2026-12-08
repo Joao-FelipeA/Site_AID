@@ -3,13 +3,19 @@ import { asyncHandler } from "../../lib/asyncHandler";
 import { autenticar, autenticarForum, autenticarOpcional, exigirAdmin } from "../../middlewares/auth";
 import * as v from "../visitantes/visitantes.controller";
 import * as c from "./forum.controller";
-import { consumirLeitura } from "./forum.service";
+import { consumirFoto, consumirLeitura } from "./forum.service";
 
 export const forumRouter = Router();
 
 /** Leitura publica: 120 por minuto por IP, contando toda requisicao (antes de qualquer outra coisa). */
 function limitarLeitura(req: Request, _res: Response, next: NextFunction): void {
   consumirLeitura(req.ip ?? "desconhecido");
+  next();
+}
+
+/** Miniaturas: 600 por minuto por IP, contador separado do de leitura. */
+function limitarFoto(req: Request, _res: Response, next: NextFunction): void {
+  consumirFoto(req.ip ?? "desconhecido");
   next();
 }
 
@@ -38,7 +44,7 @@ forumRouter.get("/sitemap.xml", limitarLeitura, asyncHandler(c.sitemap));
 forumRouter.get("/topicos", limitarLeitura, autenticarOpcional, asyncHandler(c.listar));
 forumRouter.get("/topicos/:uuid", limitarLeitura, autenticarOpcional, asyncHandler(c.obter));
 // Miniatura do autor: sem sessao so se a foto for publica (regra no servico).
-forumRouter.get("/autores/:uuid/foto", limitarLeitura, autenticarOpcional, asyncHandler(c.fotoDoAutor));
+forumRouter.get("/autores/:uuid/foto", limitarFoto, autenticarOpcional, asyncHandler(c.fotoDoAutor));
 
 // Escrita: aluno/admin ou visitante.
 forumRouter.post("/topicos", autenticarForum, asyncHandler(c.criarTopico));
