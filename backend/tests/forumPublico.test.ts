@@ -122,13 +122,21 @@ describe("forum publico: leitura anonima", () => {
     }
   });
 
-  it("limite de 120 leituras por minuto por IP: a 121a e 429, com ou sem token, em todas as rotas publicas", async () => {
+  it("anonimo: 300 leituras por minuto por IP; a 301a e 429 em todas as rotas publicas, inclusive com token invalido", async () => {
     const t = await novoTopico(maria.token);
-    for (let i = 0; i < 40; i++) assert.equal((await chamar("GET", T)).status, 200);
-    for (let i = 0; i < 40; i++) assert.equal((await chamar("GET", `${T}/${t}`, { token: maria.token })).status, 200);
-    for (let i = 0; i < 40; i++) assert.equal((await chamar("GET", SM)).status, 200);
-    for (const [caminho, token] of [[T, undefined], [`${T}/${t}`, maria.token], [SM, undefined]] as const) {
+    const v = await criarVisitante();
+    for (let i = 0; i < 100; i++) assert.equal((await chamar("GET", T)).status, 200);
+    for (let i = 0; i < 100; i++) assert.equal((await chamar("GET", `${T}/${t}`, { token: "lixo" })).status, 200);
+    for (let i = 0; i < 100; i++) assert.equal((await chamar("GET", SM)).status, 200);
+    const fantasma = assinarToken({ sub: "nao-existe", eAdmin: false, tipo: "visitante" }, "1h");
+    const semTroca = await criarConta({ senhaAlterada: false });
+    for (const [caminho, token] of [[T, undefined], [`${T}/${t}`, "lixo"], [T, fantasma], [T, semTroca.token], [SM, undefined]] as const) {
       assert.equal((await chamar("GET", caminho, { token })).status, 429, caminho);
+    }
+    // quem tem sessao valida (turma atras do mesmo IP) nao e barrado pelo limite por IP
+    for (const token of [maria.token, admin.token, v.token]) {
+      assert.equal((await chamar("GET", T, { token })).status, 200);
+      assert.equal((await chamar("GET", `${T}/${t}`, { token })).status, 200);
     }
     // escrever nao e barrado pelo limite de leitura
     assert.equal((await chamar("POST", T, { token: maria.token, corpo: { titulo: "a", texto: "b" } })).status, 201);
@@ -136,8 +144,13 @@ describe("forum publico: leitura anonima", () => {
     assert.equal((await chamar("GET", T)).status, 200);
   });
 
+  it("leituras com sessao valida nao gastam o limite do IP", async () => {
+    for (let i = 0; i < 320; i++) assert.equal((await chamar("GET", T, { token: maria.token })).status, 200);
+    assert.equal((await chamar("GET", T)).status, 200);
+  });
+
   it("leituras 404 tambem contam no limite", async () => {
-    for (let i = 0; i < 120; i++) await chamar("GET", `${T}/nao-existe`);
+    for (let i = 0; i < 300; i++) await chamar("GET", `${T}/nao-existe`);
     assert.equal((await chamar("GET", T)).status, 429);
   });
 
@@ -167,7 +180,7 @@ describe("forum publico: sitemap", () => {
     assert.equal(r.headers.get("cache-control"), "public, max-age=300");
     assert.match(xml, /^<\?xml version="1\.0" encoding="UTF-8"\?>\s*<urlset xmlns="http:\/\/www\.sitemaps\.org\/schemas\/sitemap\/0\.9">/);
     const locs = [...xml.matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1]);
-    assert.deepEqual(locs, [`${env.frontendUrl}/forum/${b.uuid}`, `${env.frontendUrl}/forum/${a.uuid}`]);
+    assert.deepEqual(locs, [`${env.frontendUrl}/forum`, `${env.frontendUrl}/forum/${b.uuid}`, `${env.frontendUrl}/forum/${a.uuid}`]);
     assert.deepEqual([...xml.matchAll(/<lastmod>([^<]+)<\/lastmod>/g)].map((m) => m[1]), [
       "2026-03-05T12:30:00.000Z",
       "2026-01-01T10:00:00.000Z",
@@ -176,16 +189,19 @@ describe("forum publico: sitemap", () => {
     assert.equal(xml.includes("A &"), false); // titulos nunca entram
   });
 
-  it("sem topicos: urlset vazio; no maximo 1000 topicos; sem sessao nem dado pessoal", async () => {
+  it("sem topicos: so a pagina /forum; no maximo 1000 topicos; sem sessao nem dado pessoal", async () => {
     await prisma.forumTopico.deleteMany();
     const vazio = await chamar("GET", SM);
     assert.equal(vazio.status, 200);
-    assert.equal((vazio.corpo as string).includes("<url>"), false);
+    assert.deepEqual(
+      [...(vazio.corpo as string).matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1]),
+      [`${env.frontendUrl}/forum`],
+    );
     await prisma.forumTopico.createMany({
       data: Array.from({ length: 1005 }, (_, i) => ({ titulo: `T${i}`, dtaUltimaAtividade: new Date(Date.UTC(2026, 0, 1) + i * 1000) })),
     });
     const xml = (await chamar("GET", SM)).corpo as string;
-    assert.equal([...xml.matchAll(/<url>/g)].length, 1000);
+    assert.equal([...xml.matchAll(/<url>/g)].length, 1001); // /forum + 1000 topicos
     const maisAntigo = await prisma.forumTopico.findFirstOrThrow({ orderBy: { dtaUltimaAtividade: "asc" } });
     assert.equal(xml.includes(maisAntigo.uuid), false);
     await prisma.forumTopico.deleteMany();
@@ -199,6 +215,7 @@ describe("forum publico: sitemap", () => {
       const t = await prisma.forumTopico.create({ data: { titulo: "x" } });
       const xml = (await chamar("GET", SM)).corpo as string;
       assert.ok(xml.includes(`<loc>https://exemplo.com/a?x=1&amp;y=&lt;2&gt;/forum/${t.uuid}</loc>`), xml);
+      assert.ok(xml.includes("<loc>https://exemplo.com/a?x=1&amp;y=&lt;2&gt;/forum</loc>"), xml);
     } finally {
       (env as { frontendUrl: string }).frontendUrl = original;
     }
@@ -344,7 +361,8 @@ describe("forum publico: visitante escreve", () => {
     assert.equal((await prisma.forumMensagem.findUniqueOrThrow({ where: { uuid: minha } })).texto, "r");
     assert.equal((await chamar("DELETE", `${M}/${minha}`, { token: v.token })).status, 204);
     assert.equal((await chamar("DELETE", "/visitante/me", { token: v.token })).status, 204);
-    assert.equal(await prisma.visitante.count({ where: { uuid: v.uuid } }), 0);
+    const lapide = await prisma.visitante.findUniqueOrThrow({ where: { uuid: v.uuid } });
+    assert.deepEqual([lapide.email, lapide.nome, lapide.bloqueado], ["", "Visitante removido", true]);
   });
 
   it("limite: 4 criacoes a cada 5 minutos por visitante; corpo invalido nao conta; 403 nao gasta ficha", async () => {
@@ -583,6 +601,9 @@ describe("apagar conta de visitante (DELETE /visitante/me e admin)", () => {
       assert.equal(await prisma.forumTopico.count({ where: { uuid: a } }), 0);
       assert.equal(await prisma.forumMensagem.count({ where: { topicoUuid: a } }), 0);
       assert.equal(await prisma.forumTopico.count({ where: { uuid: b } }), 1);
+      // titulo escrito pelo visitante some; o de topico criado por outra pessoa fica
+      assert.equal((await prisma.forumTopico.findUniqueOrThrow({ where: { uuid: b } })).titulo, "Tópico de visitante removido");
+      assert.equal((await prisma.forumTopico.findUniqueOrThrow({ where: { uuid: c } })).titulo, "C");
       const inicialB = await prisma.forumMensagem.findUniqueOrThrow({ where: { uuid: await inicialDe(b) } });
       const mc = await prisma.forumMensagem.findUniqueOrThrow({ where: { uuid: respC } });
       for (const m of [inicialB, mc]) {
@@ -612,7 +633,7 @@ describe("apagar conta de visitante (DELETE /visitante/me e admin)", () => {
 
   it("visitante sem mensagens: so a conta sai; bloqueado tambem apaga; admin: 404 se nao existe e 403 para aluno", async () => {
     const v = await criarVisitante("Sem Msg", { bloqueado: true });
-    assert.equal((await apagar("propria", v)).status, 204);
+    assert.equal((await apagar("admin", v)).status, 204);
     assert.equal(await prisma.visitante.count({ where: { uuid: v.uuid } }), 0);
     const w = await criarVisitante("Sem Msg 2");
     assert.equal((await chamar("DELETE", `${A}/visitantes/${w.uuid}`, { token: maria.token })).status, 403);
@@ -729,5 +750,60 @@ describe("forum publico: visitante le como anonimo quanto a foto", () => {
     assert.deepEqual(await ver(), [null, null]);
     await prisma.usuario.update({ where: { uuid: dona.usuario.uuid }, data: { fotoPublica: true } });
     assert.deepEqual(await ver(), [dona.usuario.uuid, dona.usuario.uuid]);
+  });
+});
+
+describe("visitante bloqueado que apaga a conta: o bloqueio fica", () => {
+  const V = `${A}/visitantes`;
+
+  async function lapideDe() {
+    const v = await criarVisitante("Ofensora Silva", { email: "ofensora@gmail.com" });
+    const t = await topicoDoVisitante(v.token, "titulo ofensivo", "texto ofensivo");
+    await respostaDe(maria.token, t, "r");
+    await prisma.visitante.update({ where: { uuid: v.uuid }, data: { bloqueado: true } });
+    assert.equal((await chamar("DELETE", "/visitante/me", { token: v.token })).status, 204);
+    return { v, t };
+  }
+
+  it("apaga dados e mensagens, guarda google_sub e bloqueio, e o token morre", async () => {
+    const { v, t } = await lapideDe();
+    const linha = await prisma.visitante.findUniqueOrThrow({ where: { uuid: v.uuid } });
+    assert.deepEqual(
+      [linha.googleSub, linha.email, linha.nome, linha.bloqueado],
+      [v.visitante.googleSub, "", "Visitante removido", true],
+    );
+    assert.equal(await prisma.forumMensagem.count({ where: { autorVisitanteUuid: v.uuid } }), 0);
+    assert.equal((await prisma.forumTopico.findUniqueOrThrow({ where: { uuid: t } })).titulo, "Tópico de visitante removido");
+    for (const [metodo, caminho, corpo] of [
+      ["GET", "/visitante/me", undefined],
+      ["PUT", "/visitante/me", { nome: "Voltei" }],
+      ["DELETE", "/visitante/me", undefined],
+      ["POST", T, { titulo: "a", texto: "b" }],
+      ["POST", `${T}/${t}/mensagens`, { texto: "b" }],
+    ] as const) {
+      assert.equal((await chamar(metodo, caminho, { token: v.token, corpo })).status, 401, `${metodo} ${caminho}`);
+    }
+    // leitura publica segue, como anonimo
+    const lido = await chamar("GET", `${T}/${t}`, { token: v.token });
+    assert.equal(lido.status, 200);
+    assert.equal("minha" in lido.corpo.mensagens[0], false);
+  });
+
+  it("admin ve a conta sem dado pessoal; excluir pelo admin remove de vez", async () => {
+    const { v } = await lapideDe();
+    const lista = await chamar("GET", V, { token: admin.token });
+    const item = lista.corpo.find((x: any) => x.uuid === v.uuid);
+    assert.deepEqual([item.nome, item.email, item.bloqueado, item.mensagens], ["Visitante removido", "", true, 0]);
+    assert.equal(JSON.stringify(item).includes("ofensora"), false);
+    assert.equal(JSON.stringify(item).includes(v.visitante.googleSub), false);
+    assert.equal((await chamar("DELETE", `${V}/${v.uuid}`, { token: admin.token })).status, 204);
+    assert.equal(await prisma.visitante.count({ where: { uuid: v.uuid } }), 0);
+  });
+
+  it("desbloquear uma conta ja apagada descarta o registro (o proximo login e um primeiro acesso)", async () => {
+    const { v } = await lapideDe();
+    assert.equal((await chamar("POST", `${V}/${v.uuid}/desbloquear`, { token: admin.token })).status, 204);
+    assert.equal(await prisma.visitante.count({ where: { uuid: v.uuid } }), 0);
+    assert.equal((await chamar("GET", "/visitante/me", { token: v.token })).status, 401);
   });
 });

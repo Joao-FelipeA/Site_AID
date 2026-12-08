@@ -39,10 +39,13 @@ async function autenticarAlunoOuAdmin(req: Request, sub: string): Promise<void> 
   req.usuario = { sub, eAdmin: usuario.eAdmin };
 }
 
-/** Confere uma conta de visitante no banco (apagada = token morto). Define req.visitante. */
+/**
+ * Confere uma conta de visitante no banco. Apagada = token morto, inclusive a que so guarda o bloqueio
+ * (e-mail vazio). Define req.visitante.
+ */
 async function autenticarVisitante(req: Request, sub: string): Promise<void> {
-  const visitante = await prisma.visitante.findUnique({ where: { uuid: sub }, select: { uuid: true } });
-  if (!visitante) {
+  const visitante = await prisma.visitante.findUnique({ where: { uuid: sub }, select: { uuid: true, email: true } });
+  if (!visitante?.email) {
     throw new AppError(401, MSG_TOKEN_INVALIDO);
   }
   req.visitante = { uuid: visitante.uuid };

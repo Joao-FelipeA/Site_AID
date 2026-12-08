@@ -14,6 +14,7 @@ import {
   aceitarRegras,
   atividadeRelativa,
   AVISO_ARQUIVADA,
+  AVISO_SENHA_PADRAO,
   LIMITE_TEXTO,
   LIMITE_TITULO,
   mensagemDeLeitura,
@@ -35,6 +36,8 @@ export function Forum() {
 function ListaTopicos() {
   const { usuario, visitante } = useAuth();
   const arquivada = Boolean(usuario?.arquivado);
+  // O servidor recusa qualquer escrita de quem ainda esta com a senha padrao.
+  const senhaPadrao = Boolean(usuario && !usuario.senhaAlterada);
   // Entrar ou sair recarrega a lista: o que o servidor devolve depende de quem pede.
   const quem = usuario?.uuid ?? visitante?.uuid ?? "";
   const [convite, setConvite] = useState(false);
@@ -69,9 +72,10 @@ function ListaTopicos() {
   return (
     <div className="flex flex-col gap-4 mb-10">
       {arquivada && <p className="cartao p-3 text-sm text-gray-300">{AVISO_ARQUIVADA}</p>}
+      {senhaPadrao && <p className="cartao p-3 text-sm text-gray-300">{AVISO_SENHA_PADRAO}</p>}
       {bloqueioMsg && <Banner texto={bloqueioMsg} />}
       <div className="flex justify-end">
-        <button type="button" className={BOTAO_CIANO} disabled={arquivada} onClick={() => (quem ? setNovoAberto(true) : setConvite(true))}>
+        <button type="button" className={BOTAO_CIANO} disabled={arquivada || senhaPadrao} onClick={() => (quem ? setNovoAberto(true) : setConvite(true))}>
           Novo tópico
         </button>
       </div>

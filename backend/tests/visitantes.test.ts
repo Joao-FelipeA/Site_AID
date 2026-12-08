@@ -148,6 +148,19 @@ describe("POST /auth/google", () => {
     assert.equal(r.corpo.erro, "Conta de visitante bloqueada.");
   });
 
+  it("bloqueado que apaga a conta nao volta: o login com o mesmo Google responde 403", async () => {
+    const primeiro = await entrar();
+    await prisma.visitante.update({ where: { googleSub: identidade.sub }, data: { bloqueado: true } });
+    assert.equal((await chamar("DELETE", ME, { token: primeiro.corpo.token })).status, 204);
+    for (const extra of [{}, { aceitoRegras: true }]) {
+      const r = await entrar(extra);
+      assert.equal(r.status, 403);
+      assert.equal(r.corpo.erro, "Conta de visitante bloqueada.");
+    }
+    const linha = await prisma.visitante.findUniqueOrThrow({ where: { googleSub: identidade.sub } });
+    assert.deepEqual([linha.email, linha.nome], ["", "Visitante removido"]);
+  });
+
   it("apelido inicial: primeiro nome, cortado em 40, minimo 2 (senao 'Visitante')", async () => {
     const casos: Array<[string, string]> = [
       ["  Joao   Pedro  ", "Joao"],

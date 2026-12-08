@@ -15,13 +15,14 @@ const JANELA_MS = 5 * 60 * 1000;
 const CRIACOES_VISITANTE_POR_JANELA = 4;
 const CRIACOES_VISITANTE_POR_DIA = 20;
 const DIA_MS = 24 * 60 * 60 * 1000;
-// Leitura publica: por IP, contada a cada requisicao (inclusive 404 e com sessao).
-const LEITURAS_POR_MINUTO = 120;
+// Leitura publica sem sessao valida: por IP, contada a cada requisicao (inclusive 404).
+const LEITURAS_POR_MINUTO = 300;
 const JANELA_LEITURA_MS = 60 * 1000;
 // Miniaturas de autor: contador proprio e folgado (uma turma inteira atras do mesmo IP).
 const FOTOS_POR_MINUTO = 600;
 export const TOPICOS_NO_SITEMAP = 1000;
 export const NOME_VISITANTE_REMOVIDO = "Visitante removido";
+const TITULO_VISITANTE_REMOVIDO = "Tópico de visitante removido";
 
 export const TEXTO_OCULTA = "Mensagem ocultada pela moderacao.";
 export const TEXTO_REMOVIDA = "Mensagem removida.";
@@ -64,7 +65,7 @@ export function consumirCriacao(autor: Pick<Autor, "tipo" | "id">): void {
   }
 }
 
-/** Conta uma leitura publica do IP; lanca 429 a partir da 121a no minuto. */
+/** Conta uma leitura publica do IP; lanca 429 a partir da 301a no minuto. */
 export function consumirLeitura(ip: string): void {
   limitadorLeitura.consumir(ip);
 }
@@ -246,7 +247,7 @@ function dadosDoAutor(autor: Autor) {
  */
 async function travarVisitante(tx: Prisma.TransactionClient, autor: Autor): Promise<void> {
   if (autor.tipo !== TipoAutor.VISITANTE) return;
-  const linhas = await tx.$queryRaw<Array<{ uuid: string }>>`SELECT uuid FROM visitante WHERE uuid = ${autor.id} FOR KEY SHARE`;
+  const linhas = await tx.$queryRaw<Array<{ uuid: string }>>`SELECT uuid FROM visitante WHERE uuid = ${autor.id} AND email <> '' FOR KEY SHARE`;
   if (linhas.length === 0) throw new AppError(401, "Token de autenticacao invalido ou expirado.");
 }
 
@@ -564,11 +565,17 @@ export async function desbloquearRgm(rgm: string): Promise<void> {
  *  3. exclui os topicos que ficariam sem nenhuma outra mensagem;
  *  4. nas demais mensagens: texto apagado, estado REMOVIDA, autor "Visitante removido", sem vinculo
  *     com a conta; resolve as denuncias dessas mensagens;
- *  5. remove a conta.
+ *  5. remove a conta. Com `manterBloqueio` (a propria pessoa apagando) e a conta bloqueada, a linha fica
+ *     so com google_sub e o bloqueio (e-mail vazio), para o mesmo Google nao voltar desbloqueado.
+ * Nos topicos que ele criou e que ficam, o titulo (escrito por ele) tambem e substituido.
  * Devolve false se a conta ja nao existe (nada a fazer).
  */
-export async function apagarRastrosDoVisitante(tx: Prisma.TransactionClient, visitanteUuid: string): Promise<boolean> {
-  const conta = await tx.$queryRaw<Array<{ uuid: string }>>`SELECT uuid FROM visitante WHERE uuid = ${visitanteUuid} FOR UPDATE`;
+export async function apagarRastrosDoVisitante(
+  tx: Prisma.TransactionClient,
+  visitanteUuid: string,
+  { manterBloqueio }: { manterBloqueio: boolean },
+): Promise<boolean> {
+  const conta = await tx.$queryRaw<Array<{ bloqueado: boolean }>>`SELECT bloqueado FROM visitante WHERE uuid = ${visitanteUuid} FOR UPDATE`;
   if (conta.length === 0) return false;
 
   const travados = await tx.$queryRaw<Array<{ uuid: string }>>`
@@ -591,6 +598,11 @@ export async function apagarRastrosDoVisitante(tx: Prisma.TransactionClient, vis
     await tx.forumTopico.deleteMany({ where: { uuid: { in: topicos.filter((t) => !mantidos.has(t)) } } });
   }
 
+  await tx.forumTopico.updateMany({
+    where: { mensagens: { some: { autorVisitanteUuid: visitanteUuid, ehPrimeira: true } } },
+    data: { titulo: TITULO_VISITANTE_REMOVIDO },
+  });
+
   const restantes = await tx.forumMensagem.findMany({ where: { autorVisitanteUuid: visitanteUuid }, select: { uuid: true } });
   if (restantes.length > 0) {
     const ids = restantes.map((m) => m.uuid);
@@ -600,7 +612,11 @@ export async function apagarRastrosDoVisitante(tx: Prisma.TransactionClient, vis
     });
     await tx.forumDenuncia.updateMany({ where: { mensagemUuid: { in: ids }, resolvida: false }, data: { resolvida: true } });
   }
-  await tx.visitante.deleteMany({ where: { uuid: visitanteUuid } });
+  if (manterBloqueio && conta[0].bloqueado) {
+    await tx.visitante.update({ where: { uuid: visitanteUuid }, data: { email: "", nome: NOME_VISITANTE_REMOVIDO } });
+  } else {
+    await tx.visitante.deleteMany({ where: { uuid: visitanteUuid } });
+  }
   return true;
 }
 
@@ -616,16 +632,19 @@ function escaparXml(texto: string): string {
     .replace(/'/g, "&apos;");
 }
 
-/** Ate 1.000 topicos mais recentes: so a URL e a data da ultima atividade, nenhum dado pessoal. */
+/** A pagina /forum e ate 1.000 topicos mais recentes: so a URL e a data da ultima atividade, nenhum dado pessoal. */
 export async function montarSitemap(): Promise<string> {
   const topicos = await prisma.forumTopico.findMany({
     orderBy: [{ dtaUltimaAtividade: "desc" }, { uuid: "asc" }],
     take: TOPICOS_NO_SITEMAP,
     select: { uuid: true, dtaUltimaAtividade: true },
   });
-  const urls = topicos.map(
-    (t) =>
-      `  <url>\n    <loc>${escaparXml(`${env.frontendUrl}/forum/${t.uuid}`)}</loc>\n    <lastmod>${t.dtaUltimaAtividade.toISOString()}</lastmod>\n  </url>`,
-  );
-  return `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls.join("\n")}${urls.length ? "\n" : ""}</urlset>\n`;
+  const urls = [
+    `  <url>\n    <loc>${escaparXml(`${env.frontendUrl}/forum`)}</loc>\n  </url>`,
+    ...topicos.map(
+      (t) =>
+        `  <url>\n    <loc>${escaparXml(`${env.frontendUrl}/forum/${t.uuid}`)}</loc>\n    <lastmod>${t.dtaUltimaAtividade.toISOString()}</lastmod>\n  </url>`,
+    ),
+  ];
+  return `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls.join("\n")}\n</urlset>\n`;
 }

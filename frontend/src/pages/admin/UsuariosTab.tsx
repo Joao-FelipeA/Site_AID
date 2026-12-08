@@ -8,6 +8,7 @@ import { SelectDiaSemana } from "../../components/SelectDiaSemana";
 import { SelectHorarioRobotica } from "../../components/SelectHorarioRobotica";
 import { api, ApiError } from "../../lib/api";
 import { baixarCredenciais } from "../../lib/credenciais";
+import { acentuar } from "../../lib/erros";
 import { ORDEM_DIAS_SEMANA, formatarData, labelDiaSemana, labelOrigemDiaAula } from "../../lib/diasSemana";
 import { ORDEM_HORARIOS_ROBOTICA, labelHorarioRobotica, labelOrigemRobotica } from "../../lib/horarioRobotica";
 import type {
@@ -94,7 +95,7 @@ function RemoverFotoModal({ usuario, onFechar, onRemovida }: { usuario: Usuario;
       await api.delete(`/usuarios/${encodeURIComponent(usuario.uuid)}/foto`);
       onRemovida();
     } catch (e) {
-      setErro(e instanceof ApiError ? e.message : "Falha ao remover a foto.");
+      setErro(e instanceof ApiError ? acentuar(e.message) : "Falha ao remover a foto.");
       setOcupado(false);
     }
   }

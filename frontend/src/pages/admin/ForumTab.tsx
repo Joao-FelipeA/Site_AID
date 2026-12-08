@@ -368,7 +368,7 @@ export function ForumTab({ mostrarMensagem }: { mostrarMensagem: MostrarMensagem
                 <span className="text-ice break-words min-w-0">{v.nome}</span>
                 {v.bloqueado && <span className="text-sm text-yellow-300">Bloqueado</span>}
               </div>
-              <p className="text-sm text-gray-400 break-all">{v.email}</p>
+              <p className="text-sm text-gray-400 break-all">{v.email || "Conta apagada pela própria pessoa: só o bloqueio foi mantido."}</p>
               <p className="text-sm text-gray-500">
                 Criada em {dataHora(v.dtaCriacao)} - {v.mensagens} {v.mensagens === 1 ? "mensagem" : "mensagens"}
               </p>
@@ -423,7 +423,11 @@ export function ForumTab({ mostrarMensagem }: { mostrarMensagem: MostrarMensagem
           <p className="text-gray-300 break-words">Bloquear {confirmacao.visitante.nome}? A pessoa continua lendo, mas não escreve no fórum.</p>
         )}
         {confirmacao?.tipo === "desbloquearVisitante" && (
-          <p className="text-gray-300 break-words">{confirmacao.visitante.nome} volta a poder escrever no fórum.</p>
+          <p className="text-gray-300 break-words">
+            {confirmacao.visitante.email
+              ? `${confirmacao.visitante.nome} volta a poder escrever no fórum.`
+              : "O registro desta conta apagada é descartado e a pessoa pode criar uma conta nova."}
+          </p>
         )}
         {confirmacao?.tipo === "excluirVisitante" && (
           <p className="text-gray-300 break-words">

@@ -99,11 +99,13 @@ export async function entrarComGoogle(credential: string, aceitoRegras: boolean 
   }
 
   if (existente.bloqueado) throw new AppError(403, "Conta de visitante bloqueada.");
-  const atualizado = await prisma.visitante.update({
-    where: { uuid: existente.uuid },
+  // Condicional: um bloqueio seguido de exclusao no meio nao pode receber o e-mail de volta.
+  const { count } = await prisma.visitante.updateMany({
+    where: { uuid: existente.uuid, bloqueado: false },
     data: { dtaUltimoAcesso: new Date(), email: identidade.email },
   });
-  return respostaDeLogin(atualizado);
+  if (count === 0) throw new AppError(403, "Conta de visitante bloqueada.");
+  return respostaDeLogin(existente);
 }
 
 /** Formato publico da propria conta: nunca inclui google_sub. */
@@ -119,7 +121,7 @@ export async function obterConta(uuid: string) {
 
 export async function renomear(uuid: string, nome: string) {
   try {
-    return minhaConta(await prisma.visitante.update({ where: { uuid }, data: { nome } }));
+    return minhaConta(await prisma.visitante.update({ where: { uuid, email: { not: "" } }, data: { nome } }));
   } catch (erro) {
     if (erro instanceof Prisma.PrismaClientKnownRequestError && erro.code === "P2025") {
       throw new AppError(401, "Token de autenticacao invalido ou expirado.");
@@ -131,10 +133,11 @@ export async function renomear(uuid: string, nome: string) {
 /**
  * Apaga a conta do visitante e o que ele escreveu (texto apagado, mensagens anonimizadas, topicos que
  * ficam sem outras mensagens excluidos), tudo numa transacao com o bloqueio de linha do topico do forum.
- * Mesmo bloqueado, ele pode apagar. Devolve false se a conta ja nao existia.
+ * Mesmo bloqueado, ele pode apagar, mas o bloqueio fica (ver `apagarRastrosDoVisitante`).
+ * Devolve false se a conta ja nao existia.
  */
 export async function apagarConta(uuid: string): Promise<boolean> {
-  return prisma.$transaction((tx) => apagarRastrosDoVisitante(tx, uuid));
+  return prisma.$transaction((tx) => apagarRastrosDoVisitante(tx, uuid, { manterBloqueio: true }));
 }
 
 // ---------------------------------------------------------------------------
@@ -162,12 +165,18 @@ export async function listarParaAdmin() {
   }));
 }
 
-/** Idempotente: repetir o mesmo valor e no-op. 404 so se a conta nao existe. */
+/**
+ * Idempotente: repetir o mesmo valor e no-op. 404 so se a conta nao existe.
+ * Desbloquear um registro que so guardava o bloqueio (e-mail vazio) o remove: nao sobra nada a manter.
+ */
 export async function definirBloqueio(uuid: string, bloqueado: boolean): Promise<void> {
+  if (!bloqueado && (await prisma.visitante.deleteMany({ where: { uuid, email: "" } })).count > 0) return;
   const { count } = await prisma.visitante.updateMany({ where: { uuid }, data: { bloqueado } });
   if (count === 0) throw new AppError(404, "Visitante nao encontrado.");
 }
 
+/** Pelo admin a exclusao e completa, mesmo de conta bloqueada. */
 export async function apagarContaComoAdmin(uuid: string): Promise<void> {
-  if (!(await apagarConta(uuid))) throw new AppError(404, "Visitante nao encontrado.");
+  const existia = await prisma.$transaction((tx) => apagarRastrosDoVisitante(tx, uuid, { manterBloqueio: false }));
+  if (!existia) throw new AppError(404, "Visitante nao encontrado.");
 }

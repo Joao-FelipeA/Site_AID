@@ -5,6 +5,7 @@ export const LIMITE_TITULO = 150;
 export const LIMITE_TEXTO = 5000;
 
 export const AVISO_ARQUIVADA = "Sua conta está arquivada: você pode ler, mas não escrever.";
+export const AVISO_SENHA_PADRAO = "Troque a senha padrão para participar.";
 
 export const REGRAS_DO_FORUM: string[] = [
   "Respeite as outras pessoas: nada de ofensas, ameaças ou deboche.",
@@ -19,7 +20,7 @@ export function mensagemDoErro(e: unknown, padrao: string): string {
   return acentuar(e.message);
 }
 
-/** Carregar o forum: o servidor aceita 120 leituras por minuto por endereco de rede. */
+/** Carregar o forum: sem sessao, o servidor aceita 300 leituras por minuto por endereco de rede. */
 export function mensagemDeLeitura(e: unknown, padrao: string): string {
   if (e instanceof ApiError && e.status === 429) {
     return "Muitas consultas ao fórum em pouco tempo. Aguarde um minuto e tente de novo.";

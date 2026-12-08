@@ -173,7 +173,8 @@ function Conta() {
           <li>sua conta de visitante é apagada, com o identificador do Google, o e-mail e o apelido;</li>
           <li>o texto das suas mensagens é apagado e o autor passa a aparecer como "Visitante removido";</li>
           <li>os tópicos que só têm a sua mensagem são excluídos;</li>
-          <li>os tópicos com mensagens de outras pessoas continuam no fórum, inclusive o título.</li>
+          <li>os tópicos com mensagens de outras pessoas continuam no fórum; o título dos que você criou é substituído;</li>
+          <li>se a conta estiver bloqueada, o identificador do Google continua guardado junto com o bloqueio.</li>
         </ul>
         <Banner texto={erroApagar} />
         <div className="mt-4 flex justify-end gap-2">

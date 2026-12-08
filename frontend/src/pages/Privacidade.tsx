@@ -16,13 +16,32 @@ function Secao({ titulo, children }: { titulo: string; children: ReactNode }) {
 export function Privacidade() {
   return (
     <Layout publica largura="max-w-3xl">
-      <CabecalhoPagina titulo="Privacidade" descricao="Dados de quem participa do fórum como visitante." />
+      <CabecalhoPagina titulo="Privacidade" descricao="Dados de quem participa do fórum, como visitante ou como aluno." />
       <div className="cartao p-5 flex flex-col gap-5 text-gray-300 mb-10">
         <p role="note" className="text-sm text-gray-400">
           Texto provisório, ainda sujeito à confirmação da instituição responsável pelo Projeto AID.
         </p>
 
-        <Secao titulo="O que guardamos">
+        <Secao titulo="Alunos no fórum">
+          <ul className="list-disc pl-5">
+            <li>
+              as mensagens são públicas, inclusive para quem não tem conta, e podem aparecer em buscadores como o Google;
+              o mesmo vale para as escritas antes de o fórum ficar público;
+            </li>
+            <li>
+              junto delas aparece o "Nome no fórum" escolhido em Meu perfil ou, sem ele, o primeiro nome e a inicial do
+              último sobrenome. A troca vale para as mensagens novas;
+            </li>
+            <li>RGM, telefone, e-mail, curso e período não aparecem no fórum;</li>
+            <li>
+              a foto só fica pública se você marcar "Mostrar minha foto no fórum e para o público" em Meu perfil. Marcada,
+              qualquer pessoa vê a miniatura; desmarcada, só você e os administradores veem a foto;
+            </li>
+            <li>ao desmarcar, cópias em cache podem continuar aparecendo por até 5 minutos.</li>
+          </ul>
+        </Secao>
+
+        <Secao titulo="Visitantes: o que guardamos">
           <p>Quando você entra com o Google, guardamos:</p>
           <ul className="list-disc pl-5">
             <li>o identificador da sua conta Google;</li>
@@ -42,7 +61,7 @@ export function Privacidade() {
           </p>
         </Secao>
 
-        <Secao titulo="Quem vê">
+        <Secao titulo="Visitantes: quem vê">
           <ul className="list-disc pl-5">
             <li>o apelido e as mensagens são públicos e podem aparecer em buscadores como o Google;</li>
             <li>o e-mail só é visto pelos administradores (e por você, em "Minha conta");</li>
@@ -57,14 +76,15 @@ export function Privacidade() {
           </p>
         </Secao>
 
-        <Secao titulo="Como apagar">
+        <Secao titulo="Visitantes: como apagar">
           <p>
             Em{" "}
             <Link to="/minha-conta" className="text-cyan underline">
               Minha conta
             </Link>
             , use "Apagar minha conta e minhas mensagens". A conta e o texto das mensagens são apagados; tópicos em que
-            outras pessoas escreveram continuam, com o título, e a sua mensagem aparece como removida. Se não conseguir
+            outras pessoas escreveram continuam (o título dos que você criou é substituído) e a sua mensagem aparece como
+            removida. Se a conta estiver bloqueada, o identificador do Google continua guardado junto com o bloqueio. Se não conseguir
             entrar, peça pela página{" "}
             <Link to="/fale-conosco" className="text-cyan underline">
               Fale conosco

@@ -216,7 +216,7 @@ export function Perfil() {
               )}
             </div>
             <p className="flex items-center gap-1.5 text-sm text-gray-400">
-              <Icone nome="lock" className="text-[16px]" />
+              {!usuario.fotoPublica && <Icone nome="lock" className="text-[16px]" />}
               {usuario.fotoPublica ? "Esta foto está pública." : "Só você e os administradores veem esta foto."}
             </p>
           </div>

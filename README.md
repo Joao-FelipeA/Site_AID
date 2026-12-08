@@ -235,7 +235,7 @@ Espaco de conversa entre quem participa do projeto: `/forum` (lista de topicos) 
   numero de mensagens e as acoes Bloquear, Desbloquear e Excluir.
 - **Limites:** titulo ate 150 e mensagem ate 5.000 caracteres; 6 criacoes
   (topicos + respostas) a cada 5 minutos por pessoa (visitante: 4 a cada 5 minutos e 20
-  por dia); 120 leituras por minuto por IP; 20 topicos por pagina e 50 mensagens por
+  por dia); 300 leituras por minuto por IP para quem le sem sessao (com sessao valida nao ha esse limite); 20 topicos por pagina e 50 mensagens por
   pagina de topico.
 - **Migracao:** `20261208000000_forum` (so acrescenta tabelas e enums; a chave
   estrangeira existe apenas na tabela nova; excluir um usuario atualiza
@@ -275,6 +275,10 @@ nao aparece. Passo a passo no Google Cloud, Render e Vercel:
 - **Moderacao e retencao:** com o forum aberto, as denuncias precisam ser vistas com mais
   frequencia (nada avisa sozinho). Os dados do visitante ficam ate ele apagar a conta ou
   um admin exclui-la; o prazo de guarda e a idade minima ainda dependem da instituicao.
+- **Bloqueio:** se um visitante bloqueado apaga a propria conta, ficam so o identificador do
+  Google e o bloqueio, para ele nao voltar. Excluir pelo admin (ou Desbloquear esse registro)
+  remove tudo. O bloqueio por RGM nao alcanca a conta de visitante: um aluno bloqueado ainda
+  pode abrir uma com o Google (bloqueie-a tambem, se acontecer).
 
 ## Seguranca
 
@@ -289,6 +293,11 @@ nao aparece. Passo a passo no Google Cloud, Render e Vercel:
 - A importacao e recusada se a planilha nao tiver nenhum aluno valido.
 
 ## Antes de publicar esta versao
+
+**Antes do merge no `main`, CONFIRME que a migracao do banco de producao roda na
+publicacao.** As publicacoes anteriores aplicaram as migracoes sozinhas; se nao for o
+caso, rode `npx prisma migrate deploy` antes. As mensagens escritas antes de o forum ficar
+publico passam a ser publicas com esta versao.
 
 1. Faca backup do banco e teste a migracao numa copia.
 2. No backend, confira `FRONTEND_URL`: precisa ser o endereco exato do
@@ -330,7 +339,7 @@ nao aparece. Passo a passo no Google Cloud, Render e Vercel:
     aprove a politica de privacidade e de idade e defina quem modera. A migracao
     `20261209000000_forum_publico` e so aditiva (tabela `visitante`, colunas novas e
     `forum_mensagem.autor_rgm` passa a aceitar nulo) e vem no mesmo `migrate deploy`.
-11. `TRUST_PROXY` tambem define os limites da leitura publica (120 por minuto por IP; 600
+11. `TRUST_PROXY` tambem define os limites da leitura publica sem sessao (300 por minuto por IP; 600
     para miniaturas) e do login Google: errado, todos os leitores dividem o mesmo limite.
 12. Login de visitantes: `GOOGLE_CLIENT_ID` (Render) e `VITE_GOOGLE_CLIENT_ID` (Vercel),
     conforme [docs/roteiro-google-oauth.md](docs/roteiro-google-oauth.md). Sem elas fica

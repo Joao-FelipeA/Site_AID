@@ -7,9 +7,12 @@ import { consumirFoto, consumirLeitura } from "./forum.service";
 
 export const forumRouter = Router();
 
-/** Leitura publica: 120 por minuto por IP, contando toda requisicao (antes de qualquer outra coisa). */
+/**
+ * Leitura anonima: 300 por minuto por IP. Quem tem sessao valida (aluno, admin ou visitante) nao conta:
+ * uma turma inteira costuma sair pelo mesmo IP. Montar depois de `autenticarOpcional`.
+ */
 function limitarLeitura(req: Request, _res: Response, next: NextFunction): void {
-  consumirLeitura(req.ip ?? "desconhecido");
+  if (!req.usuario && !req.visitante) consumirLeitura(req.ip ?? "desconhecido");
   next();
 }
 
@@ -41,8 +44,8 @@ forumRouter.use("/admin", admin);
 
 // Leitura publica (sem sessao; sessao invalida vale como anonimo).
 forumRouter.get("/sitemap.xml", limitarLeitura, asyncHandler(c.sitemap));
-forumRouter.get("/topicos", limitarLeitura, autenticarOpcional, asyncHandler(c.listar));
-forumRouter.get("/topicos/:uuid", limitarLeitura, autenticarOpcional, asyncHandler(c.obter));
+forumRouter.get("/topicos", autenticarOpcional, limitarLeitura, asyncHandler(c.listar));
+forumRouter.get("/topicos/:uuid", autenticarOpcional, limitarLeitura, asyncHandler(c.obter));
 // Miniatura do autor: sem sessao so se a foto for publica (regra no servico).
 forumRouter.get("/autores/:uuid/foto", limitarFoto, autenticarOpcional, asyncHandler(c.fotoDoAutor));
 

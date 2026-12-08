@@ -15,9 +15,10 @@ Marque cada item quando concluir. Os itens estão na ordem em que eu faria.
       Já foram aplicadas 5 migrações novas desde o início do trabalho
       (notícias de fora, dados e arquivamento, faltas, chamada aberta,
       inscrições, fórum); todas só acrescentam.
-- [ ] **Migração `20261209000000_forum_publico`**: aplicar com
-      `npx prisma migrate deploy` (se o Render ainda não fizer isso na
-      publicação), depois do backup. Só acrescenta (tabela `visitante` e colunas
+- [ ] **Migração `20261209000000_forum_publico`**: **antes do merge, CONFIRME
+      que a migração do banco de produção roda na publicação** (as publicações
+      anteriores aplicaram as migrações sozinhas). Se não rodar, aplique antes com
+      `npx prisma migrate deploy`, depois do backup. Só acrescenta (tabela `visitante` e colunas
       novas; o RGM do autor da mensagem passa a poder ficar vazio).
 - [ ] **`FRONTEND_URL=https://site-aid.vercel.app`** no Render: além de liberar
       o site, é o endereço escrito no sitemap.
@@ -29,7 +30,7 @@ Marque cada item quando concluir. Os itens estão na ordem em que eu faria.
       de publicar, abra os logs: a linha `TRUST_PROXY=1` aparece no início do
       servidor; confira também que dois acessos de redes diferentes não
       dividem o mesmo limite. Ele vale também para a leitura pública do fórum
-      (120 por minuto por IP) e para o login com Google (20 por hora por IP).
+      sem sessão (300 por minuto por IP) e para o login com Google (20 por hora por IP).
 - [ ] **Node 22** no Render (o `package.json` do backend declara `22.x`).
       No log do último build, confira que o pacote de imagens (`sharp`)
       instalou sem erro (`@img/sharp-linux-x64`).
@@ -95,7 +96,11 @@ Marque cada item quando concluir. Os itens estão na ordem em que eu faria.
       que esta versão for publicada, inclusive para as mensagens antigas. Antes
       do merge, aprove as regras e a privacidade, revise as mensagens que já
       existem e defina quem modera. Escrita de visitantes só depois de
-      configurar o login com Google.
+      configurar o login com Google. As mensagens escritas antes de o fórum ficar
+      público passam a ser públicas com esta versão.
+- [ ] **Bloqueio por RGM não alcança visitantes**: um aluno bloqueado pelo RGM
+      ainda pode abrir uma conta de visitante com o Google. Se acontecer,
+      bloqueie também essa conta em Administração › Fórum.
 - [ ] **Busca no Google**: depois de publicar, abra
       `https://site-aid.vercel.app/robots.txt` e
       `https://site-aid.vercel.app/sitemap.xml` (deve listar os tópicos) e, se

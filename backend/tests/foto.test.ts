@@ -583,11 +583,11 @@ describe("GET /forum/autores/:uuid/foto: quem pode ver", () => {
     for (let i = 0; i < 600; i++) assert.equal((await chamarBruto("GET", doAutor("x"))).status, 404);
     assert.equal((await chamarBruto("GET", doAutor("x"))).status, 429);
     // as fotos nao gastaram as leituras
-    for (let i = 0; i < 120; i++) assert.equal((await chamar("GET", "/forum/topicos")).status, 200);
+    for (let i = 0; i < 300; i++) assert.equal((await chamar("GET", "/forum/topicos")).status, 200);
     assert.equal((await chamar("GET", "/forum/topicos")).status, 429);
     reiniciarLimitadorForum();
     // e as leituras esgotadas nao barram as fotos
-    for (let i = 0; i < 121; i++) await chamar("GET", "/forum/topicos");
+    for (let i = 0; i < 301; i++) await chamar("GET", "/forum/topicos");
     assert.equal((await chamarBruto("GET", doAutor("x"))).status, 404);
     reiniciarLimitadorForum();
   });

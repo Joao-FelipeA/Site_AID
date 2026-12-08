@@ -21,6 +21,7 @@ import { useAuth } from "../lib/auth";
 import {
   aceitarRegras,
   AVISO_ARQUIVADA,
+  AVISO_SENHA_PADRAO,
   dataHora,
   LIMITE_TEXTO,
   mensagemDeLeitura,
@@ -43,6 +44,8 @@ export function ForumTopico() {
 function Topico({ uuid }: { uuid: string }) {
   const { usuario, visitante } = useAuth();
   const arquivada = Boolean(usuario?.arquivado);
+  // O servidor recusa escrita e denuncia de quem ainda esta com a senha padrao (e le como anonimo).
+  const senhaPadrao = Boolean(usuario && !usuario.senhaAlterada);
   // Sem key por identidade: um rascunho nao se perde se a sessao vencer.
   const quem = usuario?.uuid ?? visitante?.uuid ?? "";
   const [convite, setConvite] = useState(false);
@@ -55,6 +58,8 @@ function Topico({ uuid }: { uuid: string }) {
   const [aviso, setAviso] = useState<string | null>(null);
   const [carregando, setCarregando] = useState(true);
   const [recarga, setRecarga] = useState(0);
+  // A ultima leitura falhou (ex.: 429 ao trocar de pagina), mesmo com dados antigos na tela.
+  const [falhouLeitura, setFalhouLeitura] = useState(false);
 
   const ir = useCallback((p: number) => setParams(p <= 1 ? {} : { pagina: String(p) }), [setParams]);
   const recarregar = useCallback(() => setRecarga((n) => n + 1), []);
@@ -70,9 +75,11 @@ function Topico({ uuid }: { uuid: string }) {
         if (!ativo) return;
         setDados(d);
         setErro(null);
+        setFalhouLeitura(false);
       })
       .catch((e) => {
         if (!ativo) return;
+        setFalhouLeitura(!(e instanceof ApiError && e.status === 404));
         if (e instanceof ApiError && e.status === 404) {
           setDados(null);
           setErro("Tópico não encontrado. Ele pode ter sido excluído.");
@@ -116,7 +123,7 @@ function Topico({ uuid }: { uuid: string }) {
       />
       <Banner texto={erro} />
       <Banner texto={aviso} tipo="sucesso" />
-      {erro && !dados && (
+      {erro && (!dados || falhouLeitura) && (
         <button type="button" className={`${BOTAO_NEUTRO} self-start`} disabled={carregando} onClick={recarregar}>
           Tentar novamente
         </button>
@@ -144,8 +151,8 @@ function Topico({ uuid }: { uuid: string }) {
               <ItemMensagem
                 m={m}
                 arquivada={arquivada}
-                conectado={Boolean(quem)}
-                admin={Boolean(usuario?.eAdmin)}
+                conectado={Boolean(quem) && !senhaPadrao}
+                admin={Boolean(usuario?.eAdmin) && !senhaPadrao}
                 unica={pagina === 1 && dados.mensagens.length === 1}
                 aoErro={setErro}
                 aoMudar={recarregar}
@@ -169,7 +176,15 @@ function Topico({ uuid }: { uuid: string }) {
           visitante={Boolean(visitante)}
           aoPedirEntrada={() => setConvite(true)}
           aoErro={setErro}
-          bloqueadaPor={arquivada ? AVISO_ARQUIVADA : fechado ? "Este tópico está fechado: não aceita novas respostas." : null}
+          bloqueadaPor={
+            arquivada
+              ? AVISO_ARQUIVADA
+              : senhaPadrao
+                ? AVISO_SENHA_PADRAO
+                : fechado
+                  ? "Este tópico está fechado: não aceita novas respostas."
+                  : null
+          }
           aoEnviar={async () => {
             setErro(null);
             setAviso(null);
@@ -210,17 +225,23 @@ function CaixaResposta({
   const [texto, setTexto] = useState("");
   const [enviando, setEnviando] = useState(false);
   const [regras, setRegras] = useState(false);
+  // Visitante bloqueado: a recusa aparece tambem junto da caixa (o aviso do topo pode estar fora da tela).
+  const [recusa, setRecusa] = useState<string | null>(null);
+  useEffect(() => setRecusa(null), [quem]);
 
   async function enviar() {
     if (enviando) return;
     setEnviando(true);
     aoErro(null);
+    setRecusa(null);
     try {
       await api.post(`/forum/topicos/${encodeURIComponent(uuid)}/mensagens`, { texto });
       setTexto("");
       await aoEnviar();
     } catch (e) {
-      aoErro(mensagemDePublicacao(e, "Não foi possível enviar a resposta.", visitante));
+      const mensagem = mensagemDePublicacao(e, "Não foi possível enviar a resposta.", visitante);
+      aoErro(mensagem);
+      if (visitante && e instanceof ApiError && e.status === 403) setRecusa(mensagem);
     } finally {
       setEnviando(false);
     }
@@ -259,6 +280,7 @@ function CaixaResposta({
           className={`${CAMPO} disabled:opacity-50`}
         />
       </label>
+      <Banner texto={recusa} />
       {bloqueadaPor ? (
         <p className="text-sm text-gray-400">{bloqueadaPor}</p>
       ) : (
