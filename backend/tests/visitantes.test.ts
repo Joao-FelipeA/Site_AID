@@ -315,7 +315,6 @@ describe("token de visitante fora do forum", () => {
     ["GET", "/forum/admin/visitantes"],
     ["POST", "/forum/admin/visitantes/x/bloquear"],
     ["DELETE", "/forum/admin/visitantes/x"],
-    ["GET", "/forum/autores/x/foto"],
   ];
   for (const [metodo, caminho] of rotas) {
     it(`${metodo} ${caminho} -> 401`, async () => {

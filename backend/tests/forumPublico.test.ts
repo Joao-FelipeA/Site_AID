@@ -149,7 +149,6 @@ describe("forum publico: leitura anonima", () => {
     assert.equal((await chamar("PUT", `${M}/${id}`, { corpo: { texto: "b" } })).status, 401);
     assert.equal((await chamar("DELETE", `${M}/${id}`)).status, 401);
     assert.equal((await chamar("POST", `${M}/${id}/denunciar`)).status, 401);
-    assert.equal((await chamar("GET", "/forum/autores/x/foto")).status, 401);
     assert.equal((await chamar("GET", `${A}/visitantes`)).status, 401);
   });
 });
@@ -673,5 +672,55 @@ describe("apagar conta de visitante (DELETE /visitante/me e admin)", () => {
       const sobras = await prisma.forumMensagem.findMany({ where: { autorNome: `Escreve ${i}` } });
       assert.deepEqual(sobras, [], "mensagem do visitante apagado sobreviveu com o nome dele");
     }
+  });
+});
+
+describe("forum publico: cache so em resposta que deu certo", () => {
+  const semCachePublico = (r: { headers: Headers }) => assert.equal(r.headers.get("cache-control")?.includes("public") ?? false, false);
+
+  it("404 de topico nao sai com Cache-Control publico", async () => {
+    const r = await chamar("GET", `${T}/nao-existe`);
+    assert.equal(r.status, 404);
+    semCachePublico(r);
+  });
+
+  it("500 na lista, no topico e no sitemap nao sai com Cache-Control publico", async () => {
+    const t = await novoTopico(maria.token);
+    // O delegate do Prisma e um proxy: troca a funcao na mao e devolve a original depois.
+    const delegate = prisma.forumTopico as any;
+    const originais = { findMany: delegate.findMany, findUnique: delegate.findUnique };
+    const falhar = async () => {
+      throw new Error("banco fora (teste)");
+    };
+    const log = console.error;
+    console.error = () => {};
+    delegate.findMany = falhar;
+    delegate.findUnique = falhar;
+    try {
+      for (const caminho of [T, `${T}/${t}`, SM]) {
+        const r = await chamar("GET", caminho);
+        assert.equal(r.status, 500, caminho);
+        semCachePublico(r);
+      }
+    } finally {
+      Object.assign(delegate, originais);
+      console.error = log;
+    }
+  });
+});
+
+describe("forum publico: visitante le como anonimo quanto a foto", () => {
+  it("autorUuid para visitante so quando a foto e publica", async () => {
+    const dona = await criarConta({ nome: "Dona Da Foto" });
+    await prisma.usuario.update({ where: { uuid: dona.usuario.uuid }, data: { fotoChave: "foto/x" } });
+    const v = await criarVisitante();
+    const t = await novoTopico(dona.token);
+    const ver = async () => [
+      (await chamar("GET", `${T}/${t}`, { token: v.token })).corpo.mensagens[0].autorUuid,
+      (await chamar("GET", T, { token: v.token })).corpo.itens.find((i: any) => i.uuid === t).autorUuid,
+    ];
+    assert.deepEqual(await ver(), [null, null]);
+    await prisma.usuario.update({ where: { uuid: dona.usuario.uuid }, data: { fotoPublica: true } });
+    assert.deepEqual(await ver(), [dona.usuario.uuid, dona.usuario.uuid]);
   });
 });

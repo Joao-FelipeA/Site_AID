@@ -85,8 +85,18 @@ export const atualizarUsuarioSchema = z.object({
 });
 export type AtualizarUsuarioInput = z.infer<typeof atualizarUsuarioSchema>;
 
-/** Contato que o proprio aluno edita; qualquer outro campo (nome, rgm, eAdmin...) e recusado. */
-export const atualizarPerfilSchema = z.object(camposContato).strict();
+/** Nome no forum: aparado, 2 a 40 pontos de codigo, sem caractere nulo; vazio limpa (null). */
+const nomeExibicaoOpcional = z
+  .string()
+  .trim()
+  .refine((v) => v === "" || Array.from(v).length >= 2, "Nome no forum deve ter pelo menos 2 caracteres.")
+  .refine((v) => Array.from(v).length <= 40, "Nome no forum deve ter no maximo 40 caracteres.")
+  .refine((v) => !v.includes("\u0000"), "Nome no forum contem caractere invalido.")
+  .transform((v) => (v === "" ? null : v))
+  .optional();
+
+/** Contato e nome no forum, editados pelo proprio aluno; qualquer outro campo (nome, rgm, eAdmin...) e recusado. */
+export const atualizarPerfilSchema = z.object({ ...camposContato, nomeExibicao: nomeExibicaoOpcional }).strict();
 export type AtualizarPerfilInput = z.infer<typeof atualizarPerfilSchema>;
 
 export const substituirDiaAulaSchema = doisDiasPedidosSchema;
@@ -133,3 +143,5 @@ export const aplicarImportacaoSchema = importarUsuariosSchema.extend({
   confirmarArquivar: z.array(z.string().trim().min(1).max(60)).max(2000).optional(),
 });
 export type AplicarImportacaoInput = z.infer<typeof aplicarImportacaoSchema>;
+
+export const fotoPublicaSchema = z.object({ publica: z.boolean() }).strict();

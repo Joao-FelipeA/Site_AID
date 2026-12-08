@@ -37,19 +37,23 @@ function cabecalhosDeLeitura(req: Request, res: Response): void {
   res.set("Cache-Control", req.headers.authorization ? "private, no-store" : "public, max-age=60");
 }
 
+// Cabecalhos de cache so depois de o servico responder: 404 ou 500 nunca saem como publicos.
 export async function listar(req: Request, res: Response) {
+  const corpo = await svc.listarTopicos(paginaDe(req.query.pagina), leitorDe(req));
   cabecalhosDeLeitura(req, res);
-  res.json(await svc.listarTopicos(paginaDe(req.query.pagina), leitorDe(req) === null));
+  res.json(corpo);
 }
 
 export async function obter(req: Request, res: Response) {
+  const corpo = await svc.obterTopico(topicoUuidDe(req), paginaDe(req.query.pagina), leitorDe(req));
   cabecalhosDeLeitura(req, res);
-  res.json(await svc.obterTopico(topicoUuidDe(req), paginaDe(req.query.pagina), leitorDe(req)));
+  res.json(corpo);
 }
 
 export async function sitemap(_req: Request, res: Response) {
+  const xml = await svc.montarSitemap();
   res.set("Cache-Control", "public, max-age=300");
-  res.type("application/xml").send(await svc.montarSitemap());
+  res.type("application/xml").send(xml);
 }
 
 export async function criarTopico(req: Request, res: Response) {
@@ -99,11 +103,12 @@ export async function denunciarMensagem(req: Request, res: Response) {
 
 export async function fotoDoAutor(req: Request, res: Response) {
   const uuid = String(req.params.uuid);
-  if (uuid.length > 60) throw new AppError(404, "Foto nao encontrada.");
+  if (uuid.length > 60 || uuid.includes("\u0000")) throw new AppError(404, "Foto nao encontrada.");
   // Sempre a miniatura, seja qual for o `tamanho` pedido.
-  const conteudo = await svc.lerFotoDoAutor(uuid);
-  res.set({ "Content-Type": "image/webp", "Cache-Control": "private, max-age=300" });
-  res.vary("Authorization");
+  const conteudo = await svc.lerFotoDoAutor(uuid, leitorDe(req));
+  // Anonimo e visitante so chegam aqui com foto publica; aluno/admin pode estar vendo uma que nao e.
+  res.set({ "Content-Type": "image/webp", "Cache-Control": `${req.usuario ? "private" : "public"}, max-age=300` });
+  if (req.usuario) res.vary("Authorization");
   res.end(conteudo);
 }
 

@@ -37,6 +37,8 @@ forumRouter.use("/admin", admin);
 forumRouter.get("/sitemap.xml", limitarLeitura, asyncHandler(c.sitemap));
 forumRouter.get("/topicos", limitarLeitura, autenticarOpcional, asyncHandler(c.listar));
 forumRouter.get("/topicos/:uuid", limitarLeitura, autenticarOpcional, asyncHandler(c.obter));
+// Miniatura do autor: sem sessao so se a foto for publica (regra no servico).
+forumRouter.get("/autores/:uuid/foto", limitarLeitura, autenticarOpcional, asyncHandler(c.fotoDoAutor));
 
 // Escrita: aluno/admin ou visitante.
 forumRouter.post("/topicos", autenticarForum, asyncHandler(c.criarTopico));
@@ -44,6 +46,3 @@ forumRouter.post("/topicos/:uuid/mensagens", autenticarForum, asyncHandler(c.res
 forumRouter.put("/mensagens/:uuid", autenticarForum, asyncHandler(c.editarMensagem));
 forumRouter.delete("/mensagens/:uuid", autenticarForum, asyncHandler(c.apagarMensagem));
 forumRouter.post("/mensagens/:uuid/denunciar", autenticarForum, asyncHandler(c.denunciarMensagem));
-
-// Foto do autor: continua so para quem tem sessao de aluno/admin (a regra publica entra na etapa da foto).
-forumRouter.get("/autores/:uuid/foto", autenticar, asyncHandler(c.fotoDoAutor));

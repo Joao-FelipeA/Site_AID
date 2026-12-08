@@ -7,6 +7,8 @@ import { gravadorDeFoto } from "../src/modules/usuarios/usuarios.service";
 import { prisma } from "../src/lib/prisma";
 import { CHAVE_FOTO, LIMITE_FOTO, chavesDaFoto, novaChaveDeFoto, processarFoto } from "../src/modules/usuarios/foto";
 import { AppError } from "../src/lib/appError";
+import { assinarToken } from "../src/lib/jwt";
+import { reiniciarLimitadorForum } from "../src/modules/forum/forum.service";
 
 usarServidor();
 
@@ -355,5 +357,231 @@ describe("PUT /usuarios/me", () => {
     assert.equal(u.rgm, c.usuario.rgm);
     assert.equal(u.eAdmin, false);
     assert.equal(u.telefone, null);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Foto publica por escolha do aluno, nome no forum e foto para o admin
+// ---------------------------------------------------------------------------
+const PUBLICA = "/usuarios/me/foto-publica";
+const doAutor = (uuid: string, q = "") => `/forum/autores/${uuid}/foto${q}`;
+const daConta = (uuid: string, q = "") => `/usuarios/${uuid}/foto${q}`;
+
+async function comFoto(nome = "Foto Aluno") {
+  const c = await criarConta({ nome });
+  const r = await chamarBruto("PUT", "/usuarios/me/foto", { token: c.token, corpo: await jpg(200, 200) });
+  assert.equal(r.status, 200);
+  return c;
+}
+const marcar = (token: string | undefined, publica: unknown) => chamar("PUT", PUBLICA, { token, corpo: { publica } });
+
+async function visitante() {
+  const v = await prisma.visitante.create({
+    data: { googleSub: `s-${Math.random()}`, email: "v@gmail.com", nome: "Vera", aceitouRegrasEm: new Date() },
+  });
+  return assinarToken({ sub: v.uuid, eAdmin: false, tipo: "visitante" }, "1h");
+}
+
+describe("PUT /usuarios/me/foto-publica", () => {
+  it("liga e desliga, devolvendo o mesmo corpo do GET /usuarios/me", async () => {
+    const c = await comFoto();
+    const antes = await chamar("GET", "/usuarios/me", { token: c.token });
+    assert.equal(antes.corpo.fotoPublica, false);
+    assert.equal(antes.corpo.nomeExibicao, null);
+    const liga = await marcar(c.token, true);
+    assert.equal(liga.status, 200);
+    assert.equal(liga.corpo.fotoPublica, true);
+    assert.deepEqual(liga.corpo, (await chamar("GET", "/usuarios/me", { token: c.token })).corpo);
+    for (const k of ["senha", "fotoChave", "faltasDesde"]) assert.ok(!(k in liga.corpo), k);
+    assert.equal((await marcar(c.token, false)).corpo.fotoPublica, false);
+  });
+
+  it("ligar sem foto: 409 e nada muda; desligar sem foto: 200", async () => {
+    const c = await criarConta();
+    assert.equal((await marcar(c.token, true)).status, 409);
+    assert.equal((await fotoDe(c.usuario.uuid)).fotoPublica, false);
+    assert.equal((await marcar(c.token, false)).status, 200);
+  });
+
+  it("corpo invalido: 400; sem sessao e visitante: 401; senha padrao: 403", async () => {
+    const c = await comFoto();
+    for (const corpo of [{}, { publica: "true" }, { publica: 1 }, { publica: true, eAdmin: true }]) {
+      assert.equal((await chamar("PUT", PUBLICA, { token: c.token, corpo })).status, 400, JSON.stringify(corpo));
+    }
+    assert.equal((await marcar(undefined, true)).status, 401);
+    assert.equal((await marcar(await visitante(), true)).status, 401);
+    const padrao = await criarConta({ senhaAlterada: false });
+    await prisma.usuario.update({ where: { uuid: padrao.usuario.uuid }, data: { fotoChave: novaChaveDeFoto() } });
+    const r = await marcar(padrao.token, true);
+    assert.equal(r.status, 403);
+    assert.equal(r.corpo.erro, ERRO_SENHA);
+    assert.equal((await fotoDe(padrao.usuario.uuid)).fotoPublica, false);
+  });
+
+  it("admin tambem pode ligar a propria", async () => {
+    const a = await criarConta({ eAdmin: true });
+    await chamarBruto("PUT", "/usuarios/me/foto", { token: a.token, corpo: await jpg(100, 100) });
+    assert.equal((await marcar(a.token, true)).corpo.fotoPublica, true);
+  });
+
+  it("apagar a foto e arquivar desligam a marca", async () => {
+    const c = await comFoto();
+    await marcar(c.token, true);
+    assert.equal((await chamarBruto("DELETE", "/usuarios/me/foto", { token: c.token })).status, 204);
+    assert.equal((await fotoDe(c.usuario.uuid)).fotoPublica, false);
+
+    const admin = await criarConta({ eAdmin: true });
+    const d = await comFoto();
+    await marcar(d.token, true);
+    assert.equal((await chamar("POST", `/usuarios/${d.usuario.uuid}/arquivar`, { token: admin.token })).status, 200);
+    assert.equal((await fotoDe(d.usuario.uuid)).fotoPublica, false);
+    assert.equal((await marcar(d.token, true)).status, 409);
+  });
+});
+
+describe("PUT /usuarios/me nomeExibicao", () => {
+  const por = (token: string, nomeExibicao: unknown) => chamar("PUT", "/usuarios/me", { token, corpo: { nomeExibicao } });
+
+  it("apara, conta pontos de codigo e vazio limpa", async () => {
+    const c = await criarConta();
+    assert.equal((await por(c.token, "  Mari  ")).corpo.nomeExibicao, "Mari");
+    assert.equal((await por(c.token, "\u{1F600}".repeat(40))).status, 200);
+    assert.equal((await por(c.token, "ab")).status, 200);
+    // outro campo nao apaga o nome
+    assert.equal((await chamar("PUT", "/usuarios/me", { token: c.token, corpo: { telefone: "1" } })).corpo.nomeExibicao, "ab");
+    assert.equal((await por(c.token, "   ")).corpo.nomeExibicao, null);
+  });
+
+  it("curto, longo, NUL ou tipo errado: 400 sem alterar", async () => {
+    const c = await criarConta();
+    await por(c.token, "Original");
+    for (const v of ["a", " a ", "\u{1F600}", "x".repeat(41), "a\u0000b", 12, null]) {
+      assert.equal((await por(c.token, v)).status, 400, JSON.stringify(v));
+    }
+    assert.equal((await fotoDe(c.usuario.uuid)).nomeExibicao, "Original");
+  });
+
+  it("vale so para mensagens novas", async () => {
+    reiniciarLimitadorForum();
+    const c = await criarConta({ nome: "Maria Souza" });
+    const t = await chamar("POST", "/forum/topicos", { token: c.token, corpo: { titulo: "t", texto: "antiga" } });
+    await por(c.token, "Mari");
+    await chamar("POST", `/forum/topicos/${t.corpo.uuid}/mensagens`, { token: c.token, corpo: { texto: "nova" } });
+    const det = await chamar("GET", `/forum/topicos/${t.corpo.uuid}`);
+    assert.deepEqual(det.corpo.mensagens.map((m: any) => m.autor.nome), ["Maria S.", "Mari"]);
+    assert.ok(!JSON.stringify(det.corpo).includes(c.rgm));
+  });
+});
+
+describe("GET /usuarios/:uuid/foto (admin) e lista", () => {
+  it("admin recebe mini ou perfil em WebP, com cache privado; aluno 403, sem sessao e visitante 401", async () => {
+    const admin = await criarConta({ eAdmin: true });
+    const c = await comFoto();
+    for (const [q, largura] of [["?tamanho=mini", 96], ["?tamanho=perfil", 512], ["", 512]] as const) {
+      const r = await chamarBruto("GET", daConta(c.usuario.uuid, q), { token: admin.token });
+      assert.equal(r.status, 200, q);
+      assert.equal(r.headers.get("content-type"), "image/webp");
+      assert.equal(r.headers.get("cache-control"), "private, max-age=300");
+      assert.match(r.headers.get("vary") ?? "", /Authorization/);
+      assert.equal(r.headers.get("x-content-type-options"), "nosniff");
+      assert.equal((await sharp(r.bytes).metadata()).width, largura, q);
+    }
+    assert.equal((await chamarBruto("GET", daConta(c.usuario.uuid), { token: c.token })).status, 403);
+    assert.equal((await chamarBruto("GET", daConta(c.usuario.uuid))).status, 401);
+    assert.equal((await chamarBruto("GET", daConta(c.usuario.uuid), { token: await visitante() })).status, 401);
+  });
+
+  it("sem foto, inexistente e NUL: 404; /me/foto continua sendo a propria", async () => {
+    const admin = await criarConta({ eAdmin: true });
+    const sem = await criarConta();
+    for (const id of [sem.usuario.uuid, "nao-existe", "a%00b", "x".repeat(100)]) {
+      const r = await chamarBruto("GET", daConta(id), { token: admin.token });
+      assert.equal(r.status, 404, id);
+      assert.equal(r.corpo.erro, "Foto nao encontrada.", id);
+      assert.equal(r.headers.get("cache-control"), null, id);
+    }
+    const aluno = await comFoto();
+    assert.equal((await chamarBruto("GET", "/usuarios/me/foto", { token: aluno.token })).status, 200);
+  });
+
+  it("a lista do admin traz temFoto e fotoPublica, sem fotoChave", async () => {
+    const admin = await criarConta({ eAdmin: true });
+    const c = await comFoto();
+    await marcar(c.token, true);
+    const sem = await criarConta();
+    const lista = (await chamar("GET", "/usuarios", { token: admin.token })).corpo as any[];
+    const a = lista.find((u) => u.uuid === c.usuario.uuid);
+    const b = lista.find((u) => u.uuid === sem.usuario.uuid);
+    assert.deepEqual([a.temFoto, a.fotoPublica, b.temFoto, b.fotoPublica], [true, true, false, false]);
+    assert.ok(!("fotoChave" in a));
+  });
+});
+
+describe("GET /forum/autores/:uuid/foto: quem pode ver", () => {
+  it("nao publica: so o dono e admin; publica: todos, com o cache certo", async () => {
+    reiniciarLimitadorForum();
+    const admin = await criarConta({ eAdmin: true });
+    const dona = await comFoto();
+    const outro = await criarConta();
+    const v = await visitante();
+    const url = doAutor(dona.usuario.uuid, "?tamanho=perfil");
+
+    for (const token of [undefined, "lixo", v, outro.token]) {
+      const r = await chamarBruto("GET", url, { token });
+      assert.equal(r.status, 404);
+      assert.equal(r.corpo.erro, "Foto nao encontrada.");
+      assert.equal(r.headers.get("cache-control"), null);
+    }
+    for (const token of [dona.token, admin.token]) {
+      const r = await chamarBruto("GET", url, { token });
+      assert.equal(r.status, 200);
+      assert.equal(r.headers.get("cache-control"), "private, max-age=300");
+      assert.match(r.headers.get("vary") ?? "", /Authorization/);
+      assert.equal((await sharp(r.bytes).metadata()).width, 96);
+    }
+
+    await marcar(dona.token, true);
+    for (const [token, cache] of [
+      [undefined, "public, max-age=300"],
+      ["lixo", "public, max-age=300"],
+      [v, "public, max-age=300"],
+      [outro.token, "private, max-age=300"],
+    ] as const) {
+      const r = await chamarBruto("GET", url, { token });
+      assert.equal(r.status, 200);
+      assert.equal(r.headers.get("cache-control"), cache);
+      assert.equal(/Authorization/.test(r.headers.get("vary") ?? ""), cache.startsWith("private"));
+      assert.equal(r.headers.get("content-type"), "image/webp");
+      assert.equal(r.headers.get("x-content-type-options"), "nosniff");
+      assert.equal((await sharp(r.bytes).metadata()).width, 96);
+    }
+
+    await marcar(dona.token, false);
+    assert.equal((await chamarBruto("GET", url)).status, 404);
+  });
+
+  it("nao publica, sem foto, arquivada, excluida, inexistente e NUL: o mesmo 404 para anonimo", async () => {
+    reiniciarLimitadorForum();
+    const naoPublica = await comFoto();
+    const sem = await criarConta();
+    const arq = await comFoto();
+    await prisma.usuario.update({ where: { uuid: arq.usuario.uuid }, data: { arquivado: true, fotoPublica: true } });
+    const exc = await comFoto();
+    await marcar(exc.token, true);
+    await prisma.usuario.delete({ where: { uuid: exc.usuario.uuid } });
+    const corpos = new Set<string>();
+    for (const id of [naoPublica.usuario.uuid, sem.usuario.uuid, arq.usuario.uuid, exc.usuario.uuid, "nao-existe", "a%00b"]) {
+      const r = await chamarBruto("GET", doAutor(id));
+      assert.equal(r.status, 404, id);
+      corpos.add(r.bytes.toString("utf8"));
+    }
+    assert.equal(corpos.size, 1);
+  });
+
+  it("conta no limite de leitura publica", async () => {
+    reiniciarLimitadorForum();
+    for (let i = 0; i < 120; i++) assert.equal((await chamarBruto("GET", doAutor("x"))).status, 404);
+    assert.equal((await chamarBruto("GET", doAutor("x"))).status, 429);
+    reiniciarLimitadorForum();
   });
 });

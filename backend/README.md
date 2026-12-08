@@ -231,9 +231,15 @@ numa publicacao**, porque muita hospedagem apaga o disco a cada deploy.
 A foto usa o mesmo armazenamento acima. O envio (corpo binario, ate 5 MB) e
 reencodado com a biblioteca `sharp` (dependencia do backend) em dois WebP
 quadrados: `mini` (96 px) e `perfil` (512 px); os bytes originais e os
-metadados nunca sao guardados. Por enquanto so o proprio usuario ve a sua
-foto (nao ha rota para ver a de outro). Trocar ou remover a foto apaga os
-arquivos antigos, e arquivar ou excluir o usuario tambem apaga a foto.
+metadados nunca sao guardados. O proprio usuario e o administrador veem a foto
+(`/usuarios/me/foto` e `/usuarios/:uuid/foto`). No forum, a miniatura aparece
+para o dono e para o admin sempre; para os demais (outros alunos, visitantes e
+anonimos) so se o dono marcar a foto como publica (`usuario.foto_publica`,
+padrao desligado). Trocar a foto mantem a escolha; remover a foto ou arquivar a
+conta desliga a marca. Trocar ou remover a foto apaga os arquivos antigos, e
+arquivar ou excluir o usuario tambem apaga a foto. Uma miniatura que ja foi
+publica pode continuar em cache (navegador ou intermediario) por ate 5 minutos
+depois de desmarcada.
 
 ## Endpoints principais
 
@@ -242,10 +248,12 @@ arquivos antigos, e arquivar ou excluir o usuario tambem apaga a foto.
 | POST | /auth/login | publico | login (RGM + senha) -> JWT |
 | POST | /auth/esqueci-senha | publico | solicita reset de senha via RGM (fica pendente pro admin resolver) |
 | GET | /usuarios/me | autenticado | perfil proprio |
-| PUT | /usuarios/me | autenticado | edita telefone, e-mail, curso e periodo; devolve o usuario completo |
+| PUT | /usuarios/me | autenticado | edita telefone, e-mail, curso, periodo e `nomeExibicao` (nome no forum, 2 a 40 caracteres; vazio limpa; vale so para mensagens novas); devolve o usuario completo (inclui `fotoPublica` e `nomeExibicao`) |
 | GET | /usuarios/me/foto?tamanho=mini\|perfil | autenticado | a foto do proprio usuario (WebP); 404 se nao tem |
 | PUT | /usuarios/me/foto | autenticado | envia a foto (PNG, JPG ou WebP, ate 5 MB); responde `{ temFoto: true }` |
-| DELETE | /usuarios/me/foto | autenticado | remove a foto |
+| DELETE | /usuarios/me/foto | autenticado | remove a foto (e desliga `fotoPublica`) |
+| PUT | /usuarios/me/foto-publica | autenticado (com a senha ja trocada) | `{ publica: boolean }`; devolve o mesmo corpo do `GET /usuarios/me`; ligar sem foto: 409 |
+| GET | /usuarios/:uuid/foto?tamanho=mini\|perfil | admin | foto de qualquer conta (WebP, `private, max-age=300`, `Vary: Authorization`); 404 se nao tem. A lista `GET /usuarios` traz `temFoto` e `fotoPublica` |
 | GET/POST | /usuarios | admin | listar / criar usuario |
 | GET/PUT/DELETE | /usuarios/:uuid | admin | detalhe / editar / remover |
 | PUT | /usuarios/:uuid/dias-aula | admin | trocar o dia de aula do aluno (recebe as 2 opcoes) |
@@ -290,7 +298,7 @@ arquivos antigos, e arquivar ou excluir o usuario tambem apaga a foto.
 | PUT/DELETE | /admin-noticias/:id | admin | editar, publicar ou despublicar / excluir |
 | POST | /admin-noticias/imagens | admin | enviar imagem; devolve `{ chave }` |
 | GET | /admin-noticias/:id/imagem | admin | imagem de qualquer noticia, inclusive rascunho |
-| GET | /forum/topicos?pagina= | publico (sessao opcional) | topicos por atividade recente, 20 por pagina, com `autor: { nome, admin, tipo }` (`tipo`: `ALUNO` \| `ADMIN` \| `VISITANTE`), respostas e `autorUuid` (so de aluno/admin com conta ativa e foto; para anonimo, so se a foto e publica). 120 leituras por minuto por IP (429). Sem token: `Cache-Control: public, max-age=60`; com token: `private, no-store` (`Vary: Authorization`) |
+| GET | /forum/topicos?pagina= | publico (sessao opcional) | topicos por atividade recente, 20 por pagina, com `autor: { nome, admin, tipo }` (`tipo`: `ALUNO` \| `ADMIN` \| `VISITANTE`), respostas e `autorUuid` (so de aluno/admin com conta ativa e foto; para anonimo e visitante, so se a foto e publica). 120 leituras por minuto por IP (429). Sem token: `Cache-Control: public, max-age=60`; com token: `private, no-store` (`Vary: Authorization`) |
 | POST | /forum/topicos | aluno ativo, admin ou visitante, nao bloqueado | cria topico + mensagem inicial (`{ titulo, texto }`; titulo ate 150, texto ate 5.000) |
 | GET | /forum/topicos/:uuid?pagina= | publico (sessao opcional) | mensagens em ordem, 50 por pagina; ocultas/removidas viram texto de aviso. Anonimo (ou token invalido) nao recebe `minha` nem `textoOriginal`; logado recebe `minha` (aluno, admin ou visitante) e o admin recebe `textoOriginal` das ocultas. Mesmos limite e cache da lista |
 | POST | /forum/topicos/:uuid/mensagens | aluno ativo, admin ou visitante, nao bloqueado | responde (`{ texto }`); topico fechado: 409 |
@@ -298,7 +306,7 @@ arquivos antigos, e arquivar ou excluir o usuario tambem apaga a foto.
 | DELETE | /forum/mensagens/:uuid | o autor (inclusive visitante), mesmo arquivado ou bloqueado | apaga a propria mensagem (funciona em topico fechado) |
 | POST | /forum/mensagens/:uuid/denunciar | aluno ativo, admin ou visitante, nao bloqueado | denuncia (uma por pessoa; repetir e aceito em silencio, mas se a denuncia anterior dessa pessoa ja foi resolvida pelo admin ela e reaberta); a propria: 400 |
 | GET | /forum/sitemap.xml | publico | `<urlset>` com ate 1.000 topicos mais recentes (`<loc>${FRONTEND_URL}/forum/<uuid>` e `<lastmod>` ISO), `application/xml`, `Cache-Control: public, max-age=300`; sem dados pessoais; conta no limite de 120 leituras/min |
-| GET | /forum/autores/:uuid/foto | aluno ou admin logado | so a miniatura (96 px) do autor, mesmo com `?tamanho=perfil` (404 sem foto, arquivado ou excluido) |
+| GET | /forum/autores/:uuid/foto | publico (sessao opcional) | so a miniatura (96 px), mesmo com `?tamanho=perfil`. Anonimo, visitante e outros alunos so se a foto e publica; o dono e o admin sempre. Mesmo 404 para nao publica, sem foto, arquivado, excluido ou inexistente. Sem conta de aluno/admin: `public, max-age=300`; com conta: `private, max-age=300` + `Vary: Authorization`. Conta no limite de 120 leituras/min |
 | GET | /forum/admin/denuncias | admin | fila de denuncias abertas (com o texto original) |
 | POST | /forum/admin/mensagens/:uuid/ocultar \| restaurar | admin | oculta (resolve denuncias) / restaura ou descarta denuncias |
 | POST | /forum/admin/mensagens/:uuid/remover | admin | apaga o texto (REMOVIDA, nome mantido, denuncias resolvidas); mensagem inicial sem respostas exclui o topico; repetir: 204 |
@@ -328,10 +336,10 @@ ser confirmado com a instituicao (texto, prazo de guarda e menores).
 ## Forum (backend)
 
 Modulo `modules/forum`. **Ler e publico** (`GET /forum/topicos`, `/forum/topicos/:uuid`,
-`/forum/sitemap.xml`; sessao ausente ou invalida = anonimo, nunca erro 500; 120 leituras
+`/forum/autores/:uuid/foto`, `/forum/sitemap.xml`; sessao ausente ou invalida = anonimo, nunca erro 500; 120 leituras
 por minuto por IP, contando toda requisicao). O resto exige sessao: **escrever, editar,
 apagar e denunciar** aceitam aluno/admin **ou visitante** (`autenticarForum`); as rotas de
-admin e a foto do autor continuam so para aluno/admin (token de visitante: 401). Le tambem
+admin continuam so para admin (token de visitante: 401). Le tambem
 conta arquivada ou bloqueada; escreve so conta ativa cujo RGM nao esta em
 `forum_bloqueio` (administradores ignoram bloqueios, para a moderacao nunca ficar de fora; senao 403: "Conta arquivada: nao pode escrever no forum." ou
 "Voce nao pode escrever no forum."). Texto sempre devolvido como texto puro.

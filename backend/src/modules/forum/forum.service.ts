@@ -68,6 +68,11 @@ export function consumirLeitura(ip: string): void {
 /** Quem esta lendo: nada (anonimo), conta de aluno/admin ou visitante. Define `minha` e `textoOriginal`. */
 export type Leitor = { usuarioId: string; eAdmin: boolean } | { visitanteId: string } | null;
 
+/** Sessao de aluno ou admin (visitante conta como anonimo para a foto dos autores). */
+function temContaDeAluno(leitor: Leitor): boolean {
+  return leitor !== null && "usuarioId" in leitor;
+}
+
 /** Quem altera ou apaga: so o necessario para achar "o que e seu". */
 export type Identidade = Pick<Autor, "tipo" | "id">;
 
@@ -83,13 +88,13 @@ export { exigirPodeEscrever };
 
 /**
  * Entre os autores dados, so quem ainda tem conta ativa com foto aparece (para a miniatura).
- * Para quem le sem sessao, so quem marcou a foto como publica.
+ * Para quem le sem conta de aluno/admin (anonimo ou visitante), so quem marcou a foto como publica.
  */
-async function autoresComFoto(uuids: Array<string | null>, anonimo: boolean): Promise<Set<string>> {
+async function autoresComFoto(uuids: Array<string | null>, soPublicas: boolean): Promise<Set<string>> {
   const ids = [...new Set(uuids.filter((u): u is string => u !== null))];
   if (ids.length === 0) return new Set();
   const contas = await prisma.usuario.findMany({
-    where: { uuid: { in: ids }, arquivado: false, fotoChave: { not: null }, ...(anonimo ? { fotoPublica: true } : {}) },
+    where: { uuid: { in: ids }, arquivado: false, fotoChave: { not: null }, ...(soPublicas ? { fotoPublica: true } : {}) },
     select: { uuid: true },
   });
   return new Set(contas.map((c) => c.uuid));
@@ -99,7 +104,7 @@ function totalPaginas(total: number, porPagina: number): number {
   return Math.max(1, Math.ceil(total / porPagina));
 }
 
-export async function listarTopicos(pagina: number, anonimo: boolean) {
+export async function listarTopicos(pagina: number, leitor: Leitor) {
   const [topicos, total] = await Promise.all([
     prisma.forumTopico.findMany({
       orderBy: [{ dtaUltimaAtividade: "desc" }, { uuid: "asc" }],
@@ -128,7 +133,7 @@ export async function listarTopicos(pagina: number, anonimo: boolean) {
   const inicial = new Map(iniciais.map((m) => [m.topicoUuid, m]));
   const comFoto = await autoresComFoto(
     iniciais.filter((m) => m.autorTipo !== TipoAutor.VISITANTE).map((m) => m.autorUuid),
-    anonimo,
+    !temContaDeAluno(leitor),
   );
   return {
     itens: topicos.map((t) => {
@@ -163,7 +168,7 @@ export async function obterTopico(uuid: string, pagina: number, leitor: Leitor) 
   ]);
   const comFoto = await autoresComFoto(
     mensagens.filter((m) => m.autorTipo !== TipoAutor.VISITANTE).map((m) => m.autorUuid),
-    leitor === null,
+    !temContaDeAluno(leitor),
   );
   return {
     topico: { uuid: topico.uuid, titulo: topico.titulo, status: topico.status, dtaCriacao: topico.dtaCriacao },
@@ -373,11 +378,15 @@ export async function denunciarMensagem(autor: Autor, uuid: string): Promise<voi
   }
 }
 
-/** Miniatura de um autor (so a mini, nunca a foto grande): so conta existente, ativa e com foto; tudo mais e o mesmo 404. */
-export async function lerFotoDoAutor(uuid: string): Promise<Buffer> {
+/**
+ * Miniatura de um autor (so a mini, nunca a foto grande): conta existente, ativa, com foto, e com a foto
+ * publica OU pedida pelo dono ou por um admin; tudo mais e o mesmo 404.
+ */
+export async function lerFotoDoAutor(uuid: string, leitor: Leitor): Promise<Buffer> {
   const naoEncontrada = () => new AppError(404, "Foto nao encontrada.");
+  const veSemSerPublica = leitor !== null && "usuarioId" in leitor && (leitor.eAdmin || leitor.usuarioId === uuid);
   const conta = await prisma.usuario.findFirst({
-    where: { uuid, arquivado: false, fotoChave: { not: null } },
+    where: { uuid, arquivado: false, fotoChave: { not: null }, ...(veSemSerPublica ? {} : { fotoPublica: true }) },
     select: { fotoChave: true },
   });
   if (!conta?.fotoChave) throw naoEncontrada();

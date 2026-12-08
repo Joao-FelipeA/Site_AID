@@ -517,13 +517,14 @@ describe("forum: foto do autor", () => {
   const jpg = () => sharp({ create: { width: 200, height: 200, channels: 3, background: { r: 10, g: 120, b: 30 } } }).jpeg().toBuffer();
   const F = (u: string, q = "?tamanho=mini") => `/forum/autores/${u}/foto${q}`;
 
-  it("sem sessao: 401", async () => {
-    assert.equal((await chamarBruto("GET", F(maria.usuario.uuid))).status, 401);
+  it("sem sessao e sem foto publica: 404 (a rota nao exige login)", async () => {
+    assert.equal((await chamarBruto("GET", F(maria.usuario.uuid))).status, 404);
   });
 
-  it("com foto: so a miniatura WebP, com cabecalhos; qualquer logado le", async () => {
+  it("com foto: so a miniatura WebP, com cabecalhos; foto publica: qualquer logado le", async () => {
     const conta = await criarConta({ nome: "Foto Dona" });
     assert.equal((await chamarBruto("PUT", "/usuarios/me/foto", { token: conta.token, corpo: await jpg() })).status, 200);
+    await prisma.usuario.update({ where: { uuid: conta.usuario.uuid }, data: { fotoPublica: true } });
     const r = await chamarBruto("GET", F(conta.usuario.uuid), { token: outro.token });
     assert.equal(r.status, 200);
     assert.equal(r.headers.get("content-type"), "image/webp");

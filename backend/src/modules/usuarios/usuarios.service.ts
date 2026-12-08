@@ -198,6 +198,7 @@ export function atualizarPerfilProprio(uuid: string, dados: AtualizarPerfilInput
   if (dados.email !== undefined) data.email = dados.email;
   if (dados.curso !== undefined) data.curso = dados.curso;
   if (dados.periodo !== undefined) data.periodo = dados.periodo;
+  if (dados.nomeExibicao !== undefined) data.nomeExibicao = dados.nomeExibicao;
   return prisma.usuario.update({ where: { uuid }, data });
 }
 
@@ -243,15 +244,24 @@ export async function trocarFoto(uuid: string, bytes: Buffer): Promise<void> {
 }
 
 export async function lerFoto(uuid: string, tamanho: "mini" | "perfil"): Promise<Buffer> {
-  const usuario = await prisma.usuario.findUniqueOrThrow({ where: { uuid }, select: { fotoChave: true } });
-  if (!usuario.fotoChave) throw new AppError(404, "Foto nao encontrada.");
+  const usuario = await prisma.usuario.findUnique({ where: { uuid }, select: { fotoChave: true } });
+  if (!usuario?.fotoChave) throw new AppError(404, "Foto nao encontrada.");
   return lerArquivo(chavesDaFoto(usuario.fotoChave)[tamanho]);
+}
+
+/** Escolha do aluno: so liga com foto e conta ativa, numa unica instrucao (apagar em paralelo nao deixa a marca ligada). */
+export async function definirFotoPublica(uuid: string, publica: boolean): Promise<void> {
+  const { count } = await prisma.usuario.updateMany({
+    where: { uuid, ...(publica ? { arquivado: false, fotoChave: { not: null } } : {}) },
+    data: { fotoPublica: publica },
+  });
+  if (publica && count === 0) throw new AppError(409, "Envie uma foto antes de torna-la publica.");
 }
 
 export async function apagarFoto(uuid: string): Promise<void> {
   const usuario = await prisma.usuario.findUniqueOrThrow({ where: { uuid }, select: { fotoChave: true } });
   if (!usuario.fotoChave) return;
-  const { count } = await prisma.usuario.updateMany({ where: { uuid, fotoChave: usuario.fotoChave }, data: { fotoChave: null } });
+  const { count } = await prisma.usuario.updateMany({ where: { uuid, fotoChave: usuario.fotoChave }, data: { fotoChave: null, fotoPublica: false } });
   if (count > 0) await removerFotos([usuario.fotoChave]);
 }
 
@@ -387,6 +397,7 @@ export async function arquivarUsuarios(tx: Tx, uuids: string[], chavesDeFoto: st
       horarioRobotica: null,
       origemHorarioRobotica: null,
       fotoChave: null,
+      fotoPublica: false,
     },
   });
   for (const a of alvos) if (a.fotoChave) chavesDeFoto.push(a.fotoChave);
