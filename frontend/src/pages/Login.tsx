@@ -157,7 +157,7 @@ export function Login() {
                 <span className="font-body text-xs text-gray-300 font-semibold">
                   Senha
                 </span>
-                <Dica rotulo="senha" texto="No primeiro acesso: as 3 primeiras letras do seu nome, o símbolo @ e os 4 últimos dígitos do RGM. Depois, o sistema pede que você crie uma senha nova." />
+                <Dica rotulo="senha" texto="No primeiro acesso, use a senha temporária que a equipe enviou para você. Depois, o sistema pede que você crie uma senha nova." />
               </div>
               <div className="relative w-full rounded-md input-glow-border bg-sunken flex items-center px-3 py-2.5">
                 <input
