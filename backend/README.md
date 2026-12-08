@@ -447,11 +447,12 @@ maximo uma aberta) e `turma_candidato` (RGM unico na selecao), separadas de
   salvo. RGM em celula numerica so mantem zeros a esquerda se a celula tiver
   formato `000...`; o ideal e a coluna ser texto. RGM em texto como `3,8E+10`
   ou `123.0` e invalido.
-- **Leitor:** so abre `[Content_Types].xml`, `_rels/.rels`, o workbook e suas
-  relacoes, textos, estilos e `xl/worksheets/sheetN.xml`; larguras de coluna,
-  mesclagens, validacoes, nomes definidos, links, desenhos e tabelas sao
-  removidos. XML de aba ou workbook com `<!` (comentario, CDATA, DOCTYPE) e
-  recusado. Uma planilha e lida por vez.
+- **Leitor** (`modules/turma/xlsx.ts`, `jszip` + `saxes`; o `exceljs` nao abre
+  arquivo enviado): so le o workbook, suas relacoes, os textos compartilhados,
+  os estilos (formato do numero: zeros e datas) e a primeira aba na ordem do
+  workbook, qualquer que seja o nome do arquivo dela. Considera as 50 primeiras
+  colunas; formulas valem pelo resultado salvo; XML mal formado ou com DOCTYPE e
+  recusado (400). Uma planilha e lida por vez.
 - **Problemas** (`{ linha, motivo }`): sem nome, sem RGM, RGM invalido ou
   repetido, nome longo demais. As demais linhas entram. Se nenhuma linha for
   valida, a planilha de candidatos nao abre selecao e a da reuniao da 400.

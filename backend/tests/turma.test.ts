@@ -1,5 +1,9 @@
 import { describe, it, before, beforeEach } from "node:test";
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import ExcelJS from "exceljs";
 import JSZip from "jszip";
 import { chamar, chamarBruto, criarConta, usarServidor } from "./helpers";
@@ -42,6 +46,167 @@ async function adulterar(base: Buffer, arquivo: string, antes: string, trecho: s
   zip.file(arquivo, xml.replace(antes, trecho + antes));
   return zip.generateAsync({ type: "nodebuffer", compression: "DEFLATE" });
 }
+
+/** Le num processo separado com pouca memoria: um estouro derruba o filho, nao os testes. */
+function lerComPoucaMemoria(bytes: Buffer): { linhas?: number; status?: number; erro?: string } {
+  const pasta = mkdtempSync(join(tmpdir(), "turma-"));
+  try {
+    const arquivo = join(pasta, "lista.xlsx");
+    writeFileSync(arquivo, bytes);
+    const codigo = `
+      const { lerPlanilha } = await import("./src/modules/turma/excel.ts").then((m) => m.default ?? m);
+      const { readFileSync } = await import("node:fs");
+      try {
+        const r = await lerPlanilha(readFileSync(process.argv[1]));
+        console.log(JSON.stringify({ linhas: r.linhas.length }));
+      } catch (e) {
+        console.log(JSON.stringify({ status: e.status, erro: e.message }));
+      }`;
+    const r = spawnSync(
+      process.execPath,
+      ["--max-old-space-size=96", "--import", "tsx", "--input-type=module", "-e", codigo, arquivo],
+      { encoding: "utf8", timeout: 30_000 },
+    );
+    assert.equal(r.status, 0, r.stderr.slice(0, 600));
+    return JSON.parse(r.stdout.trim());
+  } finally {
+    rmSync(pasta, { recursive: true, force: true });
+  }
+}
+
+const NS = 'xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"';
+
+/** .xlsx escrito a mao: so as partes que o leitor usa. `abas` na ordem do workbook. */
+async function montar(abas: { alvo: string; arquivo: string; linhas: string }[], textos?: string): Promise<Buffer> {
+  const zip = new JSZip();
+  const folhas = abas.map((_, i) => `<sheet name="A${i}" sheetId="${i + 1}" r:id="rId${i + 1}"/>`).join("");
+  zip.file("xl/workbook.xml", `<workbook ${NS}><sheets>${folhas}</sheets></workbook>`);
+  const relacoes = abas.map((a, i) => `<Relationship Id="rId${i + 1}" Target="${a.alvo}"/>`).reverse().join("");
+  zip.file("xl/_rels/workbook.xml.rels", `<Relationships>${relacoes}</Relationships>`);
+  for (const a of abas) zip.file(a.arquivo, `<worksheet ${NS}><sheetData>${a.linhas}</sheetData></worksheet>`);
+  if (textos) zip.file("xl/sharedStrings.xml", `<sst ${NS}>${textos}</sst>`);
+  return zip.generateAsync({ type: "nodebuffer" });
+}
+
+const celula = (ref: string, texto: string) => `<c r="${ref}" t="inlineStr"><is><t>${texto}</t></is></c>`;
+const linhasSimples = (nome: string, rgm: string) =>
+  `<row r="1">${celula("A1", "Nome")}${celula("B1", "RGM")}</row><row r="2">${celula("A2", nome)}${celula("B2", rgm)}</row>`;
+const umaAba = (linhas: string, textos?: string) =>
+  montar([{ alvo: "worksheets/sheet1.xml", arquivo: "xl/worksheets/sheet1.xml", linhas }], textos);
+
+describe("lerPlanilha: formato do arquivo", () => {
+  it("elemento emendado dentro de outro e XML invalido, sem estourar a memoria", { timeout: 60_000 }, async () => {
+    for (const trecho of [
+      '<co<picture/>ls><col min="1" max="20000000" width="9"/></co<picture/>ls>',
+      '<merge<picture/>Cells><mergeCell ref="C1:XFD1048576"/></merge<picture/>Cells>',
+    ]) {
+      const bytes = await adulterar(await basica(), "xl/worksheets/sheet1.xml", "<sheetData", trecho);
+      assert.deepEqual(lerComPoucaMemoria(bytes), { status: 400, erro: INVALIDO });
+    }
+  });
+
+  it("intervalos gigantes nao custam memoria", { timeout: 60_000 }, async () => {
+    const bytes = await adulterar(
+      await basica(),
+      "xl/worksheets/sheet1.xml",
+      "<sheetData",
+      '<cols><col min="1" max="2000000000" width="9"/></cols>',
+    );
+    assert.deepEqual(lerComPoucaMemoria(bytes), { linhas: 2 });
+  });
+
+  it("muitas abas com a ultima coluna preenchida: so a primeira e lida", { timeout: 60_000 }, async () => {
+    const abas = Array.from({ length: 489 }, (_, i) => ({
+      alvo: `worksheets/sheet${i + 1}.xml`,
+      arquivo: `xl/worksheets/sheet${i + 1}.xml`,
+      linhas: i === 0 ? linhasSimples("Ana", "1") : `<row r="1">${celula("XFD1", "x")}</row>`,
+    }));
+    assert.deepEqual(lerComPoucaMemoria(await montar(abas)), { linhas: 1 });
+  });
+
+  it("segue a ordem do workbook e o alvo das relacoes, qualquer que seja o nome do arquivo", async () => {
+    for (const alvo of ["worksheets/alunos.xml", "/xl/worksheets/alunos.xml", "./worksheets/alunos.xml"]) {
+      const bytes = await montar([
+        { alvo, arquivo: "xl/worksheets/alunos.xml", linhas: linhasSimples("Primeira", "1") },
+        { alvo: "worksheets/sheet1.xml", arquivo: "xl/worksheets/sheet1.xml", linhas: linhasSimples("Segunda", "2") },
+      ]);
+      assert.deepEqual((await lerPlanilha(bytes)).linhas.map((l) => l.nome), ["Primeira"], alvo);
+    }
+  });
+
+  it("le textos compartilhados com formatacao e textos na propria celula, sem a fonetica", async () => {
+    const textos =
+      "<si><t>Nome</t></si><si><t>RGM</t></si>" +
+      '<si><r><t>Ana </t></r><r><rPr><b/></rPr><t xml:space="preserve">Lima</t></r><rPh sb="0" eb="1"><t>FONETICA</t></rPh></si>';
+    const linhas =
+      '<row r="1"><c r="A1" t="s"><v>0</v></c><c r="B1" t="s"><v>1</v></c></row>' +
+      '<row r="2"><c r="A2" t="s"><v>2</v></c><c r="B2"><v>77</v></c></row>' +
+      '<row r="3"><c r="A3" t="inlineStr"><is><r><t>Bia </t></r><r><t>Sá</t></r></is></c><c r="B3" t="str"><f>X</f><v>0088</v></c></row>' +
+      // Sem r na linha e nas celulas; erro e booleano.
+      '<row><c t="inlineStr"><is><t><![CDATA[Caio]]></t></is></c><c><v>99</v></c></row>' +
+      '<row r="9"><c r="A9" t="e"><v>#N/A</v></c><c r="B9" t="b"><v>1</v></c></row>' +
+      '<row r="10"/><row r="11"><c r="A11" s="0"/></row>';
+    const r = await lerPlanilha(await umaAba(linhas, textos));
+    assert.deepEqual(r.linhas.map((l) => [l.linha, l.nome, l.rgm]), [[2, "Ana Lima", "77"], [3, "Bia Sá", "0088"], [4, "Caio", "99"]]);
+    assert.deepEqual(r.problemas, [{ linha: 9, motivo: "Sem nome." }]);
+  });
+
+  it("le arquivo com prefixos de namespace", async () => {
+    const ns = 'xmlns:x="http://schemas.openxmlformats.org/spreadsheetml/2006/main"';
+    const zip = new JSZip();
+    zip.file(
+      "xl/workbook.xml",
+      `<x:workbook ${ns} xmlns:d="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><x:sheets><x:sheet name="A" sheetId="7" d:id="a"/></x:sheets></x:workbook>`,
+    );
+    zip.file("xl/_rels/workbook.xml.rels", '<p:Relationships><p:Relationship Id="a" Target="worksheets/s.xml"/></p:Relationships>');
+    const c = (ref: string, v: string) => `<x:c r="${ref}" t="inlineStr"><x:is><x:t>${v}</x:t></x:is></x:c>`;
+    zip.file(
+      "xl/worksheets/s.xml",
+      `<x:worksheet ${ns}><x:sheetData><x:row r="1">${c("A1", "Nome")}${c("B1", "RGM")}</x:row><x:row r="2">${c("A2", "Ana")}${c("B2", "5")}</x:row></x:sheetData></x:worksheet>`,
+    );
+    const r = await lerPlanilha(await zip.generateAsync({ type: "nodebuffer" }));
+    assert.deepEqual(r.linhas.map((l) => [l.nome, l.rgm]), [["Ana", "5"]]);
+  });
+
+  it("so olha as 50 primeiras colunas", async () => {
+    const linhas = `<row r="1">${celula("A1", "Nome")}${celula("AX1", "RGM")}</row><row r="2">${celula("A2", "Ana")}${celula("AX2", "1")}</row>`;
+    assert.equal((await lerPlanilha(await umaAba(linhas))).linhas.length, 1);
+    await assert.rejects(lerPlanilha(await umaAba(linhas.replace(/AX/g, "AY"))), { status: 400, message: /colunas Nome e RGM/ });
+  });
+
+  it("recusa DOCTYPE, aninhamento sem fim e marca com atributos demais", async () => {
+    const base = await umaAba(linhasSimples("Ana", "1"));
+    for (const trecho of [
+      "<a>".repeat(100_000) + "</a>".repeat(100_000),
+      `<a ${Array.from({ length: 1000 }, (_, i) => `a${i}="1"`).join(" ")}/>`,
+    ]) {
+      const bytes = await adulterar(base, "xl/worksheets/sheet1.xml", "<sheetData", trecho);
+      await assert.rejects(lerPlanilha(bytes), { status: 400, message: INVALIDO });
+    }
+    const comDoctype = await adulterar(base, "xl/worksheets/sheet1.xml", "<worksheet", '<!DOCTYPE w [<!ENTITY a "b">]>');
+    await assert.rejects(lerPlanilha(comDoctype), { status: 400, message: INVALIDO });
+  });
+
+  it("texto enorme repetido em muitas celulas nao trava", { timeout: 20_000 }, async () => {
+    const textos = `<si><t>Nome</t></si><si><t>RGM</t></si><si><t>${"x".repeat(3 * 1024 * 1024)}</t></si>`;
+    const linhas =
+      '<row r="1"><c r="A1" t="s"><v>0</v></c><c r="B1" t="s"><v>1</v></c></row>' +
+      Array.from({ length: 1000 }, () => '<row><c r="A2" t="s"><v>2</v></c><c r="B2" t="s"><v>2</v></c></row>').join("");
+    const inicio = Date.now();
+    const r = await lerPlanilha(await umaAba(linhas, textos));
+    assert.equal(r.problemas.length, 1000);
+    assert.ok(Date.now() - inicio < 3000);
+  });
+
+  it("o teto de 8 MB vale para a soma das partes lidas", async () => {
+    const metade = " ".repeat(5 * 1024 * 1024);
+    const bytes = await montar(
+      [{ alvo: "worksheets/sheet1.xml", arquivo: "xl/worksheets/sheet1.xml", linhas: metade + linhasSimples("Ana", "1") }],
+      `<si><t>${metade}</t></si>`,
+    );
+    await assert.rejects(lerPlanilha(bytes), { status: 400, message: /grande demais/ });
+  });
+});
 
 describe("lerPlanilha", () => {
   it("reconhece cabecalhos com acento, maiusculas e sinonimos, em qualquer ordem", async () => {
@@ -137,7 +302,7 @@ describe("lerPlanilha", () => {
     await assert.rejects(lerPlanilha(bomba), { status: 400, message: /grande demais/ });
   });
 
-  it("ignora mesclagens, validacoes e nomes definidos com intervalos gigantes", async () => {
+  it("ignora mesclagens, validacoes e nomes definidos com intervalos gigantes (nada e expandido)", async () => {
     let bytes = await adulterar(
       await basica(),
       "xl/worksheets/sheet1.xml",
@@ -163,7 +328,7 @@ describe("lerPlanilha", () => {
     assert.ok(Date.now() - inicio < 3000);
   });
 
-  it("descarta entradas fora da lista exata (sheet1.xmlx nao escapa da limpeza)", { timeout: 20_000 }, async () => {
+  it("le so a aba apontada pelo workbook, nao arquivos de nome parecido", { timeout: 20_000 }, async () => {
     const zip = await JSZip.loadAsync(await basica());
     const xml = await zip.file("xl/worksheets/sheet1.xml")!.async("string");
     const ruim = xml.replace("<sheetData", '<cols><col min="1" max="20000000" width="9"/></cols><sheetData').replace(/Ana Lima/g, "x");
@@ -174,7 +339,7 @@ describe("lerPlanilha", () => {
     assert.ok(Date.now() - inicio < 3000);
   });
 
-  it("limpa tambem a parte com barra no comeco do nome", { timeout: 20_000 }, async () => {
+  it("le a parte gravada com barra no comeco do nome", { timeout: 20_000 }, async () => {
     const zip = await JSZip.loadAsync(await basica());
     const xml = await zip.file("xl/worksheets/sheet1.xml")!.async("string");
     zip.remove("xl/worksheets/sheet1.xml");
@@ -182,16 +347,6 @@ describe("lerPlanilha", () => {
     const inicio = Date.now();
     assert.equal((await lerPlanilha(await zip.generateAsync({ type: "nodebuffer" }))).linhas.length, 2);
     assert.ok(Date.now() - inicio < 3000);
-  });
-
-  it("recusa comentario ou CDATA que esconderia o fim de um elemento removido", async () => {
-    const bytes = await adulterar(
-      await basica(),
-      "xl/worksheets/sheet1.xml",
-      "<sheetData",
-      '<cols><!--</cols>--><col min="1" max="5" width="9"/></cols>',
-    );
-    await assert.rejects(lerPlanilha(bytes), { status: 400, message: INVALIDO });
   });
 
   it("le planilha com link, imagem, tabela, comentario e largura de coluna", async () => {
