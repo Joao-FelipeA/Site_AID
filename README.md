@@ -234,6 +234,16 @@ Espaco de conversa entre quem participa do projeto: `/forum` (lista de topicos) 
   mostrado antes da primeira mensagem de cada pessoa) e o **prazo de guarda das
   mensagens** (ainda nao definido; hoje ficam ate serem apagadas).
 
+## Conta de visitante (Google)
+
+Quem e de fora do projeto pode entrar com o Google no forum e ganha uma conta de
+**visitante**, separada da de aluno: apelido editavel, pagina `/minha-conta`
+(trocar o apelido, ver o proprio e-mail, apagar a conta e as mensagens) e aviso em
+`/privacidade` (texto **provisorio**, a confirmar pela instituicao, inclusive o prazo
+de guarda e o caso de menores). Para ligar, use o mesmo ID de cliente OAuth em
+`GOOGLE_CLIENT_ID` (backend) e `VITE_GOOGLE_CLIENT_ID` (frontend); sem eles o botao
+nao aparece.
+
 ## Seguranca
 
 - Doacoes (exceto o registro publico) e a leitura de aulas sao so de admin.

@@ -15,6 +15,8 @@ import { QueroParticipar } from "./pages/QueroParticipar";
 import { FaleConosco } from "./pages/FaleConosco";
 import { Forum } from "./pages/Forum";
 import { ForumTopico } from "./pages/ForumTopico";
+import { MinhaConta } from "./pages/MinhaConta";
+import { Privacidade } from "./pages/Privacidade";
 import { AdminDashboard } from "./pages/admin/AdminDashboard";
 import { PlanejamentoPage } from "./pages/planejamento/PlanejamentoPage";
 
@@ -30,6 +32,8 @@ export function App() {
       <Route path="/quero-participar" element={<QueroParticipar />} />
       <Route path="/forum" element={<Forum />} />
       <Route path="/forum/:uuid" element={<ForumTopico />} />
+      <Route path="/minha-conta" element={<MinhaConta />} />
+      <Route path="/privacidade" element={<Privacidade />} />
 
       <Route element={<ProtectedRoute ignorarSenhaAlterada />}>
         <Route path="/trocar-senha" element={<TrocarSenha />} />

@@ -1,5 +1,6 @@
 import { Link } from "react-router-dom";
 import { Modal } from "./Modal";
+import { EntrarComGoogle } from "./EntrarComGoogle";
 import { REGRAS_DO_FORUM } from "../lib/forum";
 import type { ForumAutor } from "../lib/types";
 
@@ -18,6 +19,7 @@ export function ConviteLogin() {
       <Link to="/login" className={`${BOTAO_CIANO} inline-block`}>
         Entrar
       </Link>
+      <EntrarComGoogle />
     </div>
   );
 }

@@ -1,8 +1,18 @@
-import { createContext, useCallback, useContext, useState, type ReactNode } from "react";
-import { getToken, getUsuarioArmazenado, limparSessao, setSessao } from "./api";
+import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
+import {
+  EVENTO_VISITANTE_SAIU,
+  getToken,
+  getTokenVisitante,
+  getUsuarioArmazenado,
+  getVisitanteArmazenado,
+  limparSessao,
+  limparSessaoVisitante,
+  setSessao,
+  setSessaoVisitante,
+} from "./api";
 import { limparCacheFotos } from "./fotos";
 import { tokenExpirado } from "./token";
-import type { Usuario } from "./types";
+import type { Usuario, Visitante } from "./types";
 
 interface AuthContextValue {
   usuario: Usuario | null;
@@ -10,6 +20,11 @@ interface AuthContextValue {
   login: (token: string, usuario: Usuario) => void;
   logout: () => void;
   atualizarUsuario: (usuario: Usuario) => void;
+  /** Conta de visitante do forum; nunca preenchida junto com `usuario`. */
+  visitante: Visitante | null;
+  loginVisitante: (token: string, visitante: Visitante) => void;
+  logoutVisitante: () => void;
+  atualizarVisitante: (visitante: Visitante) => void;
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null);
@@ -21,14 +36,58 @@ function lerSessao(): { token: string | null; usuario: Usuario | null } {
   return { token: getToken(), usuario: getUsuarioArmazenado() };
 }
 
+/** Mesma regra para o visitante. Se houver sessao de aluno, ela vale e a do visitante e apagada. */
+function lerSessaoVisitante(): Visitante | null {
+  const token = getTokenVisitante();
+  const visitante = getVisitanteArmazenado();
+  if (getToken() || !token || tokenExpirado(token) || !visitante) {
+    limparSessaoVisitante();
+    return null;
+  }
+  return visitante;
+}
+
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [sessaoInicial] = useState(lerSessao);
   const [usuario, setUsuario] = useState<Usuario | null>(sessaoInicial.usuario);
   const [token, setToken] = useState<string | null>(sessaoInicial.token);
+  // Lida depois da sessao do aluno: um token de aluno vencido ja foi apagado acima.
+  const [visitante, setVisitante] = useState<Visitante | null>(lerSessaoVisitante);
+
+  useEffect(() => {
+    function saiu() {
+      limparCacheFotos();
+      setVisitante(null);
+    }
+    window.addEventListener(EVENTO_VISITANTE_SAIU, saiu);
+    return () => window.removeEventListener(EVENTO_VISITANTE_SAIU, saiu);
+  }, []);
+
+  const loginVisitante = useCallback((novoToken: string, novoVisitante: Visitante) => {
+    limparCacheFotos();
+    setSessaoVisitante(novoToken, novoVisitante);
+    setToken(null);
+    setUsuario(null);
+    setVisitante(novoVisitante);
+  }, []);
+
+  const logoutVisitante = useCallback(() => {
+    limparSessaoVisitante();
+    limparCacheFotos();
+    setVisitante(null);
+  }, []);
+
+  const atualizarVisitante = useCallback((novo: Visitante) => {
+    const atual = getTokenVisitante();
+    if (!atual) return;
+    setSessaoVisitante(atual, novo);
+    setVisitante({ uuid: novo.uuid, nome: novo.nome });
+  }, []);
 
   const login = useCallback((novoToken: string, novoUsuario: Usuario) => {
     limparCacheFotos();
     setSessao(novoToken, novoUsuario);
+    setVisitante(null);
     setToken(novoToken);
     setUsuario(novoUsuario);
   }, []);
@@ -49,7 +108,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   );
 
   return (
-    <AuthContext.Provider value={{ usuario, token, login, logout, atualizarUsuario }}>
+    <AuthContext.Provider
+      value={{
+        usuario,
+        token,
+        login,
+        logout,
+        atualizarUsuario,
+        visitante,
+        loginVisitante,
+        logoutVisitante,
+        atualizarVisitante,
+      }}
+    >
       {children}
     </AuthContext.Provider>
   );

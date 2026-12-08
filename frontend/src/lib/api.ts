@@ -1,9 +1,14 @@
-import type { CodigoChamada, Usuario } from "./types";
+import type { CodigoChamada, Usuario, Visitante } from "./types";
 
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL ?? "http://localhost:3000";
 
 const TOKEN_KEY = "aid_token";
 const USUARIO_KEY = "aid_usuario";
+const TOKEN_VISITANTE_KEY = "aid_visitante_token";
+const VISITANTE_KEY = "aid_visitante";
+
+/** Avisa a tela quando a API derruba a sessao do visitante (sem recarregar a pagina). */
+export const EVENTO_VISITANTE_SAIU = "aid:visitante-saiu";
 
 export class ApiError extends Error {
   status: number;
@@ -26,6 +31,8 @@ export function getUsuarioArmazenado(): Usuario | null {
 }
 
 export function setSessao(token: string, usuario: Usuario): void {
+  // Aluno e visitante nunca ficam ativos ao mesmo tempo.
+  limparSessaoVisitante();
   localStorage.setItem(TOKEN_KEY, token);
   localStorage.setItem(USUARIO_KEY, JSON.stringify(usuario));
 }
@@ -33,6 +40,50 @@ export function setSessao(token: string, usuario: Usuario): void {
 export function limparSessao(): void {
   localStorage.removeItem(TOKEN_KEY);
   localStorage.removeItem(USUARIO_KEY);
+}
+
+export function getTokenVisitante(): string | null {
+  try {
+    return localStorage.getItem(TOKEN_VISITANTE_KEY);
+  } catch {
+    return null;
+  }
+}
+
+export function getVisitanteArmazenado(): Visitante | null {
+  try {
+    const v = JSON.parse(localStorage.getItem(VISITANTE_KEY) ?? "null") as Partial<Visitante> | null;
+    return typeof v?.uuid === "string" && typeof v.nome === "string" ? { uuid: v.uuid, nome: v.nome } : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Lanca erro se o navegador nao deixar guardar: sem token guardado nao ha sessao. */
+export function setSessaoVisitante(token: string, visitante: Visitante): void {
+  localStorage.setItem(TOKEN_VISITANTE_KEY, token);
+  localStorage.setItem(VISITANTE_KEY, JSON.stringify({ uuid: visitante.uuid, nome: visitante.nome }));
+  limparSessao();
+}
+
+export function limparSessaoVisitante(): void {
+  try {
+    localStorage.removeItem(TOKEN_VISITANTE_KEY);
+    localStorage.removeItem(VISITANTE_KEY);
+  } catch {
+    // Sem armazenamento nao ha sessao guardada para apagar.
+  }
+}
+
+/**
+ * Qual token vai em cada rota: /visitante/* so o do visitante; /forum/* o do
+ * aluno e, sem ele, o do visitante; o resto so o do aluno.
+ */
+function tokenPara(caminho: string): { token: string | null; deVisitante: boolean } {
+  if (caminho.startsWith("/visitante/")) return { token: getTokenVisitante(), deVisitante: true };
+  const aluno = getToken();
+  if (aluno || !caminho.startsWith("/forum/")) return { token: aluno, deVisitante: false };
+  return { token: getTokenVisitante(), deVisitante: true };
 }
 
 /** Mesmo texto de backend/src/middlewares/auth.ts. */
@@ -46,13 +97,13 @@ function redirecionarPara(pagina: "/login" | "/trocar-senha"): void {
   window.location.assign(`${pagina}?redirect=${encodeURIComponent(pathname + search)}`);
 }
 
-async function apiFetch<T>(caminho: string, opcoes: RequestInit = {}): Promise<T> {
+export async function apiFetch<T>(caminho: string, opcoes: RequestInit = {}): Promise<T> {
   const headers: Record<string, string> = {
     "Content-Type": "application/json",
     ...((opcoes.headers as Record<string, string>) ?? {}),
   };
 
-  const token = getToken();
+  const { token, deVisitante } = tokenPara(caminho);
   if (token) headers.Authorization = `Bearer ${token}`;
 
   const resposta = await fetch(`${API_BASE_URL}${caminho}`, { ...opcoes, headers });
@@ -63,12 +114,20 @@ async function apiFetch<T>(caminho: string, opcoes: RequestInit = {}): Promise<T
 
   const corpo = await resposta.json().catch(() => null);
 
+  // Sessao de visitante vencida ou conta apagada: encerra so ela, sem ir pro
+  // login (que e de aluno). Resposta atrasada de outra sessao nao conta.
+  if (resposta.status === 401 && deVisitante && token && getTokenVisitante() === token) {
+    limparSessaoVisitante();
+    window.dispatchEvent(new Event(EVENTO_VISITANTE_SAIU));
+  }
+
   // Sessao expirada ou conta removida: volta pro login. (No login e na troca
   // de senha o 401 significa senha errada e e tratado pela tela.)
   // So vale se a sessao guardada ainda e a desta requisicao: uma resposta
   // atrasada de uma sessao anterior nao pode apagar um login recente.
   if (
     resposta.status === 401 &&
+    !deVisitante &&
     token &&
     getToken() === token &&
     !caminho.startsWith("/auth/") &&
@@ -166,8 +225,10 @@ export async function buscarFoto(tamanho: "mini" | "perfil", versao: string): Pr
 
 /** Miniatura de um autor do forum (null se a conta nao tem foto, foi arquivada ou excluida). */
 export async function buscarFotoAutor(autorUuid: string): Promise<Blob | null> {
-  const resposta = await fetch(`${API_BASE_URL}/forum/autores/${encodeURIComponent(autorUuid)}/foto?tamanho=mini`, {
-    headers: { Authorization: `Bearer ${getToken()}` },
+  const caminho = `/forum/autores/${encodeURIComponent(autorUuid)}/foto?tamanho=mini`;
+  const { token } = tokenPara(caminho);
+  const resposta = await fetch(API_BASE_URL + caminho, {
+    headers: token ? { Authorization: `Bearer ${token}` } : {},
   });
   if (resposta.status === 404) return null;
   if (!resposta.ok) {

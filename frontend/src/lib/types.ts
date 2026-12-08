@@ -28,6 +28,17 @@ export interface ResumoFaltas {
   nivelRobotica: NivelFaltas;
 }
 
+/** Conta de visitante do forum (login com Google). */
+export interface Visitante {
+  uuid: string;
+  nome: string;
+}
+
+/** `GET /visitante/me`: o e-mail so aparece para a propria pessoa. */
+export interface ContaVisitante extends Visitante {
+  email: string;
+}
+
 export interface Usuario {
   uuid: string;
   nome: string;

@@ -404,6 +404,9 @@ caracteres vira "Visitante") e pode ser trocado em `PUT /visitante/me`.
   topico: uma escrita que perde a corrida recebe 401, nunca 500 nem texto que sobreviva
   a conta. As denuncias que o visitante fez continuam na fila (so guardam um id sem dados).
 
+No frontend, o botao usa `VITE_GOOGLE_CLIENT_ID` com o mesmo valor de `GOOGLE_CLIENT_ID`;
+as origens do site precisam estar autorizadas no cliente OAuth do Google.
+
 ## Scripts
 
 - `npm run dev` - servidor com hot-reload

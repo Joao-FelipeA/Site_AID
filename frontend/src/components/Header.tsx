@@ -15,7 +15,7 @@ interface ItemNav {
 const FOCO = "focus-visible:outline-2 focus-visible:outline-cyan focus-visible:outline-offset-2";
 
 export function Header() {
-  const { usuario, logout } = useAuth();
+  const { usuario, logout, visitante, logoutVisitante } = useAuth();
   const location = useLocation();
   const navigate = useNavigate();
   const [menuAberto, setMenuAberto] = useState(false);
@@ -26,7 +26,8 @@ export function Header() {
   const logado = !!usuario;
   const comPaineis = !!usuario?.senhaAlterada;
   const hrefPainel = usuario?.eAdmin ? "/admin" : "/dashboard";
-  const primeiroNome = usuario?.nome.trim().split(/\s+/)[0] ?? "";
+  const comConta = logado || !!visitante;
+  const primeiroNome = usuario ? (usuario.nome.trim().split(/\s+/)[0] ?? "") : (visitante?.nome ?? "");
 
   const inicio: ItemNav = { chave: "inicio", label: "Início", href: "/", icone: "home" };
   const noticias: ItemNav = { chave: "noticias", label: "Notícias", href: "/#noticias", icone: "newspaper" };
@@ -36,13 +37,17 @@ export function Header() {
   const fale: ItemNav = { chave: "fale-conosco", label: "Fale conosco", href: "/fale-conosco", icone: "chat" };
   const perfil: ItemNav = { chave: "perfil", label: "Meu perfil", href: "/perfil", icone: "person" };
 
+  const minhaConta: ItemNav = { chave: "minha-conta", label: "Minha conta", href: "/minha-conta", icone: "person" };
+
   const linksDesktop = logado ? (comPaineis ? [inicio, noticias, forum, painel] : [inicio, noticias, forum]) : [inicio, noticias, forum, quemSomos, fale];
   const linksMobile = logado
     ? comPaineis
       ? [inicio, noticias, forum, painel, perfil, quemSomos, fale]
       : [inicio, noticias, forum, quemSomos, fale]
-    : [inicio, noticias, forum, quemSomos, fale];
-  const itensConta = comPaineis ? [painel, perfil, quemSomos, fale] : [quemSomos, fale];
+    : visitante
+      ? [inicio, noticias, forum, minhaConta, quemSomos, fale]
+      : [inicio, noticias, forum, quemSomos, fale];
+  const itensConta = visitante ? [minhaConta, forum] : comPaineis ? [painel, perfil, quemSomos, fale] : [quemSomos, fale];
 
   function ativoItem(item: ItemNav) {
     if (item.chave === "inicio") return location.pathname === "/" && location.hash !== "#noticias";
@@ -107,11 +112,25 @@ export function Header() {
   }
 
   function sair() {
-    logout();
     setMenuAberto(false);
     setContaAberta(false);
+    if (visitante) {
+      logoutVisitante();
+      navigate("/forum");
+      return;
+    }
+    logout();
     navigate("/login");
   }
+
+  // Visitante nao tem foto: circulo com a inicial do apelido.
+  const avatar = visitante ? (
+    <span aria-hidden="true" className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-cyan/20 font-headline text-neon">
+      {(Array.from(visitante.nome)[0] ?? "").toUpperCase()}
+    </span>
+  ) : (
+    <Avatar tamanho="mini" />
+  );
 
   const noDoar = location.pathname === "/doacao";
   const noLogin = location.pathname === "/login";
@@ -150,7 +169,7 @@ export function Header() {
             <span>Doar</span>
           </Link>
 
-          {!logado && (
+          {!comConta && (
             <Link
               to="/login"
               aria-current={noLogin ? "page" : undefined}
@@ -162,7 +181,7 @@ export function Header() {
             </Link>
           )}
 
-          {logado && (
+          {comConta && (
             <div ref={contaRef} className="relative ml-1 xl:ml-3">
               <button
                 ref={gatilhoRef}
@@ -173,7 +192,7 @@ export function Header() {
                 onClick={() => setContaAberta((a) => !a)}
                 className={`flex items-center gap-2 rounded-full border border-[var(--linha)] bg-panel py-1 pl-1 pr-3 text-ice transition-colors hover:border-cyan/50 ${FOCO}`}
               >
-                <Avatar tamanho="mini" />
+                {avatar}
                 <span className="max-w-[8rem] truncate">{primeiroNome}</span>
                 <Icone nome="expand_more" className={`text-[18px] transition-transform ${contaAberta ? "rotate-180" : ""}`} />
               </button>
@@ -236,10 +255,10 @@ export function Header() {
           menuAberto ? "opacity-100 pointer-events-auto" : "invisible opacity-0 pointer-events-none"
         }`}
       >
-        {usuario && (
+        {comConta && (
           <div className="flex items-center gap-3 rounded-full border border-[var(--linha)] bg-panel py-1 pl-1 pr-4 text-ice">
-            <Avatar tamanho="mini" />
-            <span className="max-w-[12rem] truncate font-headline">{usuario.nome}</span>
+            {avatar}
+            <span className="max-w-[12rem] truncate font-headline">{usuario?.nome ?? visitante?.nome}</span>
           </div>
         )}
         {linksMobile.map((item) => {
@@ -268,7 +287,7 @@ export function Header() {
           <Icone nome="favorite" className="text-[22px]" />
           Doar
         </Link>
-        {logado ? (
+        {comConta ? (
           <button
             type="button"
             onClick={sair}
