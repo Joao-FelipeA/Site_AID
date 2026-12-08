@@ -92,23 +92,59 @@ export async function criarSelecao(bytes: Buffer) {
 
 const SEM_SELECAO = "Nenhuma selecao aberta.";
 
+const semZeros = (rgm: string) => rgm.replace(/^0+/, "");
+
+function porChave<T>(itens: T[], rgmDe: (item: T) => string): Map<string, T[]> {
+  const mapa = new Map<string, T[]>();
+  for (const item of itens) {
+    const chave = semZeros(rgmDe(item));
+    mapa.set(chave, [...(mapa.get(chave) ?? []), item]);
+  }
+  return mapa;
+}
+
+/**
+ * Para cada linha da reuniao, o candidato que e a mesma pessoa: RGM igual ou, se
+ * houver um unico candidato e uma unica linha, RGM que so difere por zeros a esquerda.
+ */
+function casarPorRgm<C extends { rgm: string }>(linhas: LinhaPlanilha[], candidatos: C[]) {
+  const exatos = new Map(candidatos.map((c) => [c.rgm, c]));
+  const linhasPorChave = porChave(linhas, (l) => l.rgm);
+  const candidatosPorChave = porChave(candidatos, (c) => c.rgm);
+  return linhas.map((linha) => {
+    const chave = semZeros(linha.rgm);
+    const parecidos = candidatosPorChave.get(chave) ?? [];
+    const unico = parecidos.length === 1 && linhasPorChave.get(chave)!.length === 1;
+    return { linha, candidato: exatos.get(linha.rgm) ?? (unico ? parecidos[0] : undefined) };
+  });
+}
+
 /**
  * Presenca pela lista da reuniao (cruzada pelo RGM): vale a ultima lista enviada.
- * Nao toca nos dias ja preenchidos nem nos dados de quem ja era candidato.
+ * Nao toca nos dias ja preenchidos nem nos dados de quem ja era candidato, exceto
+ * o RGM que ganha os zeros a esquerda vindos desta lista.
  */
 export async function registrarReuniao(bytes: Buffer) {
   const { linhas, problemas } = await lerPlanilha(bytes);
   return comTrava(async (tx) => {
     const selecao = await tx.turmaSelecao.findFirst({
-      include: { candidatos: { select: { rgm: true, ordem: true } } },
+      include: { candidatos: { select: { uuid: true, rgm: true, ordem: true } } },
     });
     if (!selecao) throw new AppError(404, SEM_SELECAO);
     if (linhas.length === 0) throw new AppError(400, "Nenhuma linha valida na planilha da reuniao.");
 
-    const rgms = linhas.map((l) => l.rgm);
-    const conhecidos = new Set(selecao.candidatos.map((c) => c.rgm));
+    const casadas = casarPorRgm(linhas, selecao.candidatos);
+    const rgms: string[] = [];
+    for (const { linha, candidato } of casadas) {
+      if (!candidato) continue;
+      const maior = linha.rgm.length > candidato.rgm.length ? linha.rgm : candidato.rgm;
+      if (maior !== candidato.rgm) {
+        await tx.turmaCandidato.update({ where: { uuid: candidato.uuid }, data: { rgm: maior } });
+      }
+      rgms.push(maior);
+    }
+    const novos = casadas.filter((c) => !c.candidato).map((c) => c.linha);
     const ultimaOrdem = selecao.candidatos.reduce((maior, c) => Math.max(maior, c.ordem), 0);
-    const novos = linhas.filter((l) => !conhecidos.has(l.rgm));
 
     const daSelecao: Prisma.TurmaCandidatoWhereInput = { selecaoId: selecao.id };
     await tx.turmaCandidato.updateMany({ where: { ...daSelecao, rgm: { in: rgms } }, data: { presente: true } });

@@ -128,12 +128,13 @@ describe("lerPlanilha", () => {
     }
   });
 
-  it("recusa zip que infla demais sem ler tudo", async () => {
+  it("recusa zip que infla alem de 8 MB sem ler tudo", async () => {
     const zip = await JSZip.loadAsync(await basica());
-    zip.file("xl/enchimento.xml", Buffer.alloc(40 * 1024 * 1024, 32));
+    const xml = await zip.file("xl/worksheets/sheet1.xml")!.async("string");
+    zip.file("xl/worksheets/sheet1.xml", xml.replace("<sheetData", " ".repeat(9 * 1024 * 1024) + "<sheetData"));
     const bomba = await zip.generateAsync({ type: "nodebuffer", compression: "DEFLATE" });
     assert.ok(bomba.length < 1024 * 1024);
-    await assert.rejects(lerPlanilha(bomba), { status: 400 });
+    await assert.rejects(lerPlanilha(bomba), { status: 400, message: /grande demais/ });
   });
 
   it("ignora mesclagens, validacoes e nomes definidos com intervalos gigantes", async () => {
@@ -152,6 +153,95 @@ describe("lerPlanilha", () => {
     );
     const r = await lerPlanilha(bytes);
     assert.deepEqual(r.linhas.map((l) => l.rgm), ["001", "002"]);
+  });
+
+  it("ignora <cols> gigante", { timeout: 20_000 }, async () => {
+    const base = await xlsx([["Nome", "RGM"], ["Ana", "001"]]);
+    const bytes = await adulterar(base, "xl/worksheets/sheet1.xml", "<sheetData", '<cols><col min="1" max="20000000" width="9"/></cols>');
+    const inicio = Date.now();
+    assert.equal((await lerPlanilha(bytes)).linhas.length, 1);
+    assert.ok(Date.now() - inicio < 3000);
+  });
+
+  it("descarta entradas fora da lista exata (sheet1.xmlx nao escapa da limpeza)", { timeout: 20_000 }, async () => {
+    const zip = await JSZip.loadAsync(await basica());
+    const xml = await zip.file("xl/worksheets/sheet1.xml")!.async("string");
+    const ruim = xml.replace("<sheetData", '<cols><col min="1" max="20000000" width="9"/></cols><sheetData').replace(/Ana Lima/g, "x");
+    for (const nome of ["xl/worksheets/sheet1.xmlx", "a/xl/worksheets/sheet1.xml"]) zip.file(nome, ruim);
+    const inicio = Date.now();
+    const r = await lerPlanilha(await zip.generateAsync({ type: "nodebuffer" }));
+    assert.deepEqual(r.linhas.map((l) => l.rgm), ["001", "002"]);
+    assert.ok(Date.now() - inicio < 3000);
+  });
+
+  it("limpa tambem a parte com barra no comeco do nome", { timeout: 20_000 }, async () => {
+    const zip = await JSZip.loadAsync(await basica());
+    const xml = await zip.file("xl/worksheets/sheet1.xml")!.async("string");
+    zip.remove("xl/worksheets/sheet1.xml");
+    zip.file("/xl/worksheets/sheet1.xml", xml.replace("<sheetData", '<cols><col min="1" max="20000000" width="9"/></cols><sheetData'));
+    const inicio = Date.now();
+    assert.equal((await lerPlanilha(await zip.generateAsync({ type: "nodebuffer" }))).linhas.length, 2);
+    assert.ok(Date.now() - inicio < 3000);
+  });
+
+  it("recusa comentario ou CDATA que esconderia o fim de um elemento removido", async () => {
+    const bytes = await adulterar(
+      await basica(),
+      "xl/worksheets/sheet1.xml",
+      "<sheetData",
+      '<cols><!--</cols>--><col min="1" max="5" width="9"/></cols>',
+    );
+    await assert.rejects(lerPlanilha(bytes), { status: 400, message: INVALIDO });
+  });
+
+  it("le planilha com link, imagem, tabela, comentario e largura de coluna", async () => {
+    const livro = new ExcelJS.Workbook();
+    const p = livro.addWorksheet("Lista");
+    p.columns = [{ width: 30 }, { width: 12 }, { width: 30 }];
+    p.addTable({
+      name: "T",
+      ref: "A1",
+      columns: [{ name: "Nome" }, { name: "RGM" }, { name: "Email" }],
+      rows: [["Ana", "001", "a@exemplo.com"]],
+    });
+    p.getCell("C2").value = { text: "a@exemplo.com", hyperlink: "mailto:a@exemplo.com" };
+    p.getCell("A2").note = "obs";
+    const imagem = livro.addImage({ base64: "iVBORw0KGgo=", extension: "png" });
+    p.addImage(imagem, "E1:F3");
+    const r = await lerPlanilha(Buffer.from(await livro.xlsx.writeBuffer()));
+    assert.deepEqual(r.linhas.map((l) => [l.nome, l.rgm, l.email]), [["Ana", "001", "a@exemplo.com"]]);
+  });
+
+  it("recusa linha numerada alem de 20000, sem travar", { timeout: 20_000 }, async () => {
+    for (const numero of ["20001", "1000000000"]) {
+      const bytes = await adulterar(
+        await basica(),
+        "xl/worksheets/sheet1.xml",
+        "</sheetData>",
+        `<row r="${numero}"><c r="A${numero}" t="str"><v>Longe</v></c></row>`,
+      );
+      const inicio = Date.now();
+      await assert.rejects(lerPlanilha(bytes), { status: 400, message: /20000/ });
+      assert.ok(Date.now() - inicio < 3000, numero);
+    }
+  });
+
+  it("RGM em texto com cara de numero convertido e invalido", async () => {
+    const r = await lerPlanilha(
+      await xlsx([["Nome", "RGM"], ["A", "3,8E+10"], ["B", "3.81e10"], ["C", "123.0"], ["D", "123,00"], ["E", "12.345-6"]]),
+    );
+    assert.deepEqual(r.problemas.map((p) => [p.linha, p.motivo]), [2, 3, 4, 5].map((n) => [n, "RGM invalido."]));
+    assert.deepEqual(r.linhas.map((l) => l.rgm), ["12.345-6"]);
+  });
+
+  it("le uma planilha de cada vez, e uma falha nao trava a fila", async () => {
+    const grande = await xlsx([["Nome", "RGM"], ...Array.from({ length: 1000 }, (_, i) => [`P ${i}`, `${i}`])]);
+    const pequena = await basica();
+    const ordem: string[] = [];
+    const ler = (nome: string, bytes: Buffer) => lerPlanilha(bytes).finally(() => ordem.push(nome));
+    const rs = await Promise.allSettled([ler("grande", grande), ler("lixo", Buffer.from("x")), ler("pequena", pequena)]);
+    assert.deepEqual(ordem, ["grande", "lixo", "pequena"]);
+    assert.deepEqual(rs.map((r) => r.status), ["fulfilled", "rejected", "fulfilled"]);
   });
 
   it("aceita 1000 linhas de dados e recusa 1001", async () => {
@@ -273,6 +363,31 @@ describe("rotas /admin-turma", () => {
     // Planilha sem ninguem valido nao pode marcar todo mundo como ausente.
     assert.equal((await enviar("reuniao", await xlsx([["RGM", "Nome"]]))).status, 400);
     assert.equal((await ver()).candidatos.filter((c: any) => c.presente).length, 3);
+  });
+
+  it("reuniao casa RGM que so difere por zeros a esquerda e guarda a forma com zeros", async () => {
+    await enviar("candidatos", await xlsx([["Nome", "RGM"], ["Curto", "123"], ["Longo", "00456"], ["Um", "07"], ["Dois", "007"]]));
+    const curto = await porRgm("123");
+    await chamar("PUT", `${A}/candidatos/${curto.uuid}`, { token: admin, corpo: { diaPedido1: "SEGUNDA" } });
+
+    const r = await enviar("reuniao", await xlsx([["Nome", "RGM"], ["Curto", "000123"], ["Longo", "456"], ["Sete", "7"]]));
+    assert.equal(r.status, 200);
+    // "7" bate com "07" e "007": ambiguo, entra como pessoa nova.
+    assert.deepEqual([r.corpo.presentes, r.corpo.faltaram, r.corpo.novos], [3, 2, 1]);
+    const estado = await ver();
+    assert.deepEqual(
+      estado.candidatos.map((c: any) => [c.nome, c.rgm, c.presente]),
+      [["Curto", "000123", true], ["Longo", "00456", true], ["Um", "07", false], ["Dois", "007", false], ["Sete", "7", true]],
+    );
+    assert.equal(estado.candidatos[0].uuid, curto.uuid);
+    assert.equal(estado.candidatos[0].diaPedido1, "SEGUNDA");
+  });
+
+  it("duas linhas da reuniao para o mesmo candidato por zeros: so a exata casa", async () => {
+    await enviar("candidatos", await xlsx([["Nome", "RGM"], ["Ana", "55"]]));
+    const r = await enviar("reuniao", await xlsx([["Nome", "RGM"], ["X", "055"], ["Y", "0055"]]));
+    assert.deepEqual([r.corpo.presentes, r.corpo.faltaram, r.corpo.novos], [2, 1, 2]);
+    assert.equal((await porRgm("55")).presente, false);
   });
 
   it("corrige candidato a mao e valida os campos", async () => {

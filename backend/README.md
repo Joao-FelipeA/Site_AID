@@ -438,20 +438,28 @@ maximo uma aberta) e `turma_candidato` (RGM unico na selecao), separadas de
 | DELETE | /admin-turma | descarta a selecao e apaga os candidatos (204) |
 
 - **Arquivo:** `Content-Type: application/octet-stream`, ate **5 MB** (413),
-  **1000 linhas** de dados (400) e 20 MB descompactado (400). Vale a primeira
+  **1000 linhas** de dados (400), nada abaixo da linha 20000 (400) e 8 MB
+  descompactado (400). Vale a primeira
   aba; cabecalho na linha 1, sem diferenciar maiusculas e acentos. Nome (`nome`,
   `nome completo`, `aluno`) e RGM (`rgm`, `matricula`) sao obrigatorios;
   opcionais: `telefone`/`celular`/`whatsapp`/`contato`, `email`/`e-mail`,
   `curso`, `periodo`. Contato invalido vira vazio. Formulas sao lidas pelo valor
   salvo. RGM em celula numerica so mantem zeros a esquerda se a celula tiver
-  formato `000...`; o ideal e a coluna ser texto. Mesclagens, validacoes e nomes
-  definidos sao ignorados.
+  formato `000...`; o ideal e a coluna ser texto. RGM em texto como `3,8E+10`
+  ou `123.0` e invalido.
+- **Leitor:** so abre `[Content_Types].xml`, `_rels/.rels`, o workbook e suas
+  relacoes, textos, estilos e `xl/worksheets/sheetN.xml`; larguras de coluna,
+  mesclagens, validacoes, nomes definidos, links, desenhos e tabelas sao
+  removidos. XML de aba ou workbook com `<!` (comentario, CDATA, DOCTYPE) e
+  recusado. Uma planilha e lida por vez.
 - **Problemas** (`{ linha, motivo }`): sem nome, sem RGM, RGM invalido ou
   repetido, nome longo demais. As demais linhas entram. Se nenhuma linha for
   valida, a planilha de candidatos nao abre selecao e a da reuniao da 400.
 - **Reuniao:** vale a ultima lista enviada (quem nao esta nela fica ausente,
   inclusive se tinha sido marcado a mao). Quem so esta nela entra com
-  `soNaReuniao: true`. Dias ja preenchidos sao mantidos.
+  `soNaReuniao: true`. Dias ja preenchidos sao mantidos. RGM que so difere por
+  zeros a esquerda e a mesma pessoa quando ha um unico candidato e uma unica
+  linha assim; fica gravada a forma com mais zeros.
 - **Correcao manual:** dias de segunda a quinta, opcoes diferentes entre si,
   robotica so `H15`; `null` limpa. Trocar uma opcao de dia limpa o `diaAula`.
 - **`conta`:** `"ativa"`, `"arquivada"`, `"admin"` ou `null`.
