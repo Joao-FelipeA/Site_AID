@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { Link, useLocation, useSearchParams } from "react-router-dom";
 import { Layout } from "../components/Layout";
 import { Banner } from "../components/Banner";
+import { CarrosselDeFotos } from "../components/CarrosselDeFotos";
 import { Icone } from "../components/Icone";
 import { NoticiasDeFora } from "../components/NoticiasDeFora";
 import { api, urlImagemNoticia } from "../lib/api";
@@ -85,6 +86,8 @@ export function Inicio() {
           </Link>
         </div>
       </section>
+
+      <CarrosselDeFotos />
 
       {/* A chave reinicia o carregamento ao trocar de página. */}
       <ListaDeNoticias key={pagina} pagina={pagina} aoAssentar={() => setAssentadas((n) => n + 1)} />
