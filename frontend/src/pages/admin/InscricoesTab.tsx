@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Modal } from "../../components/Modal";
+import { useSegurarVoltar } from "../../lib/useSegurarVoltar";
 import { Banner } from "../../components/Banner";
 import { api, ApiError } from "../../lib/api";
-import { baixarCredenciais, copiarTexto } from "../../lib/credenciais";
+import { baixarCredenciais, copiarTexto, segurarSaida } from "../../lib/credenciais";
 import { formatarData, labelDiaSemana } from "../../lib/diasSemana";
 import { acentuar } from "../../lib/erros";
 import { labelHorarioRobotica } from "../../lib/horarioRobotica";
@@ -55,6 +56,17 @@ export function InscricoesTab({ mostrarMensagem }: Props) {
   // Quem ja teve a senha copiada (ou baixada na lista): nao precisa de aviso ao fechar.
   const [salvas, setSalvas] = useState<Set<string>>(new Set());
   const [confirmandoFechar, setConfirmandoFechar] = useState(false);
+  // Vale desde o envio da aprovacao ate a janela do resultado fechar.
+  const aprovando = ocupado && confirmacao?.tipo === "aprovar";
+  const tentouVoltar = useSegurarVoltar(resultado !== null || aprovando);
+  // Recarregar ou fechar a aba do navegador tambem perderia as senhas.
+  const senhasEmRisco =
+    aprovando || (resultado?.aprovadas.some((p) => p.tipo === "criada" && p.senhaTemporaria && !salvas.has(p.uuid)) ?? false);
+  useEffect(() => {
+    if (!senhasEmRisco) return;
+    window.addEventListener("beforeunload", segurarSaida);
+    return () => window.removeEventListener("beforeunload", segurarSaida);
+  }, [senhasEmRisco]);
   const [avisoLimite, setAvisoLimite] = useState(false);
   // Respostas de listas antigas nao podem sobrescrever uma mais nova.
   const pedidoLista = useRef(0);
@@ -395,6 +407,11 @@ export function InscricoesTab({ mostrarMensagem }: Props) {
       <Modal aberto={resultado !== null} onFechar={tentarFecharResultado} fecharAoClicarFora={false} titulo="Resultado da aprovação">
         {resultado && (
           <div className="flex flex-col gap-4 text-sm text-gray-300">
+            {tentouVoltar && (
+              <p role="alert" className="border border-yellow-500 bg-yellow-500/10 text-yellow-300 rounded-md px-3 py-2">
+                Para sair desta tela, feche esta janela. Baixe a lista de senhas antes.
+              </p>
+            )}
             <Banner texto={erroResultado} />
             <Banner texto={avisoResultado} tipo="sucesso" />
 

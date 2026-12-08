@@ -39,11 +39,13 @@ interface Props {
   resultado: ResultadoTurma;
   /** Nome de quem foi ignorado (a resposta so traz o RGM). */
   nomes: Record<string, string>;
+  /** A pessoa usou o Voltar com a janela aberta. */
+  tentouVoltar: boolean;
   onFechar: () => void;
 }
 
 /** Entrega do acesso. As senhas so existem na memoria desta tela e somem quando ela fecha. */
-export function TurmaResultado({ resultado, nomes, onFechar }: Props) {
+export function TurmaResultado({ resultado, nomes, tentouVoltar, onFechar }: Props) {
   const [erro, setErro] = useState<string | null>(null);
   const [aviso, setAviso] = useState<string | null>(null);
   // Quem ja teve a senha copiada (ou baixada na lista): nao precisa de aviso ao fechar.
@@ -93,6 +95,11 @@ export function TurmaResultado({ resultado, nomes, onFechar }: Props) {
           {criadas.length > 0 && (
             <p role="note" className="border border-yellow-500 bg-yellow-500/10 text-yellow-300 rounded-md px-3 py-2">
               As senhas aparecem só agora. Envie as mensagens ou baixe a lista antes de fechar esta janela.
+            </p>
+          )}
+          {tentouVoltar && (
+            <p role="alert" className="border border-yellow-500 bg-yellow-500/10 text-yellow-300 rounded-md px-3 py-2">
+              Para sair desta tela, feche esta janela. Baixe a lista de senhas antes.
             </p>
           )}
           <Banner texto={erro} />
