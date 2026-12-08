@@ -14,10 +14,14 @@ if (!["localhost", "127.0.0.1"].includes(url.hostname) || !url.pathname.endsWith
 
 let servidor: Server;
 let base = "";
+// A ordem entre os `before` de um arquivo muda conforme a versao do Node: quem
+// cria dados espera esta limpeza, para ela nunca apagar o que acabou de criar.
+let bancoLimpo: Promise<void> = Promise.resolve();
 
 export function usarServidor(): void {
+  bancoLimpo = limparBanco();
   before(async () => {
-    await limparBanco();
+    await bancoLimpo;
     servidor = app.listen(0, "127.0.0.1");
     await new Promise((ok) => servidor.once("listening", ok));
     base = `http://127.0.0.1:${(servidor.address() as AddressInfo).port}`;
@@ -42,6 +46,7 @@ let sequencia = 0;
 export async function criarConta(
   dados: { eAdmin?: boolean; senhaAlterada?: boolean; senha?: string; nome?: string } = {},
 ) {
+  await bancoLimpo;
   sequencia += 1;
   const rgm = `${Date.now()}${sequencia}`;
   const usuario = await prisma.usuario.create({
