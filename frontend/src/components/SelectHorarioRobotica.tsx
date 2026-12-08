@@ -1,4 +1,4 @@
-import { ORDEM_HORARIOS_ROBOTICA, labelHorarioRobotica } from "../lib/horarioRobotica";
+import { HORARIO_ROBOTICA, labelHorarioRobotica } from "../lib/horarioRobotica";
 import type { HorarioRobotica } from "../lib/types";
 
 interface Props {
@@ -8,9 +8,11 @@ interface Props {
   placeholder?: string;
   required?: boolean;
   className?: string;
+  /** So para quem ainda precisa agir sobre horarios antigos (aula de quem ja esta neles). */
+  opcoes?: HorarioRobotica[];
 }
 
-export function SelectHorarioRobotica({ id, value, onChange, placeholder, required, className }: Props) {
+export function SelectHorarioRobotica({ id, value, onChange, placeholder, required, className, opcoes = [HORARIO_ROBOTICA] }: Props) {
   return (
     <select
       id={id}
@@ -20,9 +22,10 @@ export function SelectHorarioRobotica({ id, value, onChange, placeholder, requir
       className={className ?? "bg-sunken border border-cyan/40 text-cyan text-sm rounded block w-full p-2"}
     >
       {placeholder && <option value="">{placeholder}</option>}
-      {ORDEM_HORARIOS_ROBOTICA.map((horario) => (
+      {opcoes.map((horario) => (
         <option key={horario} value={horario}>
           {labelHorarioRobotica(horario)}
+          {horario !== HORARIO_ROBOTICA ? " (horário antigo)" : ""}
         </option>
       ))}
     </select>

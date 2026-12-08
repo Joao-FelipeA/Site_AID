@@ -14,6 +14,46 @@ export function linkWhatsApp(telefone: string, mensagem: string): string | null 
   return `https://wa.me/${numero}?text=${encodeURIComponent(mensagem)}`;
 }
 
+// Um endereco so: nada que acrescente destinatario, cabecalho ou parametro ao mailto.
+const EMAIL_SIMPLES = /^[^\s@?,;&<>()[\]"\\:/#%=]+@[^\s@?,;&<>()[\]"\\:/#%=]+\.[^\s@?,;&<>()[\]"\\:/#%=]+$/;
+
+/** Link mailto com assunto e texto prontos; null quando o endereco nao e um e-mail simples. */
+export function linkEmail(email: string, assunto: string, corpo: string): string | null {
+  if (!EMAIL_SIMPLES.test(email)) return null;
+  // Quebra de linha em mailto e CRLF.
+  const texto = corpo.replace(/\r?\n/g, "\r\n");
+  return `mailto:${email}?subject=${encodeURIComponent(assunto)}&body=${encodeURIComponent(texto)}`;
+}
+
+export const ASSUNTO_DA_TURMA = "Projeto AID: seu acesso";
+
+export interface DadosDaTurma {
+  nome: string;
+  rgm: string;
+  tipo: "criada" | "reativada" | "atualizada";
+  /** Rotulos prontos, como aparecem para a pessoa; null quando nao ha. */
+  dia: string | null;
+  robotica: string | null;
+  senhaTemporaria?: string;
+}
+
+export function mensagemDaTurma(p: DadosDaTurma, urlDoSite: string): string {
+  const primeiroNome = p.nome.trim().split(/\s+/)[0] || p.nome;
+  const linhas = [`Olá, ${primeiroNome}! Você está na turma do Projeto AID.`];
+  if (p.dia) linhas.push(`Dia de aula: ${p.dia}`);
+  if (p.robotica) linhas.push(`Robótica: sexta-feira, ${p.robotica}`);
+  if (p.tipo === "criada") {
+    linhas.push(`Seu RGM: ${p.rgm}`, `Senha temporária: ${p.senhaTemporaria ?? ""}`);
+  } else if (p.tipo === "reativada") {
+    linhas.push(`Sua conta foi reativada: entre com o seu RGM (${p.rgm}) e a mesma senha de antes.`);
+  } else {
+    linhas.push(`Sua conta continua a mesma: entre com o seu RGM (${p.rgm}) e a senha que você já usa.`);
+  }
+  linhas.push(`Endereço do site: ${urlDoSite}`);
+  if (p.tipo === "criada") linhas.push("Troque a senha no primeiro acesso.");
+  return linhas.join("\n");
+}
+
 export interface DadosBoasVindas {
   nome: string;
   rgm: string;

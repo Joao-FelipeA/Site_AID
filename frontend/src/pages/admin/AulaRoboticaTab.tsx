@@ -3,7 +3,7 @@ import { Modal } from "../../components/Modal";
 import { SelectHorarioRobotica } from "../../components/SelectHorarioRobotica";
 import { abrirChamada, api, ApiError, fecharChamada } from "../../lib/api";
 import { formatarData } from "../../lib/diasSemana";
-import { labelHorarioRobotica, proximaSextaISO } from "../../lib/horarioRobotica";
+import { HORARIO_ROBOTICA, ORDEM_HORARIOS_ROBOTICA, labelHorarioRobotica, proximaSextaISO } from "../../lib/horarioRobotica";
 import type { AulaRobotica, AulaRoboticaComPresencas, HorarioRobotica, Usuario } from "../../lib/types";
 import type { MostrarMensagem } from "./AdminDashboard";
 
@@ -101,8 +101,8 @@ export function AulaRoboticaTab({ usuarios, mostrarMensagem }: Props) {
       </div>
 
       <p className="text-xs text-gray-400 mb-4">
-        Robótica só acontece às sextas-feiras. Cada horário (13h/14h/15h/16h) tem sua própria capacidade e
-        chamada com QR que muda sozinho.
+        Robótica acontece às sextas-feiras, às 15h, com chamada por QR que muda sozinho. Um horário antigo só
+        aparece em "Nova Aula" enquanto ainda houver aluno ativo nele.
       </p>
 
       <div className="overflow-x-auto border border-purple-400/20 rounded-md bg-panel/50">
@@ -202,6 +202,7 @@ export function AulaRoboticaTab({ usuarios, mostrarMensagem }: Props) {
       </div>
 
       <NovaAulaRoboticaModal
+        usuarios={usuarios}
         aberto={modal.tipo === "nova"}
         onFechar={() => setModal({ tipo: "fechado" })}
         onCriada={async () => {
@@ -385,22 +386,27 @@ function PresencasRoboticaModal({
 }
 
 function NovaAulaRoboticaModal({
+  usuarios,
   aberto,
   onFechar,
   onCriada,
 }: {
+  usuarios: Usuario[];
   aberto: boolean;
   onFechar: () => void;
   onCriada: () => void;
 }) {
   const [data, setData] = useState(proximaSextaISO());
-  const [horario, setHorario] = useState<HorarioRobotica | "">("");
+  const [horario, setHorario] = useState<HorarioRobotica | "">(HORARIO_ROBOTICA);
+  const opcoes = ORDEM_HORARIOS_ROBOTICA.filter(
+    (h) => h === HORARIO_ROBOTICA || usuarios.some((u) => u.horarioRobotica === h),
+  );
   const [erro, setErro] = useState<string | null>(null);
 
   useEffect(() => {
     if (aberto) {
       setData(proximaSextaISO());
-      setHorario("");
+      setHorario(HORARIO_ROBOTICA);
     }
   }, [aberto]);
 
@@ -441,6 +447,7 @@ function NovaAulaRoboticaModal({
         <div>
           <label className="block text-xs text-gray-400 mb-1">Horário *</label>
           <SelectHorarioRobotica
+            opcoes={opcoes}
             value={horario}
             onChange={setHorario}
             placeholder="-- selecione --"

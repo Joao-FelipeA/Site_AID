@@ -36,6 +36,7 @@ const MENU_ADMIN: Grupo[] = [
       ["Presença", "qr_code_2", "/admin?aba=aulas"],
       ["Robótica", "smart_toy", "/admin?aba=robotica"],
       ["Inscrições", "how_to_reg", "/admin?aba=inscricoes"],
+      ["Turma", "groups", "/admin?aba=turma"],
       ["Doações", "volunteer_activism", "/admin?aba=doacoes"],
       ["Notícias", "newspaper", "/admin?aba=noticias"],
       ["Fórum", "forum", "/admin?aba=forum"],

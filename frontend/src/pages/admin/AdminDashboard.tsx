@@ -8,18 +8,20 @@ import { UsuariosTab } from "./UsuariosTab";
 import { AulasTab } from "./AulasTab";
 import { AulaRoboticaTab } from "./AulaRoboticaTab";
 import { InscricoesTab } from "./InscricoesTab";
+import { TurmaTab } from "./TurmaTab";
 import { DoacoesTab } from "./DoacoesTab";
 import { NoticiasTab } from "./NoticiasTab";
 import { ForumTab } from "./ForumTab";
 import { api, ApiError } from "../../lib/api";
 import type { Usuario } from "../../lib/types";
 
-type Aba = "usuarios" | "aulas" | "robotica" | "inscricoes" | "doacoes" | "noticias" | "forum";
+type Aba = "usuarios" | "aulas" | "robotica" | "inscricoes" | "turma" | "doacoes" | "noticias" | "forum";
 const SECOES: Record<Aba, [titulo: string, descricao: string]> = {
   usuarios: ["Usuários", "Alunos e administradores: cadastro, importação da planilha e senhas."],
   aulas: ["Presença", "Aulas com QR code, lista de presença e fechamento."],
   robotica: ["Robótica", "Aulas de sexta-feira por horário, com QR code próprio."],
   inscricoes: ["Inscrições", "Pedidos de quem quer participar: abrir, aprovar e avisar por WhatsApp."],
+  turma: ["Turma", "Nova turma a partir das planilhas da instituição: reunião, dias de aula e entrega do acesso."],
   doacoes: ["Doações", "Quem doou e o que foi doado."],
   noticias: ["Notícias", "O que aparece na página inicial do site."],
   forum: ["Fórum", "Denúncias, tópicos, bloqueios e visitantes do fórum."],
@@ -73,6 +75,7 @@ export function AdminDashboard() {
         {aba === "aulas" && <AulasTab usuarios={ativos} mostrarMensagem={mostrarMensagem} />}
         {aba === "robotica" && <AulaRoboticaTab usuarios={ativos} mostrarMensagem={mostrarMensagem} />}
         {aba === "inscricoes" && <InscricoesTab mostrarMensagem={mostrarMensagem} />}
+        {aba === "turma" && <TurmaTab recarregarUsuarios={recarregarUsuarios} />}
         {aba === "doacoes" && <DoacoesTab mostrarMensagem={mostrarMensagem} />}
         {aba === "noticias" && <NoticiasTab mostrarMensagem={mostrarMensagem} />}
         {aba === "forum" && <ForumTab mostrarMensagem={mostrarMensagem} />}

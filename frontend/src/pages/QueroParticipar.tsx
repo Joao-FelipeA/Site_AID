@@ -5,6 +5,7 @@ import { Banner } from "../components/Banner";
 import { CabecalhoPagina } from "../components/CabecalhoPagina";
 import { SelectDiaSemana } from "../components/SelectDiaSemana";
 import { SelectHorarioRobotica } from "../components/SelectHorarioRobotica";
+import { HORARIO_ROBOTICA } from "../lib/horarioRobotica";
 import { api, ApiError } from "../lib/api";
 import { acentuar, errosPorCampo, type ErrosPorCampo } from "../lib/erros";
 import type { DiaSemana, HorarioRobotica } from "../lib/types";
@@ -204,7 +205,7 @@ export function QueroParticipar() {
             <div className="flex flex-col gap-3">
               <label className="flex items-center gap-2.5 text-gray-300">
                 <input type="checkbox" checked={robotica}
-                  onChange={(e) => { setRobotica(e.target.checked); if (!e.target.checked) setHorario(""); }}
+                  onChange={(e) => { setRobotica(e.target.checked); setHorario(e.target.checked ? HORARIO_ROBOTICA : ""); }}
                   className="h-4 w-4 accent-cyan" />
                 Tenho interesse nas aulas de robótica (sexta-feira)
               </label>

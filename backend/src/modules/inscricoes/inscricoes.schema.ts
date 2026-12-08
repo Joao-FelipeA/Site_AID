@@ -1,6 +1,6 @@
 import { z } from "zod";
-import { HorarioRobotica, StatusInscricao } from "@prisma/client";
-import { camposContato, diaUtilRegularEnum } from "../usuarios/usuarios.schema";
+import { StatusInscricao } from "@prisma/client";
+import { camposContato, diaUtilRegularEnum, horarioRoboticaOferecido } from "../usuarios/usuarios.schema";
 
 function textoObrigatorio(max: number, rotulo: string) {
   return z
@@ -21,7 +21,7 @@ export const novaInscricaoSchema = z
     diaPedido1: diaUtilRegularEnum,
     diaPedido2: diaUtilRegularEnum,
     interesseRobotica: z.boolean().optional().default(false),
-    horarioRoboticaPedido: z.nativeEnum(HorarioRobotica).optional(),
+    horarioRoboticaPedido: horarioRoboticaOferecido.optional(),
     /** Isca: campo escondido no formulario; so robo preenche. */
     site: z.unknown().optional(),
   })

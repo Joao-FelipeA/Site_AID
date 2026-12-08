@@ -140,6 +140,75 @@ export interface Doacao {
   materiais: MaterialDoado[];
 }
 
+// ---------- Selecao de turma ----------
+
+export type ContaDoCandidato = "ativa" | "arquivada" | "admin" | "ambigua" | null;
+
+export interface CandidatoTurma {
+  uuid: string;
+  ordem: number;
+  nome: string;
+  rgm: string;
+  telefone: string | null;
+  email: string | null;
+  curso: string | null;
+  periodo: string | null;
+  presente: boolean;
+  soNaReuniao: boolean;
+  diaPedido1: DiaSemana | null;
+  diaPedido2: DiaSemana | null;
+  diaAula: DiaSemana | null;
+  robotica: boolean;
+  horarioRobotica: HorarioRobotica | null;
+  conta: ContaDoCandidato;
+  /** Horario de robotica atual da conta ativa. */
+  contaRobotica: HorarioRobotica | null;
+}
+
+export interface Vagas {
+  usadas: number;
+  limite: number;
+}
+
+export interface RespostaTurma {
+  selecao: { id: number | string; criadaEm: string; reuniaoEnviada: boolean } | null;
+  candidatos: CandidatoTurma[];
+  vagas: { dias: Record<Exclude<DiaSemana, "SEXTA">, Vagas>; robotica: Vagas };
+}
+
+export interface ProblemaPlanilha {
+  linha: number;
+  motivo: string;
+}
+
+export interface ResultadoDistribuicao {
+  alocados: number;
+  aDecidir: { uuid: string; nome: string; motivo: string }[];
+  semOpcoes: { uuid: string; nome: string }[];
+}
+
+export interface PendenciaTurma {
+  uuid: string;
+  nome: string;
+  falta: string[];
+}
+
+export interface PessoaDaTurma {
+  nome: string;
+  rgm: string;
+  telefone: string | null;
+  email: string | null;
+  tipo: "criada" | "reativada" | "atualizada";
+  diaAula: DiaSemana | null;
+  horarioRobotica: HorarioRobotica | null;
+  senhaTemporaria?: string;
+}
+
+export interface ResultadoTurma {
+  pessoas: PessoaDaTurma[];
+  ignoradas: { rgm: string; motivo: string }[];
+}
+
 export interface ResultadoAlocacaoAluno {
   diaPedido1: DiaSemana;
   diaPedido2: DiaSemana;

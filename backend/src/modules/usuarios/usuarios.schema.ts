@@ -3,7 +3,10 @@ import { DiaSemana, HorarioRobotica } from "@prisma/client";
 import { INVISIVEIS } from "../../lib/texto";
 
 const diaSemanaEnum = z.nativeEnum(DiaSemana);
-const horarioRoboticaEnum = z.nativeEnum(HorarioRobotica);
+/** Novos pedidos de robotica: so as 15h. */
+export const horarioRoboticaOferecido = z.literal(HorarioRobotica.H15, {
+  errorMap: () => ({ message: "A robotica acontece somente as 15h." }),
+});
 
 /** Sexta-feira e exclusiva pra robotica: nao e mais uma opcao valida pra aula normal. */
 export const diaUtilRegularEnum = diaSemanaEnum.refine((dia) => dia !== DiaSemana.SEXTA, {
@@ -60,7 +63,7 @@ export const criarUsuarioSchema = z
     diaPedido1: diaUtilRegularEnum.optional(),
     diaPedido2: diaUtilRegularEnum.optional(),
     interesseRobotica: z.boolean().optional().default(false),
-    horarioRoboticaPedido: horarioRoboticaEnum.optional(),
+    horarioRoboticaPedido: horarioRoboticaOferecido.optional(),
     ...camposContato,
   })
   .refine((dados) => !dados.diaPedido1 ===!dados.diaPedido2, {
@@ -106,7 +109,7 @@ export type SubstituirDiaAulaInput = z.infer<typeof substituirDiaAulaSchema>;
 export const substituirRoboticaSchema = z
   .object({
     interesse: z.boolean(),
-    horarioPedido: horarioRoboticaEnum.optional(),
+    horarioPedido: horarioRoboticaOferecido.optional(),
   })
   .refine((dados) => !dados.interesse || !!dados.horarioPedido, {
     message: "Informe o horario pedido quando houver interesse na robotica.",

@@ -1,11 +1,7 @@
 import { HorarioRobotica } from "@prisma/client";
 
-export const ORDEM_HORARIOS_ROBOTICA: HorarioRobotica[] = [
-  HorarioRobotica.H13,
-  HorarioRobotica.H14,
-  HorarioRobotica.H15,
-  HorarioRobotica.H16,
-];
+/** Unico horario oferecido em novos pedidos; os outros so existem em dados antigos. */
+export const HORARIO_ROBOTICA = HorarioRobotica.H15;
 
 const LABEL_POR_HORARIO: Record<HorarioRobotica, string> = {
   H13: "13:00",

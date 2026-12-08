@@ -8,8 +8,11 @@ import { alocarDias } from "../../services/alocacaoDias";
 import { alocarHorariosRobotica } from "../../services/alocacaoRobotica";
 import { transacao } from "../planejamento/semestres.service";
 import {
+  contatosSoNoVazio,
+  dadosDeReativacao,
   dadosDoResultadoAlocacao,
   dadosDoResultadoRobotica,
+  SEM_ROBOTICA,
   obterOcupacaoAtual,
   obterOcupacaoRoboticaAtual,
 } from "../usuarios/usuarios.service";
@@ -188,12 +191,6 @@ export const ganchosAprovacao: { antesDeCriarConta?: (rgm: string) => Promise<vo
 const TRAVA_APROVACAO = 7_301_002;
 const TENTATIVAS_APROVACAO = 3;
 
-const SEM_ROBOTICA = {
-  interesseRobotica: false,
-  horarioRoboticaPedido: null,
-  horarioRobotica: null,
-  origemHorarioRobotica: null,
-};
 const AVISO_ROBOTICA = "Sem vaga de robotica: aprovado sem robotica.";
 
 const vazioParaNulo = (v: string): string | null => (v.trim() === "" ? null : v);
@@ -314,14 +311,8 @@ async function aprovarNaTransacao(
         where: { uuid: existente.uuid },
         data: {
           ...dadosAlocacao,
-          arquivado: false,
-          arquivadoEm: null,
-          faltasDesde: new Date(),
-          // So preenche o que esta vazio: o que a conta ja tem prevalece.
-          ...(!existente.telefone && l.telefone ? { telefone: l.telefone } : {}),
-          ...(!existente.email && l.email ? { email: l.email } : {}),
-          ...(!existente.curso && l.curso ? { curso: l.curso } : {}),
-          ...(!existente.periodo && l.periodo ? { periodo: l.periodo } : {}),
+          ...dadosDeReativacao(),
+          ...contatosSoNoVazio(existente, l),
         },
       });
       usuarioUuid = existente.uuid;

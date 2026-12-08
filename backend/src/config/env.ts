@@ -77,7 +77,8 @@ export const env = {
   capacidadeMaximaPorDia: Number(process.env.CAPACIDADE_MAXIMA_POR_DIA ?? 15),
   /** Faltas permitidas por aluno; o aviso aparece ao chegar perto e ao chegar nele. */
   limiteFaltas: lerLimiteDeFaltas(process.env.FALTAS_LIMITE),
-  capacidadeMaximaRobotica: Number(process.env.CAPACIDADE_MAXIMA_ROBOTICA ?? process.env.CAPACIDADE_MAXIMA_POR_DIA ?? 15),
+  /** Vagas da turma de robotica (sexta, 15h). */
+  capacidadeMaximaRobotica: Number(process.env.CAPACIDADE_MAXIMA_ROBOTICA || 8),
   /** Pasta dos materiais quando o Supabase Storage nao esta configurado. */
   pastaUploads: process.env.UPLOAD_DIR || "uploads",
   limiteUploadMb: Number(process.env.MAX_UPLOAD_MB ?? 50),

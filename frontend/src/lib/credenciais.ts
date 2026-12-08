@@ -1,3 +1,33 @@
+/** Ouvinte de `beforeunload`: pede confirmacao antes de recarregar ou fechar a pagina. */
+export function segurarSaida(e: BeforeUnloadEvent): void {
+  e.preventDefault();
+  e.returnValue = "";
+}
+
+/** Copia para a area de transferencia; false quando o navegador nao deixa. */
+export async function copiarTexto(texto: string): Promise<boolean> {
+  try {
+    await navigator.clipboard.writeText(texto);
+    return true;
+  } catch {
+    // Sem permissao ou sem HTTPS: tenta o caminho antigo.
+  }
+  try {
+    const area = document.createElement("textarea");
+    area.value = texto;
+    area.setAttribute("readonly", "");
+    area.style.position = "fixed";
+    area.style.opacity = "0";
+    document.body.appendChild(area);
+    area.select();
+    const ok = document.execCommand("copy");
+    area.remove();
+    return ok;
+  } catch {
+    return false;
+  }
+}
+
 export interface Credencial {
   nome: string;
   rgm: string;

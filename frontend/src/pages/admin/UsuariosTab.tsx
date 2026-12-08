@@ -10,7 +10,7 @@ import { api, ApiError } from "../../lib/api";
 import { baixarCredenciais } from "../../lib/credenciais";
 import { acentuar } from "../../lib/erros";
 import { ORDEM_DIAS_SEMANA, formatarData, labelDiaSemana, labelOrigemDiaAula } from "../../lib/diasSemana";
-import { ORDEM_HORARIOS_ROBOTICA, labelHorarioRobotica, labelOrigemRobotica } from "../../lib/horarioRobotica";
+import { HORARIO_ROBOTICA, ORDEM_HORARIOS_ROBOTICA, labelHorarioRobotica, labelOrigemRobotica } from "../../lib/horarioRobotica";
 import type {
   DiaSemana,
   HorarioRobotica,
@@ -515,7 +515,7 @@ export function UsuariosTab({ usuarios, recarregar, mostrarMensagem }: Props) {
                 "sucesso",
               );
             } else {
-              mostrarMensagem(`Nenhum horário de robótica com vaga disponível pra ${modal.usuario.nome}.`);
+              mostrarMensagem(`Sem vaga às 15h: ${modal.usuario.nome} ficou sem horário de robótica.`);
             }
           }}
         />
@@ -652,7 +652,10 @@ function NovoUsuarioModal({
           <input
             type="checkbox"
             checked={interesseRobotica}
-            onChange={(e) => setInteresseRobotica(e.target.checked)}
+            onChange={(e) => {
+              setInteresseRobotica(e.target.checked);
+              setHorarioRobotica(e.target.checked ? HORARIO_ROBOTICA : "");
+            }}
             className="rounded border-purple-400/40 bg-sunken"
           />
           Tem interesse em participar da robótica
@@ -868,7 +871,9 @@ function RoboticaModal({
   onSalvo: (resultado: ResultadoAlocacaoRobotica | null) => void;
 }) {
   const [interesse, setInteresse] = useState(usuario.interesseRobotica);
-  const [horario, setHorario] = useState<HorarioRobotica | "">(usuario.horarioRoboticaPedido ?? "");
+  // Quem esta num horario antigo precisa escolher as 15h de proposito: nada vem marcado.
+  const antigo = usuario.horarioRobotica && usuario.horarioRobotica !== HORARIO_ROBOTICA ? usuario.horarioRobotica : null;
+  const [horario, setHorario] = useState<HorarioRobotica | "">(antigo ? "" : HORARIO_ROBOTICA);
   const [erro, setErro] = useState<string | null>(null);
 
   async function salvar(evento: FormEvent) {
@@ -895,9 +900,14 @@ function RoboticaModal({
     <Modal aberto onFechar={onFechar} titulo={`Robótica — ${usuario.nome}`} corTitulo="text-purple-300">
       {erro && <div className="text-red-400 text-xs mb-2">{erro}</div>}
       <p className="text-xs text-gray-400 mb-3">
-        Robótica acontece toda sexta-feira. Se o horário pedido estiver cheio, o sistema realoca
-        automaticamente pro horário com mais vagas.
+        Robótica acontece toda sexta-feira, às 15h. Se a turma estiver cheia, o aluno fica sem horário.
       </p>
+      {antigo && (
+        <p className="text-xs text-yellow-300 mb-3">
+          Hoje está às {labelHorarioRobotica(antigo)} (horário antigo). Salvar com as 15h move o aluno; se não houver
+          vaga, ele perde o horário atual e fica sem robótica. Para manter como está, clique em Cancelar.
+        </p>
+      )}
       <form onSubmit={salvar} className="flex flex-col gap-3">
         <label className="flex items-center gap-2 text-xs text-gray-300">
           <input
