@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Banner } from "../../components/Banner";
 import { Modal } from "../../components/Modal";
 import { api, ApiError, enviarPlanilhaTurma } from "../../lib/api";
@@ -93,6 +93,29 @@ function excesso(v: Vagas, jaContada: boolean): number {
 }
 
 const plural = (n: number, um: string, varios: string) => `${n} ${n === 1 ? um : varios}`;
+
+type Filtro = "todos" | "presentes" | "falta" | "ausentes";
+
+const FILTROS: Record<Filtro, string> = {
+  todos: "Todos",
+  presentes: "Presentes",
+  falta: "Falta completar",
+  ausentes: "Ausentes",
+};
+
+/** Minusculas e sem acento: "joao" acha "João". */
+const semAcento = (s: string) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+
+function passaNoFiltro(c: CandidatoTurma, filtro: Filtro): boolean {
+  if (filtro === "presentes") return c.presente;
+  if (filtro === "ausentes") return !c.presente;
+  if (filtro === "falta") return c.presente && !ignorado(c) && faltaEm(c).length > 0;
+  return true;
+}
+
+// Seleção parada: os dados dos candidatos ficam guardados ate confirmar ou descartar.
+const DIAS_PARA_LEMBRAR = 7;
+const diasDesde = (data: string) => Math.floor((Date.now() - new Date(data).getTime()) / 86_400_000);
 
 export function TurmaTab({ recarregarUsuarios }: { recarregarUsuarios: () => Promise<void> }) {
   const [dados, setDados] = useState<RespostaTurma | null>(null);
@@ -309,6 +332,21 @@ export function TurmaTab({ recarregarUsuarios }: { recarregarUsuarios: () => Pro
     });
   }
 
+  const [busca, setBusca] = useState("");
+  const [filtro, setFiltro] = useState<Filtro>("todos");
+  const idsDaLista = (dados?.candidatos ?? []).map((c) => c.uuid).join();
+  // Calculado so quando a busca, o filtro ou a lista mudam (nao a cada edicao):
+  // quem acabou de ser completado nao some debaixo do dedo.
+  const visiveis = useMemo(() => {
+    const procurado = semAcento(busca.trim());
+    return new Set(
+      (dados?.candidatos ?? [])
+        .filter((c) => passaNoFiltro(c, filtro))
+        .filter((c) => !procurado || semAcento(`${c.nome} ${c.rgm}`).includes(procurado))
+        .map((c) => c.uuid),
+    );
+  }, [busca, filtro, idsDaLista, distribuicao, reuniao]);
+
   const erroDe = (etapa: Etapa) => (erroEtapa?.etapa === etapa ? erroEtapa.texto : null);
   const selecao = dados?.selecao ?? null;
   const candidatos = dados?.candidatos ?? [];
@@ -351,6 +389,12 @@ export function TurmaTab({ recarregarUsuarios }: { recarregarUsuarios: () => Pro
                 <button type="button" disabled={bloqueado} onClick={() => setModal({ tipo: "descartar" })} className={BOTAO_PERIGO}>
                   Descartar seleção
                 </button>
+                {diasDesde(selecao.criadaEm) >= DIAS_PARA_LEMBRAR && (
+                  <p role="note" className="w-full rounded-md border border-yellow-500 bg-yellow-500/10 px-3 py-2 text-sm text-yellow-200">
+                    Esta seleção está aberta há {diasDesde(selecao.criadaEm)} dias, guardando dados de candidatos. Confirme a
+                    turma ou descarte a seleção.
+                  </p>
+                )}
               </div>
             ) : (
               <EscolherArquivo rotulo="Planilha de candidatos (.xlsx)" desabilitado={bloqueado} onEscolher={enviarCandidatos} />
@@ -415,8 +459,35 @@ export function TurmaTab({ recarregarUsuarios }: { recarregarUsuarios: () => Pro
             <p role="status" className="min-h-5 text-xs text-gray-400">
               {salvando > 0 ? "Salvando…" : ""}
             </p>
+            <div className="flex flex-col sm:flex-row gap-2">
+              <input
+                type="search"
+                value={busca}
+                onChange={(e) => setBusca(e.target.value)}
+                placeholder="Buscar por nome ou RGM"
+                aria-label="Buscar candidato por nome ou RGM"
+                className={`${SELECT} sm:flex-1`}
+              />
+              <select
+                value={filtro}
+                onChange={(e) => setFiltro(e.target.value as Filtro)}
+                aria-label="Filtrar candidatos"
+                className={`${SELECT} sm:!w-auto`}
+              >
+                {(Object.keys(FILTROS) as Filtro[]).map((f) => (
+                  <option key={f} value={f}>
+                    {FILTROS[f]} ({candidatos.filter((c) => passaNoFiltro(c, f)).length})
+                  </option>
+                ))}
+              </select>
+            </div>
+            {visiveis.size < candidatos.length && (
+              <p role="status" className="text-xs text-gray-400">
+                Mostrando {visiveis.size} de {candidatos.length}.
+              </p>
+            )}
             <ul className="flex flex-col gap-2">
-              {candidatos.map((c) => (
+              {candidatos.filter((c) => visiveis.has(c.uuid)).map((c) => (
                 <Candidato key={c.uuid} c={c} vagas={dados.vagas} erro={errosLinha[c.uuid]} bloqueado={bloqueado} onSalvar={salvar} />
               ))}
             </ul>

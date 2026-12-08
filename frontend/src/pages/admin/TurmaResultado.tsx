@@ -51,6 +51,8 @@ export function TurmaResultado({ resultado, nomes, tentouVoltar, onFechar }: Pro
   // Quem ja teve a senha copiada (ou baixada na lista): nao precisa de aviso ao fechar.
   const [salvas, setSalvas] = useState<Set<string>>(new Set());
   const [confirmandoFechar, setConfirmandoFechar] = useState(false);
+  // O resultado aparece no proprio botao: o aviso do topo fica fora da vista em listas longas.
+  const [copia, setCopia] = useState<{ rgm: string; ok: boolean } | null>(null);
 
   const criadas = resultado.pessoas.filter((p) => p.senhaTemporaria);
   const faltaSalvar = criadas.some((p) => !salvas.has(p.rgm));
@@ -68,7 +70,9 @@ export function TurmaResultado({ resultado, nomes, tentouVoltar, onFechar }: Pro
   }
 
   async function copiar(p: PessoaDaTurma) {
-    if (await copiarTexto(mensagemPara(p))) {
+    const ok = await copiarTexto(mensagemPara(p));
+    setCopia({ rgm: p.rgm, ok });
+    if (ok) {
       setErro(null);
       setSalvas((s) => new Set(s).add(p.rgm));
       setAviso(`Mensagem de ${p.nome} copiada.`);
@@ -141,7 +145,7 @@ export function TurmaResultado({ resultado, nomes, tentouVoltar, onFechar }: Pro
                       </button>
                     )}
                     <button type="button" onClick={() => void copiar(p)} aria-label={`Copiar mensagem de ${p.nome}`} className={BOTAO_CIANO}>
-                      Copiar
+                      <span aria-live="polite">{copia?.rgm !== p.rgm ? "Copiar" : copia.ok ? "Copiado" : "Não copiou"}</span>
                     </button>
                   </div>
                   {(!zap || !email) && (
