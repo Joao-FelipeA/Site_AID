@@ -9,10 +9,11 @@ capacidade limitada, e gestão de doações de equipamentos.
 - **Usuários** não se auto-cadastram: entram pela aba **Turma** (planilhas
   Excel), pela aprovação de inscrições ou pela importação de uma
   planilha pública do Google Sheets. Login é feito com **RGM** + senha
-  (não há campo de email no sistema, pra evitar erro de digitação). Senha
-  padrão = 3 primeiras letras do nome + `@` + 4 últimos dígitos do RGM.
-  No primeiro login (ou depois de um reset), o sistema força a troca de
-  senha.
+  (não há campo de email no sistema, pra evitar erro de digitação). Contas
+  novas e senhas redefinidas recebem uma **senha temporária aleatória**,
+  mostrada uma única vez ao admin, que a entrega à pessoa. No primeiro login
+  (ou depois de um reset), o sistema força a troca de senha. Contas antigas
+  que nunca trocaram a senha continuam com a que receberam.
 - **Cada aluno fica matriculado em 1 dia da semana** (Segunda a Quinta),
   escolhido a partir de 2 opções que ele pediu na planilha: tenta a 1ª
   opção, depois a 2ª, e se as duas estiverem cheias (máx. 15 alunos/dia)
