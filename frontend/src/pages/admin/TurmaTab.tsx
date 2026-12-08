@@ -19,6 +19,7 @@ import type {
 } from "../../lib/types";
 import { BOTAO_CIANO, BOTAO_NEUTRO, BOTAO_PERIGO } from "./turmaEstilos";
 import { TurmaResultado } from "./TurmaResultado";
+import { useSegurarVoltar } from "../../lib/useSegurarVoltar";
 
 const LIMITE_ARQUIVO = 5 * 1024 * 1024;
 const SELECT = "bg-sunken border border-cyan/40 text-cyan text-sm rounded block w-full min-w-0 p-2 disabled:opacity-50";
@@ -112,6 +113,9 @@ export function TurmaTab({ recarregarUsuarios }: { recarregarUsuarios: () => Pro
   const [modal, setModal] = useState<{ tipo: "descartar" | "confirmar" } | { tipo: "reenviar"; arquivo: File } | null>(null);
   // As senhas temporarias ficam so aqui, na memoria, ate a janela de entrega fechar.
   const [entrega, setEntrega] = useState<{ resultado: ResultadoTurma; nomes: Record<string, string> } | null>(null);
+
+  const [confirmando, setConfirmando] = useState(false);
+  const tentouVoltar = useSegurarVoltar(confirmando || entrega !== null);
 
   const ocupadoRef = useRef(false);
   // Uma fila por candidato: o servidor recebe as mudancas na ordem em que foram feitas.
@@ -265,6 +269,7 @@ export function TurmaTab({ recarregarUsuarios }: { recarregarUsuarios: () => Pro
       let resultado: ResultadoTurma;
       // Sair com o pedido no ar criaria as contas e perderia as senhas.
       window.addEventListener("beforeunload", segurarSaida);
+      setConfirmando(true);
       try {
         resultado = await api.post<ResultadoTurma>("/admin-turma/confirmar");
       } catch (e) {
@@ -294,6 +299,7 @@ export function TurmaTab({ recarregarUsuarios }: { recarregarUsuarios: () => Pro
         return;
       } finally {
         window.removeEventListener("beforeunload", segurarSaida);
+        setConfirmando(false);
       }
       // Primeiro as senhas na tela; atualizar as listas nao pode escondê-las.
       setEntrega({ resultado, nomes });
@@ -522,7 +528,12 @@ export function TurmaTab({ recarregarUsuarios }: { recarregarUsuarios: () => Pro
         )}
       </Modal>
 
-      {entrega && <TurmaResultado resultado={entrega.resultado} nomes={entrega.nomes} onFechar={() => setEntrega(null)} />}
+      {entrega && <TurmaResultado
+          resultado={entrega.resultado}
+          nomes={entrega.nomes}
+          tentouVoltar={tentouVoltar}
+          onFechar={() => setEntrega(null)}
+        />}
     </div>
   );
 }
