@@ -7,6 +7,7 @@
 - [Inscrições (Quero participar)](#inscrições-quero-participar)
 - [Importar do Google Sheets e encerrar a turma](#importar-do-google-sheets-e-encerrar-a-turma)
 - [Presença por QR code](#presença-por-qr-code)
+- [Materiais para os alunos](#materiais-para-os-alunos)
 - [Notícias e doações](#notícias-e-doações)
 - [Fórum e visitantes](#fórum-e-visitantes)
 - [Planejamento pedagógico](#planejamento-pedagógico)
@@ -131,6 +132,19 @@ precisa de uma conta de serviço do Google. Detalhes no
 **Limite conhecido:** quem está na sala pode mandar uma foto da tela a um colega
 dentro desses segundos. Se virar problema, o próximo passo é checar Wi-Fi ou
 localização.
+
+## Materiais para os alunos
+
+Em **Planejamento > Materiais**, marque **Visível para alunos** no que quiser
+entregar. Nada aparece sem essa marca.
+
+- O aluno vê em **Materiais**, no menu, agrupado por módulo, com Ver e Baixar.
+- Precisa ter arquivo. Material sem módulo usa o da aula ligada a ele; sem
+  nenhum, fica em "Gerais".
+- Acessam alunos ativos (com a senha temporária já trocada) e administradores.
+- Coordenadores usam conta de administrador.
+- Se a tela avisar que os arquivos estão no **disco do servidor**, configure o
+  armazenamento antes ([guia de publicação](publicacao.md)).
 
 ## Notícias e doações
 

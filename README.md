@@ -14,7 +14,7 @@ presença por QR code, planejamento pedagógico e doação de equipamentos.
 | --- | --- |
 | **Qualquer pessoa** | Ler notícias e o fórum, pedir para participar (`/quero-participar`) e registrar uma doação |
 | **Visitante** (entra com o Google) | Escrever no fórum |
-| **Aluno** | Confirmar presença pelo QR code, ver frequência, editar o perfil e a foto, usar o fórum |
+| **Aluno** | Confirmar presença pelo QR code, ver frequência, baixar os materiais liberados, editar o perfil e a foto, usar o fórum |
 | **Administrador** | Gerenciar usuários, turma, inscrições, aulas, robótica, doações, notícias, fórum e o planejamento pedagógico |
 
 ### Regras principais
