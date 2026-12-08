@@ -167,7 +167,13 @@ export async function obterSelecao() {
   const candidatos = selecao?.candidatos ?? [];
   const vinculos = await vincularContas(prisma, candidatos);
   return {
-    selecao: selecao && { id: selecao.id, criadaEm: selecao.criadaEm, reuniaoEnviada: selecao.reuniaoEnviada },
+    selecao: selecao && {
+      id: selecao.id,
+      criadaEm: selecao.criadaEm,
+      reuniaoEnviada: selecao.reuniaoEnviada,
+      checkinAberto: selecao.checkinAberto,
+      linkGrupo: selecao.linkGrupo,
+    },
     candidatos: candidatos.map((c) => paraResposta(c, vinculos.get(c.uuid)!)),
     vagas: await calcularVagas(prisma, candidatos, vinculos),
   };
@@ -371,7 +377,9 @@ function pendenciasDe(presentes: TurmaCandidato[], vinculos: Vinculos) {
 
 /** Quem sera criado ou atualizado; lanca 404/409 quando nao da para confirmar. */
 async function prepararConfirmacao(client: Tx, travar: boolean) {
-  const { candidatos } = await selecaoAberta(client);
+  const { candidatos, checkinAberto } = await selecaoAberta(client);
+  // Confirmar apaga a selecao: um check-in em andamento se perderia.
+  if (checkinAberto) throw new AppError(409, "Encerre o check-in antes de confirmar a turma.");
   const vinculos = await vincularContas(client, candidatos, travar);
   const presentes = elegiveis(candidatos, vinculos);
   if (presentes.length === 0) {

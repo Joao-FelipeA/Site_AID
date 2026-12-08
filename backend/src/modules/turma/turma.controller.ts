@@ -1,7 +1,8 @@
 import { Request, Response } from "express";
 import { AppError } from "../../lib/appError";
 import { ARQUIVO_INVALIDO } from "./excel";
-import { atualizarCandidatoSchema } from "./turma.schema";
+import * as checkin from "./checkin.service";
+import { abrirCheckinSchema, atualizarCandidatoSchema } from "./turma.schema";
 import * as svc from "./turma.service";
 
 /** Corpo cru do upload; outro Content-Type chega sem Buffer. */
@@ -38,4 +39,18 @@ export async function confirmar(_req: Request, res: Response) {
 export async function descartar(_req: Request, res: Response) {
   await svc.descartarSelecao();
   res.status(204).end();
+}
+
+export async function abrirCheckin(req: Request, res: Response) {
+  await checkin.abrirCheckin(abrirCheckinSchema.parse(req.body).linkGrupo);
+  res.status(200).json({ aberto: true });
+}
+
+export async function encerrarCheckin(_req: Request, res: Response) {
+  await checkin.encerrarCheckin();
+  res.status(200).json({ aberto: false });
+}
+
+export async function codigoCheckin(_req: Request, res: Response) {
+  res.json(await checkin.codigoDoTelao());
 }
