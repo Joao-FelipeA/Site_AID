@@ -6,6 +6,7 @@ import {
   atualizarUsuarioSchema,
   criarUsuarioSchema,
   esqueciSenhaSchema,
+  fotoPublicaSchema,
   aplicarImportacaoSchema,
   previaImportacaoSchema,
   loginSchema,
@@ -87,13 +88,42 @@ export async function enviarFoto(req: Request, res: Response): Promise<void> {
   res.json({ temFoto: true });
 }
 
-export async function obterFoto(req: Request, res: Response): Promise<void> {
-  if (!req.usuario) throw new AppError(401, "Nao autenticado.");
+/** Cabecalhos so depois de a leitura dar certo: erro nunca fica em cache. */
+async function responderFoto(req: Request, res: Response, uuid: string): Promise<void> {
   const tamanho = req.query.tamanho === "mini" ? "mini" : "perfil";
-  const conteudo = await usuariosService.lerFoto(req.usuario.sub, tamanho);
+  const conteudo = await usuariosService.lerFoto(uuid, tamanho);
   res.set({ "Content-Type": "image/webp", "Cache-Control": "private, max-age=300" });
   res.vary("Authorization");
   res.end(conteudo);
+}
+
+export async function obterFoto(req: Request, res: Response): Promise<void> {
+  if (!req.usuario) throw new AppError(401, "Nao autenticado.");
+  await responderFoto(req, res, req.usuario.sub);
+}
+
+/** uuid da URL nas rotas de foto do admin. O PostgreSQL recusa o caractere nulo (viraria 500). */
+function uuidDaFoto(req: Request): string {
+  const uuid = String(req.params.uuid);
+  if (uuid.length > 60 || uuid.includes("\u0000")) throw new AppError(404, "Foto nao encontrada.");
+  return uuid;
+}
+
+/** Foto de qualquer conta, para o admin (rota protegida por exigirAdmin). */
+export async function obterFotoDeUsuario(req: Request, res: Response): Promise<void> {
+  await responderFoto(req, res, uuidDaFoto(req));
+}
+
+export async function removerFotoDeUsuario(req: Request, res: Response): Promise<void> {
+  await usuariosService.apagarFoto(uuidDaFoto(req));
+  res.status(204).send();
+}
+
+export async function definirFotoPublica(req: Request, res: Response): Promise<void> {
+  if (!req.usuario) throw new AppError(401, "Nao autenticado.");
+  const { publica } = fotoPublicaSchema.parse(req.body);
+  await usuariosService.definirFotoPublica(req.usuario.sub, publica);
+  await obterPerfil(req, res);
 }
 
 export async function removerFoto(req: Request, res: Response): Promise<void> {

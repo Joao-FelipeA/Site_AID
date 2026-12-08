@@ -37,11 +37,9 @@ describe("nomeParaExibicao", () => {
 });
 
 describe("forum: acesso", () => {
-  it("sem sessao: 401 em todas as rotas", async () => {
+  it("sem sessao: 401 em todas as rotas de escrita (a leitura e publica)", async () => {
     const uuid = await novoTopico(maria.token);
     const rotas: Array<[string, string, unknown]> = [
-      ["GET", T, undefined],
-      ["GET", `${T}/${uuid}`, undefined],
       ["POST", T, { titulo: "a", texto: "b" }],
       ["POST", `${T}/${uuid}/mensagens`, { texto: "b" }],
     ];
@@ -95,7 +93,7 @@ describe("forum: criar e ler", () => {
 
     const lista = await chamar("GET", T, { token: maria.token });
     const item = lista.corpo.itens.find((i: any) => i.uuid === uuid);
-    assert.deepEqual(item.autor, { nome: "Maria S.", admin: false });
+    assert.deepEqual(item.autor, { nome: "Maria S.", admin: false, tipo: "ALUNO" });
     assert.equal(item.respostas, 0);
     assert.equal(item.status, "ABERTO");
     const detalhe = await chamar("GET", `${T}/${uuid}`, { token: outro.token });
@@ -110,8 +108,8 @@ describe("forum: criar e ler", () => {
     const a = await novoTopico(admin.token);
     const o = await novoTopico(outro.token);
     const lista = await chamar("GET", T, { token: maria.token });
-    assert.deepEqual(lista.corpo.itens.find((i: any) => i.uuid === a).autor, { nome: "Carlos P.", admin: true });
-    assert.deepEqual(lista.corpo.itens.find((i: any) => i.uuid === o).autor, { nome: "Joao", admin: false });
+    assert.deepEqual(lista.corpo.itens.find((i: any) => i.uuid === a).autor, { nome: "Carlos P.", admin: true, tipo: "ADMIN" });
+    assert.deepEqual(lista.corpo.itens.find((i: any) => i.uuid === o).autor, { nome: "Joao", admin: false, tipo: "ALUNO" });
   });
 
   it("minha so para o autor; texto com <script> volta como texto", async () => {
@@ -226,6 +224,8 @@ describe("forum: criar e ler", () => {
     const ver = async () => (await chamar("GET", `${T}/${uuid}`, { token: maria.token })).corpo.mensagens[0];
     assert.equal((await ver()).autorUuid, null); // sem foto
     await prisma.usuario.update({ where: { uuid: conta.usuario.uuid }, data: { fotoChave: "foto/x" } });
+    assert.equal((await ver()).autorUuid, null); // foto nao publica: outro aluno nao recebe o id
+    await prisma.usuario.update({ where: { uuid: conta.usuario.uuid }, data: { fotoPublica: true } });
     assert.equal((await ver()).autorUuid, conta.usuario.uuid);
     const lista = await chamar("GET", T, { token: maria.token });
     assert.equal(lista.corpo.itens.find((i: any) => i.uuid === uuid).autorUuid, conta.usuario.uuid);
@@ -519,13 +519,14 @@ describe("forum: foto do autor", () => {
   const jpg = () => sharp({ create: { width: 200, height: 200, channels: 3, background: { r: 10, g: 120, b: 30 } } }).jpeg().toBuffer();
   const F = (u: string, q = "?tamanho=mini") => `/forum/autores/${u}/foto${q}`;
 
-  it("sem sessao: 401", async () => {
-    assert.equal((await chamarBruto("GET", F(maria.usuario.uuid))).status, 401);
+  it("sem sessao e sem foto publica: 404 (a rota nao exige login)", async () => {
+    assert.equal((await chamarBruto("GET", F(maria.usuario.uuid))).status, 404);
   });
 
-  it("com foto: so a miniatura WebP, com cabecalhos; qualquer logado le", async () => {
+  it("com foto: so a miniatura WebP, com cabecalhos; foto publica: qualquer logado le", async () => {
     const conta = await criarConta({ nome: "Foto Dona" });
     assert.equal((await chamarBruto("PUT", "/usuarios/me/foto", { token: conta.token, corpo: await jpg() })).status, 200);
+    await prisma.usuario.update({ where: { uuid: conta.usuario.uuid }, data: { fotoPublica: true } });
     const r = await chamarBruto("GET", F(conta.usuario.uuid), { token: outro.token });
     assert.equal(r.status, 200);
     assert.equal(r.headers.get("content-type"), "image/webp");
@@ -631,7 +632,7 @@ describe("forum admin: denuncias", () => {
       assert.deepEqual(Object.keys(item).sort(), [
         "autor", "denuncias", "estado", "mensagemUuid", "primeiraEm", "texto", "topicoTitulo", "topicoUuid",
       ]);
-      assert.deepEqual(item.autor, { nome: "Maria S.", admin: false });
+      assert.deepEqual(item.autor, { nome: "Maria S.", admin: false, tipo: "ALUNO" });
       assert.equal(item.topicoUuid, t);
       assert.equal(item.topicoTitulo, "Titulo da denuncia");
       assert.equal(item.estado, "VISIVEL");

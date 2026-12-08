@@ -22,7 +22,7 @@ const SECOES: Record<Aba, [titulo: string, descricao: string]> = {
   inscricoes: ["Inscrições", "Pedidos de quem quer participar: abrir, aprovar e avisar por WhatsApp."],
   doacoes: ["Doações", "Quem doou e o que foi doado."],
   noticias: ["Notícias", "O que aparece na página inicial do site."],
-  forum: ["Fórum", "Denúncias, tópicos e bloqueios do fórum."],
+  forum: ["Fórum", "Denúncias, tópicos, bloqueios e visitantes do fórum."],
 };
 export type MostrarMensagem = (texto: string, tipo?: "erro" | "sucesso") => void;
 

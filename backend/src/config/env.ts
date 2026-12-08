@@ -70,6 +70,8 @@ export const env = {
   /** Nao enviar nem registrar em log. */
   presencaSegredo: derivarSegredoPresenca(required("JWT_SECRET"), process.env.PRESENCA_SECRET),
   jwtExpiresIn: process.env.JWT_EXPIRES_IN ?? "8h",
+  /** ID do cliente OAuth do Google (login de visitantes). Vazio/ausente = login com Google desligado (503). */
+  googleClientId: (process.env.GOOGLE_CLIENT_ID ?? "").trim(),
   /** URL onde o frontend estatico e servido; usada para montar o link do QR code de presenca. */
   frontendUrl,
   capacidadeMaximaPorDia: Number(process.env.CAPACIDADE_MAXIMA_POR_DIA ?? 15),

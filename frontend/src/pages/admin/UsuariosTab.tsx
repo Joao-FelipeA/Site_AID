@@ -1,4 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import { useAuth } from "../../lib/auth";
+import { esquecerFotoDoAutor, fotoDeUsuarioEmCache } from "../../lib/fotos";
 import { SeloFaltas, ordem } from "../../components/AvisoFaltas";
 import type { NivelFaltas } from "../../lib/types";
 import { Modal } from "../../components/Modal";
@@ -6,6 +8,7 @@ import { SelectDiaSemana } from "../../components/SelectDiaSemana";
 import { SelectHorarioRobotica } from "../../components/SelectHorarioRobotica";
 import { api, ApiError } from "../../lib/api";
 import { baixarCredenciais } from "../../lib/credenciais";
+import { acentuar } from "../../lib/erros";
 import { ORDEM_DIAS_SEMANA, formatarData, labelDiaSemana, labelOrigemDiaAula } from "../../lib/diasSemana";
 import { ORDEM_HORARIOS_ROBOTICA, labelHorarioRobotica, labelOrigemRobotica } from "../../lib/horarioRobotica";
 import type {
@@ -31,6 +34,7 @@ type EstadoModal =
   | { tipo: "editar"; usuario: Usuario }
   | { tipo: "trocar-dias"; usuario: Usuario }
   | { tipo: "robotica"; usuario: Usuario }
+  | { tipo: "remover-foto"; usuario: Usuario }
   | { tipo: "importar" }
   | { tipo: "encerrar-turma" }
   | { tipo: "relatorio-importacao"; resultado: ResultadoImportacao };
@@ -53,7 +57,70 @@ function indiceOrdenacao(usuario: Usuario, coluna: ColunaOrdenacao): number {
 
 const ordemFaltas = ordem;
 
+/** Miniatura de quem tem foto (rota so de admin); a URL temporaria e revogada ao sair da tela. */
+function FotoUsuario({ usuario }: { usuario: Usuario }) {
+  const [url, setUrl] = useState<string | null>(null);
+  const { uuid, temFoto, dtaAtualizacao } = usuario;
+
+  useEffect(() => {
+    if (!temFoto) return;
+    let ativo = true;
+    let criada: string | null = null;
+    fotoDeUsuarioEmCache(uuid, dtaAtualizacao)
+      .then((blob) => {
+        if (!ativo || !blob) return;
+        criada = URL.createObjectURL(blob);
+        setUrl(criada);
+      })
+      .catch(() => {});
+    return () => {
+      ativo = false;
+      if (criada) URL.revokeObjectURL(criada);
+      setUrl(null);
+    };
+  }, [uuid, temFoto, dtaAtualizacao]);
+
+  if (!url) return null;
+  return <img src={url} alt={`Foto de ${usuario.nome}`} className="size-9 shrink-0 rounded-full object-cover border border-cyan/40" />;
+}
+
+function RemoverFotoModal({ usuario, onFechar, onRemovida }: { usuario: Usuario; onFechar: () => void; onRemovida: () => void }) {
+  const [ocupado, setOcupado] = useState(false);
+  const [erro, setErro] = useState<string | null>(null);
+
+  async function remover() {
+    setOcupado(true);
+    setErro(null);
+    try {
+      await api.delete(`/usuarios/${encodeURIComponent(usuario.uuid)}/foto`);
+      onRemovida();
+    } catch (e) {
+      setErro(e instanceof ApiError ? acentuar(e.message) : "Falha ao remover a foto.");
+      setOcupado(false);
+    }
+  }
+
+  return (
+    <Modal aberto onFechar={() => !ocupado && onFechar()} titulo="Remover foto">
+      <p className="text-gray-300 text-sm mb-3 break-words">
+        Remover a foto de {usuario.nome}? Ela é apagada e deixa de aparecer (cópias em cache podem durar até 5 minutos). A pessoa pode
+        enviar outra.
+      </p>
+      {erro && <div role="alert" className="text-red-400 text-xs mb-2">{erro}</div>}
+      <div className="flex justify-end gap-2">
+        <button type="button" disabled={ocupado} onClick={onFechar} className="border border-gray-600 text-gray-300 text-xs px-4 py-2 rounded disabled:opacity-50">
+          Cancelar
+        </button>
+        <button type="button" disabled={ocupado} onClick={remover} className="bg-red-900/30 border border-red-700 text-red-400 text-xs px-4 py-2 rounded hover:bg-red-700 hover:text-white disabled:opacity-50">
+          {ocupado ? "Aguarde..." : "Remover"}
+        </button>
+      </div>
+    </Modal>
+  );
+}
+
 export function UsuariosTab({ usuarios, recarregar, mostrarMensagem }: Props) {
+  const { usuario: eu, atualizarUsuario } = useAuth();
   const [modal, setModal] = useState<EstadoModal>({ tipo: "fechado" });
   const [ordenarPor, setOrdenarPor] = useState<ColunaOrdenacao | null>(null);
   const [ordemAscendente, setOrdemAscendente] = useState(true);
@@ -133,6 +200,19 @@ export function UsuariosTab({ usuarios, recarregar, mostrarMensagem }: Props) {
       await recarregar();
     } catch (e) {
       mostrarMensagem(e instanceof ApiError ? e.message : "Falha ao remover usuário.");
+    }
+  }
+
+  async function fotoRemovida(usuario: Usuario) {
+    setModal({ tipo: "fechado" });
+    esquecerFotoDoAutor(usuario.uuid);
+    try {
+      // A propria foto tambem aparece no menu: atualiza a sessao.
+      if (usuario.uuid === eu?.uuid) atualizarUsuario(await api.get<Usuario>("/usuarios/me"));
+      await recarregar();
+      mostrarMensagem(`Foto de ${usuario.nome} removida.`, "sucesso");
+    } catch {
+      mostrarMensagem("Foto removida, mas não deu para atualizar a tela. Recarregue a página.");
     }
   }
 
@@ -224,6 +304,11 @@ export function UsuariosTab({ usuarios, recarregar, mostrarMensagem }: Props) {
               usuariosOrdenados.map((usuario) => (
                 <tr key={usuario.uuid} className="hover:bg-cyan/5 transition-colors">
                   <td className="px-4 py-3 font-mono font-bold">
+                    {usuario.temFoto && (
+                      <span className="mr-2 inline-block align-middle">
+                        <FotoUsuario usuario={usuario} />
+                      </span>
+                    )}
                     {usuario.nome}
                     {usuario.arquivado && (
                       <span className="ml-2 text-xs px-2 py-0.5 rounded-full bg-gray-500/20 text-gray-300 border border-gray-500/50">
@@ -338,6 +423,16 @@ export function UsuariosTab({ usuarios, recarregar, mostrarMensagem }: Props) {
                         </button>
                       )
                     )}{" "}
+                    {usuario.temFoto && (
+                      <>
+                        <button
+                          onClick={() => setModal({ tipo: "remover-foto", usuario })}
+                          className="bg-red-900/30 text-red-400 text-xs px-2 py-1.5 border border-red-700 hover:bg-red-700 hover:text-white transition-colors rounded"
+                        >
+                          Remover foto
+                        </button>{" "}
+                      </>
+                    )}
                     <button
                       onClick={() => removerUsuario(usuario)}
                       className="bg-red-900/30 text-red-400 text-xs px-2 py-1.5 border border-red-700 hover:bg-red-700 hover:text-white transition-colors rounded"
@@ -394,6 +489,14 @@ export function UsuariosTab({ usuarios, recarregar, mostrarMensagem }: Props) {
               mostrarMensagem(`Nenhum dia com vaga disponível pra ${modal.usuario.nome}.`);
             }
           }}
+        />
+      )}
+
+      {modal.tipo === "remover-foto" && (
+        <RemoverFotoModal
+          usuario={modal.usuario}
+          onFechar={() => setModal({ tipo: "fechado" })}
+          onRemovida={() => void fotoRemovida(modal.usuario)}
         />
       )}
 

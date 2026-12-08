@@ -1,44 +1,114 @@
-import { EstadoMensagem, Prisma, StatusTopico } from "@prisma/client";
+import { EstadoMensagem, Prisma, StatusTopico, TipoAutor } from "@prisma/client";
 import { prisma } from "../../lib/prisma";
 import { AppError } from "../../lib/appError";
 import { criarLimitador } from "../../lib/limitador";
 import { lerArquivo } from "../planejamento/armazenamento";
 import { chavesDaFoto } from "../usuarios/foto";
-import { exigirPodeEscrever, nomeParaExibicao } from "./autor";
+import { env } from "../../config/env";
+import { exigirPodeEscrever, type Autor } from "./autor";
 
 export const TOPICOS_POR_PAGINA = 20;
 export const MENSAGENS_POR_PAGINA = 50;
 const CRIACOES_POR_JANELA = 6;
 const JANELA_MS = 5 * 60 * 1000;
+// Visitante (conta aberta a qualquer pessoa com Google): limite mais apertado, por janela e por dia.
+const CRIACOES_VISITANTE_POR_JANELA = 4;
+const CRIACOES_VISITANTE_POR_DIA = 20;
+const DIA_MS = 24 * 60 * 60 * 1000;
+// Leitura publica sem sessao valida: por IP, contada a cada requisicao (inclusive 404).
+const LEITURAS_POR_MINUTO = 300;
+const JANELA_LEITURA_MS = 60 * 1000;
+// Miniaturas de autor: contador proprio e folgado (uma turma inteira atras do mesmo IP).
+const FOTOS_POR_MINUTO = 600;
+export const TOPICOS_NO_SITEMAP = 1000;
+export const NOME_VISITANTE_REMOVIDO = "Visitante removido";
+const TITULO_VISITANTE_REMOVIDO = "Tópico de visitante removido";
 
 export const TEXTO_OCULTA = "Mensagem ocultada pela moderacao.";
 export const TEXTO_REMOVIDA = "Mensagem removida.";
 
 let limitador = criarLimitador(CRIACOES_POR_JANELA, JANELA_MS);
+let limitadorVisitante = criarLimitador(CRIACOES_VISITANTE_POR_JANELA, JANELA_MS);
+let limitadorVisitanteDia = criarLimitador(CRIACOES_VISITANTE_POR_DIA, DIA_MS);
+let limitadorLeitura = criarLimitador(LEITURAS_POR_MINUTO, JANELA_LEITURA_MS);
+let limitadorFoto = criarLimitador(FOTOS_POR_MINUTO, JANELA_LEITURA_MS);
 
-/** Zera os contadores de criacao (uso em testes). */
+/** Zera os contadores de criacao e de leitura (uso em testes). */
 export function reiniciarLimitadorForum(): void {
   limitador = criarLimitador(CRIACOES_POR_JANELA, JANELA_MS);
+  limitadorVisitante = criarLimitador(CRIACOES_VISITANTE_POR_JANELA, JANELA_MS);
+  limitadorVisitanteDia = criarLimitador(CRIACOES_VISITANTE_POR_DIA, DIA_MS);
+  limitadorLeitura = criarLimitador(LEITURAS_POR_MINUTO, JANELA_LEITURA_MS);
+  limitadorFoto = criarLimitador(FOTOS_POR_MINUTO, JANELA_LEITURA_MS);
 }
 
-/** Barra (429) quem ja usou as 6 criacoes da janela, sem contar. Chave: uuid da conta. */
-export function verificarCriacao(usuarioUuid: string): void {
-  limitador.verificar(usuarioUuid);
+/**
+ * Barra (429) quem ja usou as criacoes da janela (aluno/admin: 6 a cada 5 min; visitante: 4 a cada
+ * 5 min e 20 por dia), sem contar. Chave: uuid da conta.
+ */
+export function verificarCriacao(autor: Pick<Autor, "tipo" | "id">): void {
+  if (autor.tipo === TipoAutor.VISITANTE) {
+    limitadorVisitante.verificar(autor.id);
+    limitadorVisitanteDia.verificar(autor.id);
+  } else {
+    limitador.verificar(autor.id);
+  }
 }
 
-/** Conta uma criacao valida; lanca 429 se passou de 6 na janela. */
-export function consumirCriacao(usuarioUuid: string): void {
-  limitador.consumir(usuarioUuid);
+/** Conta uma criacao valida (chamar logo depois de verificar e validar, sem await no meio). */
+export function consumirCriacao(autor: Pick<Autor, "tipo" | "id">): void {
+  if (autor.tipo === TipoAutor.VISITANTE) {
+    limitadorVisitante.consumir(autor.id);
+    limitadorVisitanteDia.consumir(autor.id);
+  } else {
+    limitador.consumir(autor.id);
+  }
+}
+
+/** Conta uma leitura publica do IP; lanca 429 a partir da 301a no minuto. */
+export function consumirLeitura(ip: string): void {
+  limitadorLeitura.consumir(ip);
+}
+
+/** Conta um pedido de miniatura do IP (separado das leituras); lanca 429 a partir do 601o no minuto. */
+export function consumirFoto(ip: string): void {
+  limitadorFoto.consumir(ip);
+}
+
+/** Quem esta lendo: nada (anonimo), conta de aluno/admin ou visitante. Define `minha` e `textoOriginal`. */
+export type Leitor = { usuarioId: string; eAdmin: boolean } | { visitanteId: string } | null;
+
+/**
+ * Quais contas tem a foto visivel para este leitor: admin ve todas; aluno ve as publicas e a propria;
+ * anonimo e visitante, so as publicas. Vale para a miniatura e para o `autorUuid`.
+ */
+function fotoVisivelPara(leitor: Leitor): Prisma.UsuarioWhereInput {
+  if (leitor === null || !("usuarioId" in leitor)) return { fotoPublica: true };
+  if (leitor.eAdmin) return {};
+  return { OR: [{ fotoPublica: true }, { uuid: leitor.usuarioId }] };
+}
+
+/** Quem altera ou apaga: so o necessario para achar "o que e seu". */
+export type Identidade = Pick<Autor, "tipo" | "id">;
+
+function ehDoAutor(m: { autorUuid: string | null; autorVisitanteUuid: string | null }, quem: Identidade): boolean {
+  return quem.tipo === TipoAutor.VISITANTE ? m.autorVisitanteUuid === quem.id : m.autorUuid === quem.id;
+}
+
+function filtroDoAutor(quem: Identidade): Prisma.ForumMensagemWhereInput {
+  return quem.tipo === TipoAutor.VISITANTE ? { autorVisitanteUuid: quem.id } : { autorUuid: quem.id };
 }
 
 export { exigirPodeEscrever };
 
-/** Entre os autores dados, so quem ainda tem conta ativa com foto aparece (para a miniatura). */
-async function autoresComFoto(uuids: Array<string | null>): Promise<Set<string>> {
+/**
+ * Entre os autores dados, so quem ainda tem conta ativa com foto visivel para o leitor aparece (para a miniatura).
+ */
+async function autoresComFoto(uuids: Array<string | null>, leitor: Leitor): Promise<Set<string>> {
   const ids = [...new Set(uuids.filter((u): u is string => u !== null))];
   if (ids.length === 0) return new Set();
   const contas = await prisma.usuario.findMany({
-    where: { uuid: { in: ids }, arquivado: false, fotoChave: { not: null } },
+    where: { AND: [{ uuid: { in: ids }, arquivado: false, fotoChave: { not: null } }, fotoVisivelPara(leitor)] },
     select: { uuid: true },
   });
   return new Set(contas.map((c) => c.uuid));
@@ -48,7 +118,7 @@ function totalPaginas(total: number, porPagina: number): number {
   return Math.max(1, Math.ceil(total / porPagina));
 }
 
-export async function listarTopicos(pagina: number) {
+export async function listarTopicos(pagina: number, leitor: Leitor) {
   const [topicos, total] = await Promise.all([
     prisma.forumTopico.findMany({
       orderBy: [{ dtaUltimaAtividade: "desc" }, { uuid: "asc" }],
@@ -70,12 +140,15 @@ export async function listarTopicos(pagina: number) {
           }),
           prisma.forumMensagem.findMany({
             where: { topicoUuid: { in: uuids }, ehPrimeira: true },
-            select: { topicoUuid: true, autorUuid: true, autorNome: true, autorAdmin: true },
+            select: { topicoUuid: true, autorUuid: true, autorNome: true, autorAdmin: true, autorTipo: true },
           }),
         ]);
   const contagem = new Map(respostas.map((r) => [r.topicoUuid, r._count._all]));
   const inicial = new Map(iniciais.map((m) => [m.topicoUuid, m]));
-  const comFoto = await autoresComFoto(iniciais.map((m) => m.autorUuid));
+  const comFoto = await autoresComFoto(
+    iniciais.filter((m) => m.autorTipo !== TipoAutor.VISITANTE).map((m) => m.autorUuid),
+    leitor,
+  );
   return {
     itens: topicos.map((t) => {
       const m = inicial.get(t.uuid);
@@ -83,8 +156,8 @@ export async function listarTopicos(pagina: number) {
         uuid: t.uuid,
         titulo: t.titulo,
         status: t.status,
-        autor: { nome: m?.autorNome ?? "", admin: m?.autorAdmin ?? false },
-        autorUuid: m?.autorUuid && comFoto.has(m.autorUuid) ? m.autorUuid : null,
+        autor: { nome: m?.autorNome ?? "", admin: m?.autorAdmin ?? false, tipo: m?.autorTipo ?? TipoAutor.ALUNO },
+        autorUuid: m?.autorUuid && m.autorTipo !== TipoAutor.VISITANTE && comFoto.has(m.autorUuid) ? m.autorUuid : null,
         respostas: contagem.get(t.uuid) ?? 0,
         dtaCriacao: t.dtaCriacao,
         dtaUltimaAtividade: t.dtaUltimaAtividade,
@@ -95,7 +168,7 @@ export async function listarTopicos(pagina: number) {
   };
 }
 
-export async function obterTopico(uuid: string, pagina: number, leitor: { id: string; eAdmin: boolean }) {
+export async function obterTopico(uuid: string, pagina: number, leitor: Leitor) {
   const topico = await prisma.forumTopico.findUnique({ where: { uuid } });
   if (!topico) throw new AppError(404, "Topico nao encontrado.");
   const [mensagens, total] = await Promise.all([
@@ -107,25 +180,28 @@ export async function obterTopico(uuid: string, pagina: number, leitor: { id: st
     }),
     prisma.forumMensagem.count({ where: { topicoUuid: uuid } }),
   ]);
-  const comFoto = await autoresComFoto(mensagens.map((m) => m.autorUuid));
+  const comFoto = await autoresComFoto(
+    mensagens.filter((m) => m.autorTipo !== TipoAutor.VISITANTE).map((m) => m.autorUuid),
+    leitor,
+  );
   return {
     topico: { uuid: topico.uuid, titulo: topico.titulo, status: topico.status, dtaCriacao: topico.dtaCriacao },
     // Montado campo a campo: autor_rgm e outras colunas nunca saem daqui.
     mensagens: mensagens.map((m) => {
       const item: {
         uuid: string;
-        autor: { nome: string; admin: boolean };
+        autor: { nome: string; admin: boolean; tipo: TipoAutor };
         autorUuid: string | null;
         texto: string;
         estado: EstadoMensagem;
         editada: boolean;
-        minha: boolean;
+        minha?: boolean;
         dtaCriacao: Date;
         textoOriginal?: string;
       } = {
         uuid: m.uuid,
-        autor: { nome: m.autorNome, admin: m.autorAdmin },
-        autorUuid: m.autorUuid && comFoto.has(m.autorUuid) ? m.autorUuid : null,
+        autor: { nome: m.autorNome, admin: m.autorAdmin, tipo: m.autorTipo },
+        autorUuid: m.autorUuid && m.autorTipo !== TipoAutor.VISITANTE && comFoto.has(m.autorUuid) ? m.autorUuid : null,
         texto:
           m.estado === EstadoMensagem.OCULTA
             ? TEXTO_OCULTA
@@ -134,10 +210,16 @@ export async function obterTopico(uuid: string, pagina: number, leitor: { id: st
               : m.texto,
         estado: m.estado,
         editada: m.dtaEdicao !== null,
-        minha: m.autorUuid !== null && m.autorUuid === leitor.id,
         dtaCriacao: m.dtaCriacao,
       };
-      if (leitor.eAdmin && m.estado === EstadoMensagem.OCULTA) item.textoOriginal = m.texto;
+      // Anonimo nao recebe `minha` nem `textoOriginal`.
+      if (leitor !== null) {
+        item.minha =
+          "visitanteId" in leitor
+            ? m.autorVisitanteUuid !== null && m.autorVisitanteUuid === leitor.visitanteId
+            : m.autorUuid !== null && m.autorUuid === leitor.usuarioId;
+        if (!("visitanteId" in leitor) && leitor.eAdmin && m.estado === EstadoMensagem.OCULTA) item.textoOriginal = m.texto;
+      }
       return item;
     }),
     pagina,
@@ -145,30 +227,47 @@ export async function obterTopico(uuid: string, pagina: number, leitor: { id: st
   };
 }
 
-type Autor = Awaited<ReturnType<typeof exigirPodeEscrever>>;
-
 function dadosDoAutor(autor: Autor) {
+  const visitante = autor.tipo === TipoAutor.VISITANTE;
   return {
-    autorUuid: autor.id,
+    autorUuid: visitante ? null : autor.id,
+    autorVisitanteUuid: visitante ? autor.id : null,
     autorRgm: autor.rgm,
-    autorNome: nomeParaExibicao(autor.nome),
+    autorNome: autor.nome,
     autorAdmin: autor.eAdmin,
+    autorTipo: autor.tipo,
   };
 }
 
+/**
+ * Visitante escrevendo: trava (FOR KEY SHARE) a linha da conta durante a transacao. Apagar a conta pega
+ * FOR UPDATE nessa mesma linha antes de qualquer outra, entao ou a escrita termina antes (e a exclusao a
+ * ve e apaga o texto) ou espera e leva 401 depois, nunca fica texto de conta ja apagada. Sempre primeiro
+ * a conta, depois o topico: mesma ordem da exclusao, sem impasse.
+ */
+async function travarVisitante(tx: Prisma.TransactionClient, autor: Autor): Promise<void> {
+  if (autor.tipo !== TipoAutor.VISITANTE) return;
+  const linhas = await tx.$queryRaw<Array<{ uuid: string }>>`SELECT uuid FROM visitante WHERE uuid = ${autor.id} AND email <> '' FOR KEY SHARE`;
+  if (linhas.length === 0) throw new AppError(401, "Token de autenticacao invalido ou expirado.");
+}
+
 export async function criarTopico(autor: Autor, titulo: string, texto: string): Promise<string> {
-  const topico = await prisma.forumTopico.create({
-    data: {
-      titulo,
-      mensagens: { create: { ...dadosDoAutor(autor), texto, ehPrimeira: true } },
-    },
-    select: { uuid: true },
+  return prisma.$transaction(async (tx) => {
+    await travarVisitante(tx, autor);
+    const topico = await tx.forumTopico.create({
+      data: {
+        titulo,
+        mensagens: { create: { ...dadosDoAutor(autor), texto, ehPrimeira: true } },
+      },
+      select: { uuid: true },
+    });
+    return topico.uuid;
   });
-  return topico.uuid;
 }
 
 export async function responder(autor: Autor, topicoUuid: string, texto: string): Promise<string> {
   return prisma.$transaction(async (tx) => {
+    await travarVisitante(tx, autor);
     // O UPDATE trava a linha do topico: uma exclusao simultanea espera, sem mensagem orfa.
     const atualizado = await tx.forumTopico.updateMany({
       where: { uuid: topicoUuid, status: StatusTopico.ABERTO },
@@ -191,20 +290,20 @@ export async function responder(autor: Autor, topicoUuid: string, texto: string)
  * Mensagem do autor, ainda visivel. 404 se nao existe, 403 se e de outra pessoa,
  * 409 se ja foi oculta ou removida.
  */
-async function mensagemDoAutor(tx: Prisma.TransactionClient, uuid: string, usuarioUuid: string) {
+async function mensagemDoAutor(tx: Prisma.TransactionClient, uuid: string, quem: Identidade) {
   const m = await tx.forumMensagem.findUnique({ where: { uuid } });
   if (!m) throw new AppError(404, "Mensagem nao encontrada.");
-  if (m.autorUuid !== usuarioUuid) throw new AppError(403, "Voce so pode alterar as suas mensagens.");
+  if (!ehDoAutor(m, quem)) throw new AppError(403, "Voce so pode alterar as suas mensagens.");
   if (m.estado !== EstadoMensagem.VISIVEL) throw new AppError(409, "Esta mensagem nao pode mais ser alterada.");
   return m;
 }
 
 export async function editarMensagem(autor: Autor, uuid: string, texto: string): Promise<void> {
   await prisma.$transaction(async (tx) => {
-    await mensagemDoAutor(tx, uuid, autor.id);
+    await mensagemDoAutor(tx, uuid, autor);
     // Condicional: uma exclusao ou ocultacao simultanea faz o UPDATE nao achar a linha (409).
     const { count } = await tx.forumMensagem.updateMany({
-      where: { uuid, autorUuid: autor.id, estado: EstadoMensagem.VISIVEL },
+      where: { uuid, ...filtroDoAutor(autor), estado: EstadoMensagem.VISIVEL },
       data: { texto, dtaEdicao: new Date() },
     });
     if (count === 0) throw new AppError(409, "Esta mensagem nao pode mais ser alterada.");
@@ -222,7 +321,7 @@ export async function editarMensagem(autor: Autor, uuid: string, texto: string):
  * desbloqueada: apagar o que e seu e sempre possivel.
  * Admin: qualquer mensagem VISIVEL ou OCULTA; ja REMOVIDA e no-op (204); inexistente 404.
  */
-async function removerMensagem(uuid: string, quem: { autorId: string } | { admin: true }): Promise<void> {
+async function removerMensagem(uuid: string, quem: { autor: Identidade } | { admin: true }): Promise<void> {
   await prisma.$transaction(async (tx) => {
     const previa = await tx.forumMensagem.findUnique({ where: { uuid }, select: { topicoUuid: true, ehPrimeira: true } });
     if (!previa) throw new AppError(404, "Mensagem nao encontrada.");
@@ -231,8 +330,8 @@ async function removerMensagem(uuid: string, quem: { autorId: string } | { admin
     }
     const m = await tx.forumMensagem.findUnique({ where: { uuid } });
     if (!m) throw new AppError(404, "Mensagem nao encontrada.");
-    if ("autorId" in quem) {
-      if (m.autorUuid !== quem.autorId) throw new AppError(403, "Voce so pode alterar as suas mensagens.");
+    if ("autor" in quem) {
+      if (!ehDoAutor(m, quem.autor)) throw new AppError(403, "Voce so pode alterar as suas mensagens.");
       if (m.estado !== EstadoMensagem.VISIVEL) throw new AppError(409, "Esta mensagem nao pode mais ser alterada.");
     } else if (m.estado === EstadoMensagem.REMOVIDA) {
       return;
@@ -246,20 +345,20 @@ async function removerMensagem(uuid: string, quem: { autorId: string } | { admin
     }
     const { count } = await tx.forumMensagem.updateMany({
       where:
-        "autorId" in quem
-          ? { uuid, autorUuid: quem.autorId, estado: EstadoMensagem.VISIVEL }
+        "autor" in quem
+          ? { uuid, ...filtroDoAutor(quem.autor), estado: EstadoMensagem.VISIVEL }
           : { uuid, estado: { in: [EstadoMensagem.VISIVEL, EstadoMensagem.OCULTA] } },
       data: { estado: EstadoMensagem.REMOVIDA, texto: "" },
     });
     if (count === 0) {
-      if ("autorId" in quem) throw new AppError(409, "Esta mensagem nao pode mais ser alterada.");
+      if ("autor" in quem) throw new AppError(409, "Esta mensagem nao pode mais ser alterada.");
       return; // admin: outra remocao concorrente ja fez o servico
     }
     await tx.forumDenuncia.updateMany({ where: { mensagemUuid: uuid, resolvida: false }, data: { resolvida: true } });
   });
 }
 
-export const apagarMensagem = (autorId: string, uuid: string) => removerMensagem(uuid, { autorId });
+export const apagarMensagem = (autor: Identidade, uuid: string) => removerMensagem(uuid, { autor });
 export const removerMensagemComoAdmin = (uuid: string) => removerMensagem(uuid, { admin: true });
 
 /**
@@ -268,9 +367,12 @@ export const removerMensagemComoAdmin = (uuid: string) => removerMensagem(uuid, 
  * senao uma mensagem "mantida" nunca mais poderia voltar a fila.
  */
 export async function denunciarMensagem(autor: Autor, uuid: string): Promise<void> {
-  const m = await prisma.forumMensagem.findUnique({ where: { uuid }, select: { autorUuid: true, estado: true } });
+  const m = await prisma.forumMensagem.findUnique({
+    where: { uuid },
+    select: { autorUuid: true, autorVisitanteUuid: true, estado: true },
+  });
   if (!m) throw new AppError(404, "Mensagem nao encontrada.");
-  if (m.autorUuid === autor.id) throw new AppError(400, "Voce nao pode denunciar a propria mensagem.");
+  if (ehDoAutor(m, autor)) throw new AppError(400, "Voce nao pode denunciar a propria mensagem.");
   if (m.estado !== EstadoMensagem.VISIVEL) return;
   try {
     await prisma.forumDenuncia.create({ data: { mensagemUuid: uuid, denuncianteUuid: autor.id } });
@@ -290,11 +392,14 @@ export async function denunciarMensagem(autor: Autor, uuid: string): Promise<voi
   }
 }
 
-/** Miniatura de um autor (so a mini, nunca a foto grande): so conta existente, ativa e com foto; tudo mais e o mesmo 404. */
-export async function lerFotoDoAutor(uuid: string): Promise<Buffer> {
+/**
+ * Miniatura de um autor (so a mini, nunca a foto grande): conta existente, ativa, com foto, e com a foto
+ * publica OU pedida pelo dono ou por um admin; tudo mais e o mesmo 404.
+ */
+export async function lerFotoDoAutor(uuid: string, leitor: Leitor): Promise<Buffer> {
   const naoEncontrada = () => new AppError(404, "Foto nao encontrada.");
   const conta = await prisma.usuario.findFirst({
-    where: { uuid, arquivado: false, fotoChave: { not: null } },
+    where: { AND: [{ uuid, arquivado: false, fotoChave: { not: null } }, fotoVisivelPara(leitor)] },
     select: { fotoChave: true },
   });
   if (!conta?.fotoChave) throw naoEncontrada();
@@ -324,13 +429,14 @@ export async function listarDenuncias() {
       titulo: string;
       autor_nome: string;
       autor_admin: boolean;
+      autor_tipo: TipoAutor;
       texto: string;
       estado: EstadoMensagem;
       n: bigint;
       primeira: Date;
     }>
   >`
-    SELECT m.uuid AS mensagem_uuid, m.topico_uuid, t.titulo, m.autor_nome, m.autor_admin, m.texto, m.estado,
+    SELECT m.uuid AS mensagem_uuid, m.topico_uuid, t.titulo, m.autor_nome, m.autor_admin, m.autor_tipo, m.texto, m.estado,
            count(*) AS n, min(d.dta_criacao) AS primeira
     FROM forum_denuncia d
     JOIN forum_mensagem m ON m.uuid = d.mensagem_uuid
@@ -342,7 +448,7 @@ export async function listarDenuncias() {
     mensagemUuid: l.mensagem_uuid,
     topicoUuid: l.topico_uuid,
     topicoTitulo: l.titulo,
-    autor: { nome: l.autor_nome, admin: l.autor_admin },
+    autor: { nome: l.autor_nome, admin: l.autor_admin, tipo: l.autor_tipo },
     texto: l.texto,
     estado: l.estado,
     denuncias: Number(l.n),
@@ -420,13 +526,125 @@ export async function bloquearRgm(rgm: string, adminUuid: string): Promise<{ con
   return { contaExiste: conta !== null };
 }
 
-/** Bloqueia o autor de uma mensagem pelo RGM guardado nela (nunca devolvido). Funciona mesmo com a conta excluida. */
+/**
+ * Bloqueia o autor de uma mensagem: aluno pelo RGM guardado nela (nunca devolvido, funciona mesmo com a
+ * conta excluida); visitante pela propria conta (coluna `bloqueado`). Admin e recusado (400).
+ */
 export async function bloquearAutorDaMensagem(uuid: string, adminUuid: string): Promise<void> {
-  const m = await prisma.forumMensagem.findUnique({ where: { uuid }, select: { autorRgm: true } });
+  const m = await prisma.forumMensagem.findUnique({
+    where: { uuid },
+    select: { autorRgm: true, autorTipo: true, autorVisitanteUuid: true },
+  });
   if (!m) throw new AppError(404, "Mensagem nao encontrada.");
+  if (m.autorTipo === TipoAutor.VISITANTE) {
+    // Conta apagada: a mensagem ja esta anonima e nao ha quem bloquear.
+    if (!m.autorVisitanteUuid) throw new AppError(409, "O autor desta mensagem nao existe mais.");
+    const { count } = await prisma.visitante.updateMany({ where: { uuid: m.autorVisitanteUuid }, data: { bloqueado: true } });
+    if (count === 0) throw new AppError(409, "O autor desta mensagem nao existe mais.");
+    return;
+  }
+  if (!m.autorRgm) throw new AppError(409, "Esta mensagem nao tem RGM para bloquear.");
   await bloquearRgm(m.autorRgm, adminUuid);
 }
 
 export async function desbloquearRgm(rgm: string): Promise<void> {
   await prisma.forumBloqueio.deleteMany({ where: { rgm } });
+}
+
+// ---------------------------------------------------------------------------
+// Conta de visitante apagada (pela propria pessoa ou pelo admin)
+// ---------------------------------------------------------------------------
+
+/**
+ * Apaga tudo o que o visitante deixou no forum e a propria conta, DENTRO da transacao dada:
+ *  1. trava a linha da conta (FOR UPDATE): escritas em andamento terminam antes e as novas esperam e
+ *     levam 401 (ver `travarVisitante`);
+ *  2. trava, em ordem fixa, os topicos onde ele escreveu (o mesmo bloqueio de linha do topico que
+ *     `responder` e a remocao de mensagem usam): respostas de terceiros ou entram antes (e o topico
+ *     fica) ou esperam e levam 404 se o topico for excluido;
+ *  3. exclui os topicos que ficariam sem nenhuma outra mensagem;
+ *  4. nas demais mensagens: texto apagado, estado REMOVIDA, autor "Visitante removido", sem vinculo
+ *     com a conta; resolve as denuncias dessas mensagens;
+ *  5. remove a conta. Com `manterBloqueio` (a propria pessoa apagando) e a conta bloqueada, a linha fica
+ *     so com google_sub e o bloqueio (e-mail vazio), para o mesmo Google nao voltar desbloqueado.
+ * Nos topicos que ele criou e que ficam, o titulo (escrito por ele) tambem e substituido.
+ * Devolve false se a conta ja nao existe (nada a fazer).
+ */
+export async function apagarRastrosDoVisitante(
+  tx: Prisma.TransactionClient,
+  visitanteUuid: string,
+  { manterBloqueio }: { manterBloqueio: boolean },
+): Promise<boolean> {
+  const conta = await tx.$queryRaw<Array<{ bloqueado: boolean }>>`SELECT bloqueado FROM visitante WHERE uuid = ${visitanteUuid} FOR UPDATE`;
+  if (conta.length === 0) return false;
+
+  const travados = await tx.$queryRaw<Array<{ uuid: string }>>`
+    SELECT t.uuid FROM forum_topico t
+    WHERE t.uuid IN (SELECT m.topico_uuid FROM forum_mensagem m WHERE m.autor_visitante_uuid = ${visitanteUuid})
+    ORDER BY t.uuid
+    FOR UPDATE`;
+  const topicos = travados.map((t) => t.uuid);
+
+  if (topicos.length > 0) {
+    const comOutros = await tx.forumMensagem.groupBy({
+      by: ["topicoUuid"],
+      where: {
+        topicoUuid: { in: topicos },
+        OR: [{ autorVisitanteUuid: null }, { autorVisitanteUuid: { not: visitanteUuid } }],
+      },
+    });
+    const mantidos = new Set(comOutros.map((g) => g.topicoUuid));
+    // Mensagens e denuncias dos topicos excluidos saem em cascata.
+    await tx.forumTopico.deleteMany({ where: { uuid: { in: topicos.filter((t) => !mantidos.has(t)) } } });
+  }
+
+  await tx.forumTopico.updateMany({
+    where: { mensagens: { some: { autorVisitanteUuid: visitanteUuid, ehPrimeira: true } } },
+    data: { titulo: TITULO_VISITANTE_REMOVIDO },
+  });
+
+  const restantes = await tx.forumMensagem.findMany({ where: { autorVisitanteUuid: visitanteUuid }, select: { uuid: true } });
+  if (restantes.length > 0) {
+    const ids = restantes.map((m) => m.uuid);
+    await tx.forumMensagem.updateMany({
+      where: { uuid: { in: ids } },
+      data: { estado: EstadoMensagem.REMOVIDA, texto: "", autorNome: NOME_VISITANTE_REMOVIDO, autorVisitanteUuid: null },
+    });
+    await tx.forumDenuncia.updateMany({ where: { mensagemUuid: { in: ids }, resolvida: false }, data: { resolvida: true } });
+  }
+  if (manterBloqueio && conta[0].bloqueado) {
+    await tx.visitante.update({ where: { uuid: visitanteUuid }, data: { email: "", nome: NOME_VISITANTE_REMOVIDO } });
+  } else {
+    await tx.visitante.deleteMany({ where: { uuid: visitanteUuid } });
+  }
+  return true;
+}
+
+// ---------------------------------------------------------------------------
+// Sitemap (publico)
+// ---------------------------------------------------------------------------
+function escaparXml(texto: string): string {
+  return texto
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&apos;");
+}
+
+/** A pagina /forum e ate 1.000 topicos mais recentes: so a URL e a data da ultima atividade, nenhum dado pessoal. */
+export async function montarSitemap(): Promise<string> {
+  const topicos = await prisma.forumTopico.findMany({
+    orderBy: [{ dtaUltimaAtividade: "desc" }, { uuid: "asc" }],
+    take: TOPICOS_NO_SITEMAP,
+    select: { uuid: true, dtaUltimaAtividade: true },
+  });
+  const urls = [
+    `  <url>\n    <loc>${escaparXml(`${env.frontendUrl}/forum`)}</loc>\n  </url>`,
+    ...topicos.map(
+      (t) =>
+        `  <url>\n    <loc>${escaparXml(`${env.frontendUrl}/forum/${t.uuid}`)}</loc>\n    <lastmod>${t.dtaUltimaAtividade.toISOString()}</lastmod>\n  </url>`,
+    ),
+  ];
+  return `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls.join("\n")}\n</urlset>\n`;
 }

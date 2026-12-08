@@ -5,6 +5,7 @@ export const LIMITE_TITULO = 150;
 export const LIMITE_TEXTO = 5000;
 
 export const AVISO_ARQUIVADA = "Sua conta está arquivada: você pode ler, mas não escrever.";
+export const AVISO_SENHA_PADRAO = "Troque a senha padrão para participar.";
 
 export const REGRAS_DO_FORUM: string[] = [
   "Respeite as outras pessoas: nada de ofensas, ameaças ou deboche.",
@@ -14,7 +15,27 @@ export const REGRAS_DO_FORUM: string[] = [
 ];
 
 export function mensagemDoErro(e: unknown, padrao: string): string {
-  return e instanceof ApiError ? acentuar(e.message) : padrao;
+  if (!(e instanceof ApiError)) return padrao;
+  if (e.status === 401) return "Sua sessão terminou. Entre de novo para continuar.";
+  return acentuar(e.message);
+}
+
+/** Carregar o forum: sem sessao, o servidor aceita 300 leituras por minuto por endereco de rede. */
+export function mensagemDeLeitura(e: unknown, padrao: string): string {
+  if (e instanceof ApiError && e.status === 429) {
+    return "Muitas consultas ao fórum em pouco tempo. Aguarde um minuto e tente de novo.";
+  }
+  return mensagemDoErro(e, padrao);
+}
+
+/** Criar topico ou responder: cada tipo de conta tem o seu limite. */
+export function mensagemDePublicacao(e: unknown, padrao: string, visitante: boolean): string {
+  if (e instanceof ApiError && e.status === 429) {
+    return visitante
+      ? "Você chegou ao limite de publicações de visitante (4 a cada 5 minutos e 20 por dia). Aguarde e tente de novo."
+      : "Você publicou muitas mensagens em pouco tempo (limite de 6 a cada 5 minutos). Aguarde e tente de novo.";
+  }
+  return mensagemDoErro(e, padrao);
 }
 
 /** Aceite das regras guardado por usuario; falha de armazenamento nunca quebra a tela. */

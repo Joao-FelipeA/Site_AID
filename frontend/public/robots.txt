@@ -1,0 +1,11 @@
+User-agent: *
+Allow: /forum
+Disallow: /admin
+Disallow: /dashboard
+Disallow: /perfil
+Disallow: /minha-conta
+Disallow: /planejamento
+Disallow: /chamada
+Disallow: /presenca-confirmar
+
+Sitemap: https://site-aid.vercel.app/sitemap.xml

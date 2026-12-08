@@ -20,6 +20,7 @@ usuariosRouter.put(
 );
 usuariosRouter.get("/me/foto", asyncHandler(usuariosController.obterFoto));
 usuariosRouter.delete("/me/foto", asyncHandler(usuariosController.removerFoto));
+usuariosRouter.put("/me/foto-publica", asyncHandler(usuariosController.definirFotoPublica));
 usuariosRouter.put("/me/senha", asyncHandler(usuariosController.alterarSenha));
 
 usuariosRouter.get("/", exigirAdmin, asyncHandler(usuariosController.listar));
@@ -27,6 +28,9 @@ usuariosRouter.get("/", exigirAdmin, asyncHandler(usuariosController.listar));
 usuariosRouter.get("/encerrar-turma", exigirAdmin, asyncHandler(usuariosController.previaEncerrarTurma));
 usuariosRouter.post("/encerrar-turma", exigirAdmin, asyncHandler(usuariosController.encerrarTurma));
 usuariosRouter.get("/:uuid", exigirAdmin, asyncHandler(usuariosController.obterPorId));
+// Depois de "/me/foto": "me" nunca e lido como uuid.
+usuariosRouter.get("/:uuid/foto", exigirAdmin, asyncHandler(usuariosController.obterFotoDeUsuario));
+usuariosRouter.delete("/:uuid/foto", exigirAdmin, asyncHandler(usuariosController.removerFotoDeUsuario));
 usuariosRouter.post("/", exigirAdmin, asyncHandler(usuariosController.criar));
 usuariosRouter.put("/:uuid", exigirAdmin, asyncHandler(usuariosController.atualizar));
 usuariosRouter.delete("/:uuid", exigirAdmin, asyncHandler(usuariosController.remover));

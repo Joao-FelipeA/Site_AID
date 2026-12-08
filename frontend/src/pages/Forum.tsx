@@ -5,24 +5,43 @@ import { CabecalhoPagina } from "../components/CabecalhoPagina";
 import { Banner } from "../components/Banner";
 import { Modal } from "../components/Modal";
 import AvatarAutor from "../components/AvatarAutor";
-import { BOTAO_CIANO, BOTAO_NEUTRO, CAMPO, ConviteLogin, Contador, NomeAutor, Paginacao, RegrasModal } from "../components/ForumPecas";
+import { BOTAO_CIANO, BOTAO_NEUTRO, CAMPO, ConviteEscrever, Contador, NomeAutor, Paginacao, RegrasModal } from "../components/ForumPecas";
 import { api, ApiError } from "../lib/api";
 import { useAuth } from "../lib/auth";
 import { errosPorCampo } from "../lib/erros";
-import { aceitarRegras, atividadeRelativa, AVISO_ARQUIVADA, LIMITE_TEXTO, LIMITE_TITULO, mensagemDoErro, regrasAceitas } from "../lib/forum";
+import { useMetadados } from "../lib/useMetadados";
+import {
+  aceitarRegras,
+  atividadeRelativa,
+  AVISO_ARQUIVADA,
+  AVISO_SENHA_PADRAO,
+  LIMITE_TEXTO,
+  LIMITE_TITULO,
+  mensagemDeLeitura,
+  mensagemDePublicacao,
+  regrasAceitas,
+} from "../lib/forum";
 import type { ForumListaTopicos } from "../lib/types";
 
 export function Forum() {
-  const { usuario } = useAuth();
+  useMetadados("Fórum | Projeto AID", "Fórum do Projeto AID (Apoio à Inclusão Digital): conversas abertas para leitura.");
   return (
     <Layout publica largura="max-w-3xl">
-      <CabecalhoPagina titulo="Fórum" descricao="Conversas entre quem participa do Projeto AID." />
-      {usuario ? <ListaTopicos arquivada={usuario.arquivado} /> : <ConviteLogin />}
+      <CabecalhoPagina titulo="Fórum" descricao="Conversas sobre o Projeto AID. Qualquer pessoa pode ler." />
+      <ListaTopicos />
     </Layout>
   );
 }
 
-function ListaTopicos({ arquivada }: { arquivada: boolean }) {
+function ListaTopicos() {
+  const { usuario, visitante } = useAuth();
+  const arquivada = Boolean(usuario?.arquivado);
+  // O servidor recusa qualquer escrita de quem ainda esta com a senha padrao.
+  const senhaPadrao = Boolean(usuario && !usuario.senhaAlterada);
+  // Entrar ou sair recarrega a lista: o que o servidor devolve depende de quem pede.
+  const quem = usuario?.uuid ?? visitante?.uuid ?? "";
+  const [convite, setConvite] = useState(false);
+  const [recarga, setRecarga] = useState(0);
   const [params, setParams] = useSearchParams();
   const pedida = Number(params.get("pagina"));
   const pagina = Number.isInteger(pedida) && pedida >= 1 ? pedida : 1;
@@ -41,25 +60,31 @@ function ListaTopicos({ arquivada }: { arquivada: boolean }) {
     api
       .get<ForumListaTopicos>(`/forum/topicos?pagina=${pagina}`)
       .then((d) => ativo && setDados(d))
-      .catch((e) => ativo && setErro(mensagemDoErro(e, "Não foi possível carregar o fórum.")))
+      .catch((e) => ativo && setErro(mensagemDeLeitura(e, "Não foi possível carregar o fórum.")))
       .finally(() => ativo && setCarregando(false));
     return () => {
       ativo = false;
     };
-  }, [pagina]);
+  }, [pagina, quem, recarga]);
 
   const alemDoFim = dados !== null && dados.itens.length === 0 && dados.totalPaginas >= 1 && pagina > dados.totalPaginas;
 
   return (
     <div className="flex flex-col gap-4 mb-10">
       {arquivada && <p className="cartao p-3 text-sm text-gray-300">{AVISO_ARQUIVADA}</p>}
+      {senhaPadrao && <p className="cartao p-3 text-sm text-gray-300">{AVISO_SENHA_PADRAO}</p>}
       {bloqueioMsg && <Banner texto={bloqueioMsg} />}
       <div className="flex justify-end">
-        <button type="button" className={BOTAO_CIANO} disabled={arquivada} onClick={() => setNovoAberto(true)}>
+        <button type="button" className={BOTAO_CIANO} disabled={arquivada || senhaPadrao} onClick={() => (quem ? setNovoAberto(true) : setConvite(true))}>
           Novo tópico
         </button>
       </div>
       <Banner texto={erro} />
+      {erro && (
+        <button type="button" className={`${BOTAO_NEUTRO} self-start`} disabled={carregando} onClick={() => setRecarga((n) => n + 1)}>
+          Tentar novamente
+        </button>
+      )}
 
       {carregando && !dados && (
         <p className="text-gray-400" role="status">
@@ -116,14 +141,29 @@ function ListaTopicos({ arquivada }: { arquivada: boolean }) {
 
       {dados && !alemDoFim && <Paginacao pagina={dados.pagina} totalPaginas={dados.totalPaginas} onIr={ir} desabilitado={carregando} />}
 
-      <NovoTopicoModal aberto={novoAberto} onFechar={() => setNovoAberto(false)} onBloqueado={setBloqueioMsg} />
+      <NovoTopicoModal
+        aberto={novoAberto}
+        onFechar={() => setNovoAberto(false)}
+        onBloqueado={setBloqueioMsg}
+        onSemSessao={() => setConvite(true)}
+      />
+      <ConviteEscrever aberto={convite} onFechar={() => setConvite(false)} />
     </div>
   );
 }
 
-function NovoTopicoModal({ aberto, onFechar, onBloqueado }: { aberto: boolean; onFechar: () => void; onBloqueado: (m: string) => void }) {
+interface NovoTopicoProps {
+  aberto: boolean;
+  onFechar: () => void;
+  onBloqueado: (m: string) => void;
+  /** A sessao acabou com o formulario aberto: o rascunho fica e o convite aparece. */
+  onSemSessao: () => void;
+}
+
+function NovoTopicoModal({ aberto, onFechar, onBloqueado, onSemSessao }: NovoTopicoProps) {
   const navigate = useNavigate();
-  const { usuario } = useAuth();
+  const { usuario, visitante } = useAuth();
+  const quem = usuario?.uuid ?? visitante?.uuid ?? "";
   const [regras, setRegras] = useState(false);
   const [titulo, setTitulo] = useState("");
   const [texto, setTexto] = useState("");
@@ -138,7 +178,8 @@ function NovoTopicoModal({ aberto, onFechar, onBloqueado }: { aberto: boolean; o
   function aoSubmeter(e: FormEvent) {
     e.preventDefault();
     if (enviando) return;
-    if (!regrasAceitas(usuario?.uuid ?? "")) setRegras(true);
+    if (!quem) onSemSessao();
+    else if (!regrasAceitas(quem)) setRegras(true);
     else void enviar();
   }
 
@@ -154,7 +195,7 @@ function NovoTopicoModal({ aberto, onFechar, onBloqueado }: { aberto: boolean; o
       onFechar();
       navigate(`/forum/${uuid}`);
     } catch (err) {
-      const msg = mensagemDoErro(err, "Não foi possível criar o tópico.");
+      const msg = mensagemDePublicacao(err, "Não foi possível criar o tópico.", Boolean(visitante));
       setCampos(errosPorCampo(err));
       setErro(msg);
       if (err instanceof ApiError && err.status === 403) onBloqueado(msg);
@@ -169,7 +210,7 @@ function NovoTopicoModal({ aberto, onFechar, onBloqueado }: { aberto: boolean; o
       aberto={aberto && regras}
       onFechar={() => setRegras(false)}
       onAceitar={() => {
-        aceitarRegras(usuario?.uuid ?? "");
+        aceitarRegras(quem);
         setRegras(false);
         void enviar();
       }}

@@ -157,11 +157,15 @@ menu): trocar ou remover a foto e editar telefone, e-mail, curso e periodo
 e na barra do topo.
 
 - Rotas: `GET /usuarios/me/foto?tamanho=mini|perfil`, `PUT /usuarios/me/foto`,
-  `DELETE /usuarios/me/foto` e `PUT /usuarios/me` (dados de contato).
+  `DELETE /usuarios/me/foto`, `PUT /usuarios/me/foto-publica` e `PUT /usuarios/me`
+  (dados de contato e nome no forum).
 - Limites: PNG, JPG ou WebP de ate 5 MB. O servidor reencoda a imagem em WebP
   quadrado (96 px para a miniatura e 512 px para a pagina) e descarta o
   original e os metadados.
-- Privacidade: por enquanto so o proprio usuario ve a sua foto.
+- Privacidade: so o proprio usuario e os administradores veem a foto, a menos que ele
+  marque **Mostrar minha foto no forum e para o publico** (pede confirmacao; trocar a
+  foto desliga a opcao; desligar pode levar ate 5 minutos por causa do cache).
+- Admin: a lista de usuarios mostra a miniatura de quem tem foto e a acao **Remover foto**.
 - Depende do pacote `sharp` no backend (processamento da imagem).
 - A foto e apagada quando o usuario e arquivado e quando e excluido.
 
@@ -207,10 +211,12 @@ contato."): nao revela se o RGM ja existe.
 Espaco de conversa entre quem participa do projeto: `/forum` (lista de topicos) e
 `/forum/:uuid` (mensagens). Item **Forum** no topo do site e no menu lateral.
 
-- **Quem le e quem escreve:** so quem esta logado le (visitante ve apenas um convite
-  para entrar, sem nenhuma chamada ao forum). Escreve quem tem conta ativa e RGM nao
-  bloqueado (administradores ignoram bloqueios); conta arquivada ou bloqueada continua
-  lendo e pode apagar as proprias mensagens, mas nao editar nem denunciar.
+- **Quem le e quem escreve:** qualquer pessoa le, sem login; o convite para entrar
+  (RGM ou Google) so aparece quando alguem sem sessao tenta escrever. Escreve o aluno
+  com conta ativa e RGM nao bloqueado (administradores ignoram bloqueios) e o visitante
+  nao bloqueado; conta arquivada ou bloqueada continua lendo e pode apagar as proprias
+  mensagens, mas nao editar nem denunciar. Cada mensagem mostra o selo Aluno, Admin ou
+  Visitante.
 - **O que se pode fazer:** criar topico, responder, editar e apagar as proprias
   mensagens (inclusive em topico fechado) e denunciar as dos outros. Apagar a
   mensagem inicial de um topico com respostas deixa "Mensagem removida."; sem
@@ -222,17 +228,57 @@ Espaco de conversa entre quem participa do projeto: `/forum` (lista de topicos) 
   novo depois de o admin resolver, a denuncia volta para a fila. No proprio topico o admin tambem pode Ocultar, Remover (apaga o texto
   para sempre) e Bloquear autor, e Restaurar o que foi ocultado. Mensagem ocultada aparece como "Mensagem ocultada pela
   moderacao" e so admins veem o original.
-- **Privacidade:** o forum mostra so o nome no formato "Maria S." e a miniatura da foto
-  (se houver; o forum nunca serve a foto grande); RGM, telefone, e-mail, curso e periodo nunca saem.
+- **Privacidade:** o forum mostra o "Nome no forum" escolhido em Meu perfil (ou "Maria S.";
+  vale para mensagens novas) e a miniatura da foto so se a pessoa a tornou publica (o forum
+  nunca serve a foto grande); RGM, telefone, e-mail, curso e periodo nunca saem.
+- **Visitantes (admin):** na aba Forum, lista com apelido, e-mail (so admins veem), data,
+  numero de mensagens e as acoes Bloquear, Desbloquear e Excluir.
 - **Limites:** titulo ate 150 e mensagem ate 5.000 caracteres; 6 criacoes
-  (topicos + respostas) a cada 5 minutos por pessoa; 20 topicos por pagina e 50
-  mensagens por pagina de topico.
+  (topicos + respostas) a cada 5 minutos por pessoa (visitante: 4 a cada 5 minutos e 20
+  por dia); 300 leituras por minuto por IP para quem le sem sessao (com sessao valida nao ha esse limite); 20 topicos por pagina e 50 mensagens por
+  pagina de topico.
 - **Migracao:** `20261208000000_forum` (so acrescenta tabelas e enums; a chave
   estrangeira existe apenas na tabela nova; excluir um usuario atualiza
   `forum_mensagem`, por isso ha indice em `autor_uuid`). Detalhes das rotas em `backend/README.md`.
 - **A confirmar com a equipe:** o texto das regras de uso (hoje **provisorio**,
   mostrado antes da primeira mensagem de cada pessoa) e o **prazo de guarda das
   mensagens** (ainda nao definido; hoje ficam ate serem apagadas).
+
+## Indexacao no Google
+
+- `frontend/public/robots.txt` libera `/forum`, pede para nao percorrer as paginas de
+  conta e de administracao e aponta o sitemap.
+- `https://site-aid.vercel.app/sitemap.xml` e repassado pelo `frontend/vercel.json` para
+  `https://site-aid.onrender.com/forum/sitemap.xml` (a regra precisa ficar **antes** da
+  regra geral do SPA). Os enderecos dentro dele usam `FRONTEND_URL` do backend. Se o
+  dominio do site ou da API mudar, ajuste `vercel.json`, `robots.txt` e `FRONTEND_URL`.
+- Titulo e descricao de `/forum` e de cada topico sao definidos no navegador.
+- **Ressalva:** o site e um SPA, sem renderizacao no servidor. O Google costuma executar o
+  JavaScript, mas a indexacao pode demorar ou ficar incompleta (API lenta ou fora do ar,
+  limite de leituras), e previas de links em outros servicos nao veem titulo por topico.
+
+## Conta de visitante (Google)
+
+Quem e de fora do projeto pode entrar com o Google no forum e ganha uma conta de
+**visitante**, separada da de aluno: apelido editavel, pagina `/minha-conta`
+(trocar o apelido, ver o proprio e-mail, apagar a conta e as mensagens) e aviso em
+`/privacidade` (texto **provisorio**, a confirmar pela instituicao, inclusive o prazo
+de guarda e o caso de menores). Para ligar, use o mesmo ID de cliente OAuth em
+`GOOGLE_CLIENT_ID` (backend) e `VITE_GOOGLE_CLIENT_ID` (frontend); sem eles o botao
+nao aparece. Passo a passo no Google Cloud, Render e Vercel:
+[docs/roteiro-google-oauth.md](docs/roteiro-google-oauth.md).
+
+- **Fluxo:** quem nao tem sessao le o forum; ao tentar escrever, o convite oferece o
+  botao do Google; no primeiro acesso aceita as regras e confere o apelido. A sessao vale
+  8 horas e so serve para o forum e `/minha-conta`.
+- **Limites:** 20 logins por hora por IP; 4 criacoes a cada 5 minutos e 20 por dia.
+- **Moderacao e retencao:** com o forum aberto, as denuncias precisam ser vistas com mais
+  frequencia (nada avisa sozinho). Os dados do visitante ficam ate ele apagar a conta ou
+  um admin exclui-la; o prazo de guarda e a idade minima ainda dependem da instituicao.
+- **Bloqueio:** se um visitante bloqueado apaga a propria conta, ficam so o identificador do
+  Google e o bloqueio, para ele nao voltar. Excluir pelo admin (ou Desbloquear esse registro)
+  remove tudo. O bloqueio por RGM nao alcanca a conta de visitante: um aluno bloqueado ainda
+  pode abrir uma com o Google (bloqueie-a tambem, se acontecer).
 
 ## Seguranca
 
@@ -247,6 +293,11 @@ Espaco de conversa entre quem participa do projeto: `/forum` (lista de topicos) 
 - A importacao e recusada se a planilha nao tiver nenhum aluno valido.
 
 ## Antes de publicar esta versao
+
+**Antes do merge no `main`, CONFIRME que a migracao do banco de producao roda na
+publicacao.** As publicacoes anteriores aplicaram as migracoes sozinhas; se nao for o
+caso, rode `npx prisma migrate deploy` antes. As mensagens escritas antes de o forum ficar
+publico passam a ser publicas com esta versao.
 
 1. Faca backup do banco e teste a migracao numa copia.
 2. No backend, confira `FRONTEND_URL`: precisa ser o endereco exato do
@@ -283,6 +334,16 @@ Espaco de conversa entre quem participa do projeto: `/forum` (lista de topicos) 
 9. Ordem de publicacao: faca o merge num horario tranquilo. O Vercel costuma
    terminar antes do Render; durante alguns minutos o novo formulario de Doacao
    pode receber 400 do backend antigo. Repita o envio depois.
+
+10. Forum publico: a leitura fica aberta a qualquer pessoa assim que publicar. Antes,
+    aprove a politica de privacidade e de idade e defina quem modera. A migracao
+    `20261209000000_forum_publico` e so aditiva (tabela `visitante`, colunas novas e
+    `forum_mensagem.autor_rgm` passa a aceitar nulo) e vem no mesmo `migrate deploy`.
+11. `TRUST_PROXY` tambem define os limites da leitura publica sem sessao (300 por minuto por IP; 600
+    para miniaturas) e do login Google: errado, todos os leitores dividem o mesmo limite.
+12. Login de visitantes: `GOOGLE_CLIENT_ID` (Render) e `VITE_GOOGLE_CLIENT_ID` (Vercel),
+    conforme [docs/roteiro-google-oauth.md](docs/roteiro-google-oauth.md). Sem elas fica
+    desligado.
 
 ## Testes do backend
 

@@ -1,4 +1,4 @@
-import { useRef, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
 import Avatar from "../components/Avatar";
 import { Banner } from "../components/Banner";
@@ -8,6 +8,8 @@ import { Layout } from "../components/Layout";
 import { Modal } from "../components/Modal";
 import { api, ApiError, atualizarPerfil, enviarFoto, removerFoto } from "../lib/api";
 import { useAuth } from "../lib/auth";
+import { acentuar } from "../lib/erros";
+import { esquecerFotoDoAutor } from "../lib/fotos";
 import type { Usuario } from "../lib/types";
 
 const LIMITE_BYTES = 5 * 1024 * 1024;
@@ -16,7 +18,7 @@ function mensagemDeErro(e: unknown, padrao: string): string {
   if (!(e instanceof ApiError)) return padrao;
   const campos = (e.detalhes as { fieldErrors?: Record<string, string[] | undefined> } | undefined)?.fieldErrors;
   const mensagens = Object.values(campos ?? {}).flatMap((m) => (m?.[0] ? [m[0]] : []));
-  return mensagens.length ? mensagens.join(" ") : e.message;
+  return acentuar(mensagens.length ? mensagens.join(" ") : e.message);
 }
 
 const CLASSE_CAMPO =
@@ -33,13 +35,43 @@ export function Perfil() {
   const [email, setEmail] = useState(usuario?.email ?? "");
   const [curso, setCurso] = useState(usuario?.curso ?? "");
   const [periodo, setPeriodo] = useState(usuario?.periodo ?? "");
+  // null = ainda nao editado: acompanha o que vier do servidor.
+  const [nomeForum, setNomeForum] = useState<string | null>(null);
+  const [confirmandoPublica, setConfirmandoPublica] = useState(false);
   const [salvando, setSalvando] = useState(false);
   const [erroDados, setErroDados] = useState<string | null>(null);
   const [okDados, setOkDados] = useState<string | null>(null);
 
+  // A sessao guardada pode estar velha (admin removeu a foto, outro aparelho mudou algo).
+  const aoAbrir = useRef(usuario);
+  useEffect(() => {
+    let ativo = true;
+    api
+      .get<Usuario>("/usuarios/me")
+      .then((u) => {
+        if (!ativo) return;
+        atualizarUsuario(u);
+        // Campos ainda nao mexidos passam a mostrar o valor atual do servidor.
+        const antes = aoAbrir.current;
+        const novo = (valor: string, velho?: string | null, atual?: string | null) => (valor === (velho ?? "") ? (atual ?? "") : valor);
+        setTelefone((v) => novo(v, antes?.telefone, u.telefone));
+        setEmail((v) => novo(v, antes?.email, u.email));
+        setCurso((v) => novo(v, antes?.curso, u.curso));
+        setPeriodo((v) => novo(v, antes?.periodo, u.periodo));
+      })
+      .catch(() => {});
+    return () => {
+      ativo = false;
+    };
+  }, [atualizarUsuario]);
+
   if (!usuario) return null;
+  const meuUuid = usuario.uuid;
+  const nomeSalvo = usuario.nomeExibicao ?? "";
+  const nomeDigitado = nomeForum ?? nomeSalvo;
 
   const mudou =
+    nomeDigitado !== nomeSalvo ||
     telefone !== (usuario.telefone ?? "") ||
     email !== (usuario.email ?? "") ||
     curso !== (usuario.curso ?? "") ||
@@ -47,6 +79,7 @@ export function Perfil() {
 
   /** Envio e remocao nao devolvem o usuario: busca de novo para temFoto/dtaAtualizacao mudarem. */
   async function recarregarUsuario() {
+    esquecerFotoDoAutor(meuUuid);
     atualizarUsuario(await api.get<Usuario>("/usuarios/me"));
   }
 
@@ -95,6 +128,25 @@ export function Perfil() {
     }
   }
 
+  async function definirPublica(publica: boolean) {
+    setConfirmandoPublica(false);
+    setErroFoto(null);
+    setOcupado(true);
+    try {
+      await api.put("/usuarios/me/foto-publica", { publica });
+    } catch (e) {
+      setErroFoto(mensagemDeErro(e, "Não foi possível mudar quem vê a foto."));
+    }
+    // Tambem depois de erro (409): a foto pode ter sido removida em outro lugar.
+    try {
+      await recarregarUsuario();
+    } catch {
+      setErroFoto("Não foi possível atualizar a tela. Recarregue a página.");
+    } finally {
+      setOcupado(false);
+    }
+  }
+
   const editar = (definir: (v: string) => void) => (v: string) => {
     definir(v);
     setOkDados(null);
@@ -104,14 +156,27 @@ export function Perfil() {
     evento.preventDefault();
     setErroDados(null);
     setOkDados(null);
+    const nome = nomeDigitado.trim();
+    const tamanho = Array.from(nome).length;
+    if (nome && (tamanho < 2 || tamanho > 40)) {
+      setErroDados("O nome no fórum deve ter de 2 a 40 caracteres (ou ficar vazio).");
+      return;
+    }
     setSalvando(true);
     try {
-      const novo = await atualizarPerfil({ telefone, email, curso, periodo });
+      const novo = await atualizarPerfil({
+        telefone,
+        email,
+        curso,
+        periodo,
+        ...(nomeDigitado !== nomeSalvo ? { nomeExibicao: nome } : {}),
+      });
       atualizarUsuario(novo);
       setTelefone(novo.telefone ?? "");
       setEmail(novo.email ?? "");
       setCurso(novo.curso ?? "");
       setPeriodo(novo.periodo ?? "");
+      setNomeForum(null);
       setOkDados("Dados salvos.");
     } catch (e) {
       setErroDados(mensagemDeErro(e, "Falha ao salvar os dados."));
@@ -151,10 +216,27 @@ export function Perfil() {
               )}
             </div>
             <p className="flex items-center gap-1.5 text-sm text-gray-400">
-              <Icone nome="lock" className="text-[16px]" />
-              Só você vê esta foto (por enquanto).
+              {!usuario.fotoPublica && <Icone nome="lock" className="text-[16px]" />}
+              {usuario.fotoPublica ? "Esta foto está pública." : "Só você e os administradores veem esta foto."}
             </p>
           </div>
+        </div>
+        <div className="flex flex-col gap-1">
+          <label className="flex items-start gap-2 text-ice">
+            <input
+              type="checkbox"
+              className="mt-1 shrink-0"
+              checked={Boolean(usuario.fotoPublica)}
+              disabled={ocupado || !usuario.temFoto}
+              onChange={(e) => (e.target.checked ? setConfirmandoPublica(true) : void definirPublica(false))}
+            />
+            <span>Mostrar minha foto no fórum e para o público</span>
+          </label>
+          <p className="text-sm text-gray-400">
+            {usuario.temFoto
+              ? "Ao trocar a foto, esta opção é desligada e precisa ser marcada de novo."
+              : "Adicione uma foto para poder marcar esta opção."}
+          </p>
         </div>
         <Banner texto={erroFoto} tipo="erro" />
       </section>
@@ -173,6 +255,13 @@ export function Perfil() {
         <Campo id="perfil-email" rotulo="E-mail" valor={email} onChange={editar(setEmail)} tipo="email" />
         <Campo id="perfil-curso" rotulo="Curso" valor={curso} onChange={editar(setCurso)} />
         <Campo id="perfil-periodo" rotulo="Período" valor={periodo} onChange={editar(setPeriodo)} />
+        <div className="flex flex-col gap-1">
+          <Campo id="perfil-nome-forum" rotulo="Nome no fórum" valor={nomeDigitado} onChange={editar(setNomeForum)} />
+          <p className="text-sm text-gray-400">
+            De 2 a 40 caracteres; aparece para qualquer pessoa que ler o fórum. Vazio, aparece o primeiro nome e a inicial do
+            sobrenome. Vale para as mensagens novas: as antigas continuam com o nome da época.
+          </p>
+        </div>
 
         <Banner texto={erroDados} tipo="erro" />
         <Banner texto={okDados} tipo="sucesso" />
@@ -186,6 +275,22 @@ export function Perfil() {
           </Link>
         </div>
       </form>
+
+      <Modal aberto={confirmandoPublica} onFechar={() => setConfirmandoPublica(false)} titulo="Tornar a foto pública?">
+        <div className="text-gray-300 flex flex-col gap-2 mb-5">
+          <p>Qualquer pessoa na internet poderá ver a miniatura da sua foto ao ler o fórum, mesmo sem conta.</p>
+          <p>Você pode desmarcar quando quiser, mas a mudança pode levar até 5 minutos para valer, e não apaga cópias que alguém tenha salvo.</p>
+          <p>Se trocar a foto, a opção é desligada.</p>
+        </div>
+        <div className="flex flex-wrap justify-end gap-2">
+          <button type="button" onClick={() => setConfirmandoPublica(false)} className={botao}>
+            Cancelar
+          </button>
+          <button type="button" onClick={() => void definirPublica(true)} className={botao}>
+            Tornar pública
+          </button>
+        </div>
+      </Modal>
 
       <Modal aberto={confirmando} onFechar={() => setConfirmando(false)} titulo="Remover foto?">
         <p className="text-gray-300 mb-5">Sua foto será apagada e voltará a aparecer só a inicial do seu nome.</p>

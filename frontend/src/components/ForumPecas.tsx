@@ -1,5 +1,7 @@
-import { Link } from "react-router-dom";
+import { Link, useLocation } from "react-router-dom";
 import { Modal } from "./Modal";
+import { EntrarComGoogle } from "./EntrarComGoogle";
+import { useAuth } from "../lib/auth";
 import { REGRAS_DO_FORUM } from "../lib/forum";
 import type { ForumAutor } from "../lib/types";
 
@@ -10,25 +12,45 @@ export const BOTAO_PERIGO = `${BOTAO} bg-red-900/30 border border-red-700 text-r
 export const CAMPO =
   "mt-1 w-full rounded-lg border border-[var(--linha-forte)] bg-sunken px-3 py-2 text-ice focus:outline-2 focus:outline-cyan";
 
-/** Visitante: so o convite, sem nenhuma chamada ao forum. */
-export function ConviteLogin() {
+/**
+ * Aparece quando alguem sem sessao tenta escrever. Aluno entra com o RGM;
+ * quem e de fora, com o Google. O botao do Google continua montado ate o fim
+ * do primeiro acesso (regras e apelido): a sessao so e criada depois deles.
+ */
+export function ConviteEscrever({ aberto, onFechar }: { aberto: boolean; onFechar: () => void }) {
+  const { usuario, visitante } = useAuth();
+  const { pathname, search } = useLocation();
   return (
-    <div className="cartao p-6 flex flex-col gap-3 items-start">
-      <p className="text-ice">O fórum é só para quem tem conta no Projeto AID. Entre para ler e participar das conversas.</p>
-      <Link to="/login" className={`${BOTAO_CIANO} inline-block`}>
-        Entrar
-      </Link>
-    </div>
+    <Modal aberto={aberto && !usuario && !visitante} onFechar={onFechar} titulo="Entrar para escrever" fecharAoClicarFora={false}>
+      <div className="flex flex-col gap-4 items-start">
+        <p className="text-gray-300">Ler o fórum é livre. Para escrever, é preciso entrar.</p>
+        <div className="flex flex-col gap-2 items-start">
+          <p className="text-sm text-gray-400">É aluno do Projeto AID? Entre com o seu RGM:</p>
+          <Link to={`/login?redirect=${encodeURIComponent(pathname + search)}`} className={`${BOTAO_CIANO} inline-block`}>
+            Entrar com RGM
+          </Link>
+        </div>
+        <EntrarComGoogle onEntrou={onFechar} />
+        <button type="button" className={`${BOTAO_NEUTRO} self-end`} onClick={onFechar}>
+          Agora não
+        </button>
+      </div>
+    </Modal>
   );
 }
 
+const SELOS = {
+  ALUNO: ["Aluno", "border-[var(--linha-forte)] bg-white/5 text-gray-300"],
+  ADMIN: ["Admin", "border-cyan/40 bg-cyan/10 text-cyan"],
+  VISITANTE: ["Visitante", "border-purple-400/40 bg-purple-500/10 text-purple-300"],
+} as const;
+
 export function NomeAutor({ autor }: { autor: ForumAutor }) {
+  const [rotulo, cores] = SELOS[autor.admin ? "ADMIN" : (autor.tipo ?? "ALUNO")];
   return (
-    <span className="inline-flex items-center gap-1.5 min-w-0">
+    <span className="inline-flex items-center gap-1.5 min-w-0 max-w-full">
       <span className="truncate text-ice">{autor.nome}</span>
-      {autor.admin && (
-        <span className="shrink-0 rounded-full border border-cyan/40 bg-cyan/10 px-2 py-0.5 text-[0.7rem] text-cyan">Admin</span>
-      )}
+      <span className={`shrink-0 rounded-full border px-2 py-0.5 text-[0.7rem] ${cores}`}>{rotulo}</span>
     </span>
   );
 }
