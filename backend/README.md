@@ -422,6 +422,43 @@ as origens do site precisam estar autorizadas no cliente OAuth do Google (passo 
   publicado. Como o frontend e um SPA, a indexacao depende de o buscador executar o
   JavaScript.
 
+## Selecao de turma (backend)
+
+Modulo `modules/turma`, so admin, com `Cache-Control: no-store`. Banco: migracao
+`20261210000000_selecao_de_turma` (so aditiva), tabelas `turma_selecao` (no
+maximo uma aberta) e `turma_candidato` (RGM unico na selecao), separadas de
+`usuario`: nenhuma conta e criada nesta etapa.
+
+| Metodo | Rota | O que faz |
+|---|---|---|
+| GET | /admin-turma | `{ selecao, candidatos, vagas }` (`selecao: null` se nao houver) |
+| POST | /admin-turma/candidatos | corpo = o `.xlsx`; abre a selecao -> `{ lidos, problemas }` (409 se ja houver uma) |
+| POST | /admin-turma/reuniao | corpo = o `.xlsx` da reuniao -> `{ presentes, faltaram, novos, problemas }` (404 sem selecao) |
+| PUT | /admin-turma/candidatos/:uuid | `{ presente?, diaPedido1?, diaPedido2?, robotica?, diaAula?, horarioRobotica? }` -> candidato |
+| DELETE | /admin-turma | descarta a selecao e apaga os candidatos (204) |
+
+- **Arquivo:** `Content-Type: application/octet-stream`, ate **5 MB** (413),
+  **1000 linhas** de dados (400) e 20 MB descompactado (400). Vale a primeira
+  aba; cabecalho na linha 1, sem diferenciar maiusculas e acentos. Nome (`nome`,
+  `nome completo`, `aluno`) e RGM (`rgm`, `matricula`) sao obrigatorios;
+  opcionais: `telefone`/`celular`/`whatsapp`/`contato`, `email`/`e-mail`,
+  `curso`, `periodo`. Contato invalido vira vazio. Formulas sao lidas pelo valor
+  salvo. RGM em celula numerica so mantem zeros a esquerda se a celula tiver
+  formato `000...`; o ideal e a coluna ser texto. Mesclagens, validacoes e nomes
+  definidos sao ignorados.
+- **Problemas** (`{ linha, motivo }`): sem nome, sem RGM, RGM invalido ou
+  repetido, nome longo demais. As demais linhas entram. Se nenhuma linha for
+  valida, a planilha de candidatos nao abre selecao e a da reuniao da 400.
+- **Reuniao:** vale a ultima lista enviada (quem nao esta nela fica ausente,
+  inclusive se tinha sido marcado a mao). Quem so esta nela entra com
+  `soNaReuniao: true`. Dias ja preenchidos sao mantidos.
+- **Correcao manual:** dias de segunda a quinta, opcoes diferentes entre si,
+  robotica so `H15`; `null` limpa. Trocar uma opcao de dia limpa o `diaAula`.
+- **`conta`:** `"ativa"`, `"arquivada"`, `"admin"` ou `null`.
+- **Vagas** (`dias` de segunda a quinta e `robotica` das 15h, `{ usadas, limite }`):
+  alunos ativos mais os presentes da selecao; o ativo que esta presente na
+  selecao conta pelo que foi marcado nela.
+
 ## Scripts
 
 - `npm run dev` - servidor com hot-reload

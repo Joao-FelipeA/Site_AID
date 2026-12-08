@@ -557,3 +557,41 @@ model Visitante {
 
   @@map("visitante")
 }
+
+// Selecao de turma em andamento (so admins). `unica` + indice unico: no maximo uma
+// aberta. Concluir ou descartar apaga a selecao e, em cascata, os candidatos. O
+// CHECK ("unica") existe so no SQL da migracao.
+model TurmaSelecao {
+  id             String   @id @default(uuid())
+  unica          Boolean  @unique @default(true)
+  reuniaoEnviada Boolean  @default(false) @map("reuniao_enviada")
+  criadaEm       DateTime @default(now()) @map("criada_em")
+
+  candidatos TurmaCandidato[]
+
+  @@map("turma_selecao")
+}
+
+// Candidato lido das planilhas; separado de Usuario (a conta so nasce na confirmacao).
+model TurmaCandidato {
+  uuid            String           @id @default(uuid())
+  selecaoId       String           @map("selecao_id")
+  selecao         TurmaSelecao     @relation(fields: [selecaoId], references: [id], onDelete: Cascade)
+  ordem           Int
+  nome            String
+  rgm             String
+  telefone        String?
+  email           String?
+  curso           String?
+  periodo         String?
+  presente        Boolean          @default(false)
+  soNaReuniao     Boolean          @default(false) @map("so_na_reuniao")
+  diaPedido1      DiaSemana?       @map("dia_pedido_1")
+  diaPedido2      DiaSemana?       @map("dia_pedido_2")
+  robotica        Boolean          @default(false)
+  diaAula         DiaSemana?       @map("dia_aula")
+  horarioRobotica HorarioRobotica? @map("horario_robotica")
+
+  @@unique([selecaoId, rgm])
+  @@map("turma_candidato")
+}

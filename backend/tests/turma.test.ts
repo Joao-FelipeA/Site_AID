@@ -1,0 +1,351 @@
+import { describe, it, before, beforeEach } from "node:test";
+import assert from "node:assert/strict";
+import ExcelJS from "exceljs";
+import JSZip from "jszip";
+import { chamar, chamarBruto, criarConta, usarServidor } from "./helpers";
+import { prisma } from "../src/lib/prisma";
+import { lerPlanilha } from "../src/modules/turma/excel";
+
+usarServidor();
+
+let admin = "";
+let aluno = "";
+before(async () => {
+  admin = (await criarConta({ eAdmin: true })).token;
+  aluno = (await criarConta()).token;
+});
+
+const A = "/admin-turma";
+const CABECALHO = ["Nome", "RGM", "Telefone", "Email", "Curso", "Periodo"];
+const INVALIDO = "Envie um arquivo Excel (.xlsx) valido.";
+
+async function xlsx(linhas: unknown[][], preparar?: (p: ExcelJS.Worksheet) => void): Promise<Buffer> {
+  const livro = new ExcelJS.Workbook();
+  const planilha = livro.addWorksheet("Lista");
+  for (const linha of linhas) planilha.addRow(linha);
+  preparar?.(planilha);
+  return Buffer.from(await livro.xlsx.writeBuffer());
+}
+
+const enviar = (rota: string, corpo: Buffer, token = admin) => chamarBruto("POST", `${A}/${rota}`, { token, corpo });
+const ver = async () => (await chamar("GET", A, { token: admin })).corpo;
+const porRgm = async (rgm: string) => (await ver()).candidatos.find((c: any) => c.rgm === rgm);
+
+const basica = () =>
+  xlsx([CABECALHO, ["Ana Lima", "001", "(83) 9 8655-9853", "ana@exemplo.com", "ADS", "3"], ["Bruno Sá", "002"]]);
+
+/** Altera um XML dentro de um .xlsx valido. */
+async function adulterar(base: Buffer, arquivo: string, antes: string, trecho: string): Promise<Buffer> {
+  const zip = await JSZip.loadAsync(base);
+  const xml = await zip.file(arquivo)!.async("string");
+  assert.ok(xml.includes(antes));
+  zip.file(arquivo, xml.replace(antes, trecho + antes));
+  return zip.generateAsync({ type: "nodebuffer", compression: "DEFLATE" });
+}
+
+describe("lerPlanilha", () => {
+  it("reconhece cabecalhos com acento, maiusculas e sinonimos, em qualquer ordem", async () => {
+    const r = await lerPlanilha(
+      await xlsx([
+        [" Matrícula ", "NOME COMPLETO", "WhatsApp", "E-mail", "CURSO", "Período", "Outra coluna"],
+        ["007", "  Ana Lima ", "83999990000", "ana@exemplo.com", "ADS", "3º", "x"],
+      ]),
+    );
+    assert.deepEqual(r.problemas, []);
+    assert.deepEqual(r.linhas, [
+      { linha: 2, nome: "Ana Lima", rgm: "007", telefone: "83999990000", email: "ana@exemplo.com", curso: "ADS", periodo: "3º" },
+    ]);
+  });
+
+  it("mantem zeros do RGM e le numero, formula, texto rico e hiperlink pelo valor", async () => {
+    const r = await lerPlanilha(
+      await xlsx(
+        [
+          ["Aluno", "RGM", "Contato", "Email"],
+          ["Numero", 38123456789],
+          [{ richText: [{ text: "Texto " }, { text: "Rico" }] }, "000123", 83999990000, { text: "r@exemplo.com", hyperlink: "mailto:r@exemplo.com" }],
+          [{ formula: 'CONCATENATE("Com ","Formula")', result: "Com Formula" }, { formula: "1+1", result: 4567 }],
+          ["Formatado", 42],
+        ],
+        (p) => {
+          p.getCell("B5").numFmt = "00000000";
+        },
+      ),
+    );
+    assert.deepEqual(r.problemas, []);
+    assert.deepEqual(r.linhas.map((l) => [l.nome, l.rgm]), [
+      ["Numero", "38123456789"],
+      ["Texto Rico", "000123"],
+      ["Com Formula", "4567"],
+      ["Formatado", "00000042"],
+    ]);
+    assert.equal(r.linhas[1].telefone, "83999990000");
+    assert.equal(r.linhas[1].email, "r@exemplo.com");
+  });
+
+  it("linhas ruins viram problema; contato invalido vira vazio; linha em branco e ignorada", async () => {
+    const r = await lerPlanilha(
+      await xlsx([
+        CABECALHO,
+        ["", "1"],
+        ["Sem RGM", ""],
+        [],
+        ["Ok", "2", "9".repeat(30), "nao-e-email", "c".repeat(100), "3"],
+        ["Repetido", "2"],
+        ["Data", new Date("2026-01-01")],
+        ["Quebrado", 12.5],
+        ["Gigante", 1e22],
+        ["n".repeat(121), "3"],
+        ["Longo", "r".repeat(41)],
+        ["Nu\nlo", "4"],
+      ]),
+    );
+    assert.deepEqual(r.problemas.map((p) => p.linha), [2, 3, 6, 7, 8, 9, 10, 11]);
+    assert.match(r.problemas[2].motivo, /repetido/i);
+    assert.deepEqual(r.linhas[0], { linha: 5, nome: "Ok", rgm: "2", telefone: null, email: null, curso: null, periodo: "3" });
+    assert.equal(r.linhas.length, 2);
+    assert.equal(r.linhas[1].nome, "Nu lo");
+  });
+
+  it("exige as colunas Nome e RGM na primeira linha", async () => {
+    await assert.rejects(lerPlanilha(await xlsx([["Nome", "Curso"], ["Ana", "ADS"]])), { status: 400 });
+    await assert.rejects(lerPlanilha(await xlsx([])), { status: 400 });
+  });
+
+  it("recusa o que nao e Excel, inclusive zip qualquer e xlsx quebrado", async () => {
+    const outroZip = await new JSZip().file("a.txt", "oi").generateAsync({ type: "nodebuffer" });
+    const quebrado = await JSZip.loadAsync(await basica());
+    quebrado.file("xl/workbook.xml", "<workbook><sheets>");
+    for (const bytes of [
+      Buffer.alloc(0),
+      Buffer.from("nome,rgm\nAna,1"),
+      Buffer.from("PK\u0003\u0004lixo"),
+      outroZip,
+      await quebrado.generateAsync({ type: "nodebuffer" }),
+      (await basica()).subarray(0, 500),
+    ]) {
+      await assert.rejects(lerPlanilha(bytes), { status: 400, message: INVALIDO });
+    }
+  });
+
+  it("recusa zip que infla demais sem ler tudo", async () => {
+    const zip = await JSZip.loadAsync(await basica());
+    zip.file("xl/enchimento.xml", Buffer.alloc(40 * 1024 * 1024, 32));
+    const bomba = await zip.generateAsync({ type: "nodebuffer", compression: "DEFLATE" });
+    assert.ok(bomba.length < 1024 * 1024);
+    await assert.rejects(lerPlanilha(bomba), { status: 400 });
+  });
+
+  it("ignora mesclagens, validacoes e nomes definidos com intervalos gigantes", async () => {
+    let bytes = await adulterar(
+      await basica(),
+      "xl/worksheets/sheet1.xml",
+      "<pageMargins",
+      '<mergeCells count="1"><mergeCell ref="H1:XFD1048576"/></mergeCells>' +
+        '<dataValidations count="1"><dataValidation type="list" sqref="A1:XFD1048576"><formula1>"a"</formula1></dataValidation></dataValidations>',
+    );
+    bytes = await adulterar(
+      bytes,
+      "xl/workbook.xml",
+      "<calcPr",
+      "<definedNames><definedName name=\"tudo\">Lista!$A$1:$XFD$1048576</definedName></definedNames>",
+    );
+    const r = await lerPlanilha(bytes);
+    assert.deepEqual(r.linhas.map((l) => l.rgm), ["001", "002"]);
+  });
+
+  it("aceita 1000 linhas de dados e recusa 1001", async () => {
+    const gerar = (n: number) => xlsx([["Nome", "RGM"], ...Array.from({ length: n }, (_, i) => [`P ${i}`, `${i}`])]);
+    assert.equal((await lerPlanilha(await gerar(1000))).linhas.length, 1000);
+    await assert.rejects(lerPlanilha(await gerar(1001)), { status: 400, message: /1000 linhas/ });
+  });
+});
+
+describe("rotas /admin-turma", () => {
+  beforeEach(async () => {
+    await chamar("DELETE", A, { token: admin });
+  });
+
+  it("so administrador acessa", async () => {
+    const planilha = await basica();
+    const rotas: [string, string][] = [
+      ["GET", A],
+      ["POST", `${A}/candidatos`],
+      ["POST", `${A}/reuniao`],
+      ["PUT", `${A}/candidatos/x`],
+      ["DELETE", A],
+    ];
+    for (const [metodo, rota] of rotas) {
+      const corpo = metodo === "GET" ? undefined : planilha;
+      assert.equal((await chamarBruto(metodo, rota, { corpo })).status, 401, `${metodo} ${rota}`);
+      const r = await chamarBruto(metodo, rota, { token: aluno, corpo });
+      assert.equal(r.status, 403, `${metodo} ${rota}`);
+      assert.equal(r.corpo.candidatos, undefined);
+    }
+    assert.equal(await prisma.turmaSelecao.count(), 0);
+  });
+
+  it("sem selecao aberta", async () => {
+    const r = await chamar("GET", A, { token: admin });
+    assert.equal(r.status, 200);
+    assert.equal(r.headers.get("cache-control"), "no-store");
+    assert.equal(r.corpo.selecao, null);
+    assert.deepEqual(r.corpo.candidatos, []);
+    assert.equal((await enviar("reuniao", await basica())).status, 404);
+  });
+
+  it("cria a selecao na ordem da planilha, sem criar contas; segunda planilha de candidatos da 409", async () => {
+    const contas = await prisma.usuario.count();
+    const r = await enviar("candidatos", await xlsx([CABECALHO, ["Zeca", "900"], ["Ana", "100"], ["", "5"]]));
+    assert.equal(r.status, 200);
+    assert.equal(r.headers.get("cache-control"), "no-store");
+    assert.equal(r.corpo.lidos, 2);
+    assert.deepEqual(r.corpo.problemas.map((p: any) => p.linha), [4]);
+    const estado = await ver();
+    assert.equal(estado.selecao.reuniaoEnviada, false);
+    assert.ok(estado.selecao.id && estado.selecao.criadaEm);
+    assert.deepEqual(estado.candidatos.map((c: any) => c.nome), ["Zeca", "Ana"]);
+    assert.equal(estado.candidatos[0].presente, false);
+    assert.equal(estado.candidatos[0].conta, null);
+    assert.equal(await prisma.usuario.count(), contas);
+
+    assert.equal((await enviar("candidatos", await basica())).status, 409);
+    assert.equal((await ver()).candidatos.length, 2);
+  });
+
+  it("dois envios ao mesmo tempo: um cria, o outro recebe 409", async () => {
+    const planilha = await basica();
+    const rs = await Promise.all([enviar("candidatos", planilha), enviar("candidatos", planilha)]);
+    assert.deepEqual(rs.map((r) => r.status).sort(), [200, 409]);
+    assert.equal(await prisma.turmaCandidato.count(), 2);
+  });
+
+  it("planilha sem nenhum candidato valido nao abre selecao", async () => {
+    const r = await enviar("candidatos", await xlsx([CABECALHO, ["", "1"]]));
+    assert.equal(r.status, 200);
+    assert.equal(r.corpo.lidos, 0);
+    assert.equal(r.corpo.problemas.length, 1);
+    assert.equal((await ver()).selecao, null);
+  });
+
+  it("recusa arquivo invalido, tipo de conteudo errado e acima de 5 MB", async () => {
+    const lixo = await enviar("candidatos", Buffer.from("isto nao e um excel"));
+    assert.equal(lixo.status, 400);
+    assert.equal(lixo.corpo.erro, INVALIDO);
+    const json = await chamar("POST", `${A}/candidatos`, { token: admin, corpo: { a: 1 } });
+    assert.equal(json.status, 400);
+    assert.equal(json.corpo.erro, INVALIDO);
+    assert.equal((await enviar("candidatos", Buffer.alloc(5 * 1024 * 1024 + 1))).status, 413);
+    assert.equal((await ver()).selecao, null);
+  });
+
+  it("segunda planilha cruza pelo RGM, preserva os dias e pode ser reenviada", async () => {
+    await enviar("candidatos", await xlsx([CABECALHO, ["Ana", "001"], ["Bia", "002"]]));
+    const ana = await porRgm("001");
+    await chamar("PUT", `${A}/candidatos/${ana.uuid}`, {
+      token: admin,
+      corpo: { diaPedido1: "SEGUNDA", diaPedido2: "TERCA", robotica: true },
+    });
+
+    const reuniao = await xlsx([["RGM", "Nome"], ["001", "Ana outra grafia"], ["777", "Novo"], ["", "Sem"]]);
+    const r = await enviar("reuniao", reuniao);
+    assert.equal(r.status, 200);
+    assert.deepEqual(
+      { ...r.corpo, problemas: r.corpo.problemas.length },
+      { presentes: 2, faltaram: 1, novos: 1, problemas: 1 },
+    );
+    let estado = await ver();
+    assert.equal(estado.selecao.reuniaoEnviada, true);
+    assert.deepEqual(
+      estado.candidatos.map((c: any) => [c.nome, c.presente, c.soNaReuniao]),
+      [["Ana", true, false], ["Bia", false, false], ["Novo", true, true]],
+    );
+    assert.equal(estado.candidatos[0].diaPedido1, "SEGUNDA");
+    assert.equal(estado.candidatos[0].robotica, true);
+
+    const de_novo = await enviar("reuniao", await xlsx([["RGM", "Nome"], ["001", "Ana"], ["002", "Bia"], ["777", "Novo"]]));
+    assert.deepEqual([de_novo.corpo.presentes, de_novo.corpo.faltaram, de_novo.corpo.novos], [3, 0, 0]);
+    estado = await ver();
+    assert.equal(estado.candidatos.length, 3);
+    assert.equal(estado.candidatos[0].diaPedido2, "TERCA");
+    assert.equal(estado.candidatos[2].soNaReuniao, true);
+
+    // Planilha sem ninguem valido nao pode marcar todo mundo como ausente.
+    assert.equal((await enviar("reuniao", await xlsx([["RGM", "Nome"]]))).status, 400);
+    assert.equal((await ver()).candidatos.filter((c: any) => c.presente).length, 3);
+  });
+
+  it("corrige candidato a mao e valida os campos", async () => {
+    await enviar("candidatos", await basica());
+    const { uuid } = await porRgm("001");
+    const put = (corpo: unknown, id = uuid) => chamar("PUT", `${A}/candidatos/${id}`, { token: admin, corpo });
+
+    const ok = await put({ presente: true, diaPedido1: "SEGUNDA", diaPedido2: "TERCA", diaAula: "QUINTA", robotica: true, horarioRobotica: "H15" });
+    assert.equal(ok.status, 200);
+    assert.equal(ok.corpo.diaAula, "QUINTA");
+    assert.equal(ok.corpo.horarioRobotica, "H15");
+
+    for (const corpo of [
+      { diaPedido1: "SEXTA" },
+      { diaAula: "SEXTA" },
+      { diaPedido2: "SEGUNDA" },
+      { horarioRobotica: "H14" },
+      { robotica: false, horarioRobotica: "H15" },
+      { nome: "Outro" },
+      {},
+    ]) {
+      assert.equal((await put(corpo)).status, 400, JSON.stringify(corpo));
+    }
+    assert.equal((await put({ presente: true }, "nao-existe")).status, 404);
+
+    assert.equal((await put({ robotica: false })).corpo.horarioRobotica, null);
+    // Repetir a mesma opcao mantem o dia escolhido; trocar a opcao desfaz.
+    assert.equal((await put({ diaPedido1: "SEGUNDA" })).corpo.diaAula, "QUINTA");
+    assert.equal((await put({ diaPedido1: "QUARTA" })).corpo.diaAula, null);
+    assert.equal((await put({ diaPedido1: null })).corpo.diaPedido1, null);
+  });
+
+  it("indica a conta existente e conta as vagas com os ativos fora da selecao", async () => {
+    const senha = "x";
+    await prisma.usuario.createMany({
+      data: [
+        { nome: "Ativo fora", rgm: "v-fora", senha, diaAula: "SEGUNDA", horarioRobotica: "H15" },
+        { nome: "Arquivado fora", rgm: "v-arq-fora", senha, diaAula: "SEGUNDA", arquivado: true },
+        { nome: "Outro horario", rgm: "v-h14", senha, horarioRobotica: "H14" },
+        { nome: "Ativo na lista", rgm: "v-ativo", senha, diaAula: "TERCA" },
+        { nome: "Arquivado", rgm: "v-arq", senha, arquivado: true },
+        { nome: "Admin", rgm: "v-adm", senha, eAdmin: true },
+      ],
+    });
+    await enviar("candidatos", await xlsx([["Nome", "RGM"], ["A", "v-ativo"], ["B", "v-arq"], ["C", "v-adm"], ["D", "v-novo"]]));
+    let estado = await ver();
+    assert.deepEqual(estado.candidatos.map((c: any) => c.conta), ["ativa", "arquivada", "admin", null]);
+    // Quem esta na lista mas nao esta presente continua ocupando a propria vaga.
+    assert.equal(estado.vagas.dias.TERCA.usadas, 1);
+    assert.equal(estado.vagas.dias.SEGUNDA.usadas, 1);
+    assert.equal(estado.vagas.dias.SEGUNDA.limite, 15);
+    assert.equal(estado.vagas.dias.SEXTA, undefined);
+    assert.equal(estado.vagas.robotica.usadas, 1);
+    assert.ok(estado.vagas.robotica.limite > 0);
+
+    for (const c of estado.candidatos) {
+      await chamar("PUT", `${A}/candidatos/${c.uuid}`, {
+        token: admin,
+        corpo: { presente: true, diaAula: "SEGUNDA", robotica: true, horarioRobotica: "H15" },
+      });
+    }
+    estado = await ver();
+    // 1 de fora + 3 presentes (o admin nao recebe dias).
+    assert.equal(estado.vagas.dias.SEGUNDA.usadas, 4);
+    assert.equal(estado.vagas.dias.TERCA.usadas, 0);
+    assert.equal(estado.vagas.robotica.usadas, 4);
+  });
+
+  it("descartar apaga selecao e candidatos", async () => {
+    await enviar("candidatos", await basica());
+    assert.equal((await chamar("DELETE", A, { token: admin })).status, 204);
+    assert.equal(await prisma.turmaSelecao.count(), 0);
+    assert.equal(await prisma.turmaCandidato.count(), 0);
+    assert.equal((await enviar("candidatos", await basica())).status, 200);
+  });
+});
