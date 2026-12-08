@@ -49,8 +49,12 @@ tanto no dev server quanto no preview - nao precisa de config extra tipo
 | `/dashboard` | Painel do aluno: dia de aula, frequencia |
 | `/presenca-confirmar?aula=&token=` | Aberta ao escanear o QR code da aula |
 | `/presenca-confirmar-robotica?aula=&token=` | Aberta ao escanear o QR code da aula de robotica |
+| `/quero-participar` | Inscricao de quem quer participar - acesso publico |
+| `/forum`, `/forum/:uuid` | Forum: leitura publica |
+| `/perfil` | Meu perfil: foto e dados de contato |
+| `/chamada/:tipo/:uuid` | Telao do QR code da chamada (so admins) |
 | `/doacao` | Registrar doacao (doador + materiais) - acesso publico, sem login |
-| `/admin?aba=` | Administracao: usuarios, presenca (aulas), robotica, doacoes, noticias |
+| `/admin?aba=` | Administracao: usuarios, presenca (aulas), robotica, turma, inscricoes, doacoes, noticias, forum |
 | `/planejamento?aba=` | Planejamento pedagogico (so admins) |
 | `/quem-somos`, `/fale-conosco` | Paginas institucionais estaticas |
 | `/minha-conta` | So visitante: apelido, e-mail da propria conta e apagar conta e mensagens |
@@ -70,9 +74,9 @@ tanto no dev server quanto no preview - nao precisa de config extra tipo
 - `src/components/` - `Header`, `Layout`, `Modal`, `Banner`, `HudContainer`,
   `SelectDiaSemana`, `SelectHorarioRobotica`, `RouteGuards`
   (`ProtectedRoute`/`AdminRoute`)
-- `src/pages/` - uma pasta/arquivo por rota; `pages/admin/` tem as 5 abas
-  do painel (`UsuariosTab`, `AulasTab`, `AulaRoboticaTab`, `DoacoesTab`,
-  `NoticiasTab`)
+- `src/pages/` - uma pasta/arquivo por rota; `pages/admin/` tem as abas
+  do painel (`UsuariosTab`, `AulasTab`, `AulaRoboticaTab`, `TurmaTab`,
+  `InscricoesTab`, `DoacoesTab`, `NoticiasTab`, `ForumTab`)
 
 Antes de subir o backend depois de uma atualizacao, rode
 `npx prisma migrate deploy` em `backend/`.
