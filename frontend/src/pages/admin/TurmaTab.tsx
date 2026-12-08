@@ -273,7 +273,7 @@ export function TurmaTab({ recarregarUsuarios }: { recarregarUsuarios: () => Pro
           const lista = (e.corpo as { pendencias?: PendenciaTurma[] } | undefined)?.pendencias;
           if (lista) {
             setPendenciasServidor(lista);
-            setErroEtapa({ etapa: "confirmar", texto: "Nada foi confirmado: complete o que falta, indicado abaixo." });
+            setErroEtapa({ etapa: "confirmar", texto: "Nada foi confirmado: complete o que falta, indicado neste passo." });
           } else if (e.status === 404) {
             setErroEtapa({
               etapa: "confirmar",
