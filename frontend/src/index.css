@@ -254,3 +254,8 @@ button:not(:disabled):active { transform: scale(0.98); }
   scrollbar-width: thin;
   scrollbar-color: rgba(20, 189, 149, 0.3) transparent;
 }
+
+/* Para trilhos que rolam por botões ou com o dedo (carrossel). Fora de camada para vencer a regra acima. */
+.sem-barra {
+  scrollbar-width: none;
+}
