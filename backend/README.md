@@ -52,7 +52,9 @@ valida). As 2 ultimas colunas sao opcionais e independentes das demais:
 `InteresseRobotica` aceita "sim"/"yes"/"true"/"1" (qualquer outra coisa,
 incluindo vazio, conta como sem interesse - e nesse caso o valor de
 `HorarioRobotica` e ignorado, mesmo que esteja preenchido);
-`HorarioRobotica` aceita texto livre tipo "14:00", "14h" ou "H14".
+`HorarioRobotica` aceita texto livre tipo "15:00", "15h" ou "H15". So as 15h
+dao vaga: outro horario entra como sem robotica, exceto quando a conta ativa ja
+tem ou pediu aquele mesmo horario antigo (a robotica dela fica como esta).
 `Telefone`, `Email`, `Curso` e `Periodo` sao opcionais.
 
 **Atencao: a importacao deixou de apagar alunos.** Fluxo em 2 passos:
@@ -101,12 +103,15 @@ precisam de uma conta de servico:
   qualquer outro dia com vaga. O resultado da importacao traz um
   relatorio opcoes-pedidas-vs-dia-final por aluno
   (`src/services/alocacaoDias.ts`).
-- **Robotica (opcional, exclusiva de sexta-feira)**: o aluno indica
-  interesse e pede 1 horario entre 13h/14h/15h/16h. Mesma logica de
-  capacidade/realocacao dos dias normais (`CAPACIDADE_MAXIMA_ROBOTICA`,
-  padrao 15, cai pro valor de `CAPACIDADE_MAXIMA_POR_DIA` se nao
-  definida), so que com 1 unica opcao em vez de 2
-  (`src/services/alocacaoRobotica.ts`). Sem interesse, os campos de
+- **Robotica (opcional, exclusiva de sexta-feira, so as 15h)**: turma unica
+  com `CAPACIDADE_MAXIMA_ROBOTICA` vagas (padrao 8). Cadastro, troca de
+  horario, inscricoes e selecao de turma aceitam so `H15` (400 para os
+  outros); sem vaga o horario fica null, sem realocar
+  (`src/services/alocacaoRobotica.ts`). `H13`, `H14` e `H16` ja gravados
+  continuam validos e listados, e editar outros dados nao os apaga; uma
+  inscricao antiga pendente com outro horario e aprovada nas 15h
+  (`REALOCADO`). Aulas de robotica ainda podem ser criadas em qualquer
+  horario, por causa desses alunos. Sem interesse, os campos de
   robotica ficam null e o aluno nao aparece em nenhum horario. Um aluno
   pode desistir/entrar depois via `PUT /usuarios/:uuid/robotica`.
   Aulas de robotica (`aula_robotica`) so podem ser criadas numa data que
@@ -427,7 +432,7 @@ as origens do site precisam estar autorizadas no cliente OAuth do Google (passo 
 Modulo `modules/turma`, so admin, com `Cache-Control: no-store`. Banco: migracao
 `20261210000000_selecao_de_turma` (so aditiva), tabelas `turma_selecao` (no
 maximo uma aberta) e `turma_candidato` (RGM unico na selecao), separadas de
-`usuario`: nenhuma conta e criada nesta etapa.
+`usuario`: as contas so nascem na confirmacao.
 
 | Metodo | Rota | O que faz |
 |---|---|---|
@@ -435,6 +440,8 @@ maximo uma aberta) e `turma_candidato` (RGM unico na selecao), separadas de
 | POST | /admin-turma/candidatos | corpo = o `.xlsx`; abre a selecao -> `{ lidos, problemas }` (409 se ja houver uma) |
 | POST | /admin-turma/reuniao | corpo = o `.xlsx` da reuniao -> `{ presentes, faltaram, novos, problemas }` (404 sem selecao) |
 | PUT | /admin-turma/candidatos/:uuid | `{ presente?, diaPedido1?, diaPedido2?, robotica?, diaAula?, horarioRobotica? }` -> candidato |
+| POST | /admin-turma/distribuir | preenche dia e robotica dos presentes -> `{ alocados, aDecidir: [{ uuid, nome, motivo }], semOpcoes: [{ uuid, nome }] }` |
+| POST | /admin-turma/confirmar | cria, reativa ou atualiza as contas e conclui -> `{ pessoas, ignoradas }` |
 | DELETE | /admin-turma | descarta a selecao e apaga os candidatos (204) |
 
 - **Arquivo:** `Content-Type: application/octet-stream`, ate **5 MB** (413),
@@ -464,7 +471,31 @@ maximo uma aberta) e `turma_candidato` (RGM unico na selecao), separadas de
   linha assim; fica gravada a forma com mais zeros.
 - **Correcao manual:** dias de segunda a quinta, opcoes diferentes entre si,
   robotica so `H15`; `null` limpa. Trocar uma opcao de dia limpa o `diaAula`.
-- **`conta`:** `"ativa"`, `"arquivada"`, `"admin"` ou `null`.
+- **`conta`:** `"ativa"`, `"arquivada"`, `"admin"`, `"ambigua"` ou `null`. A
+  conta e a de RGM igual ou, na falta, a unica que so difere por zeros a
+  esquerda. `"ambigua"`: ha mais de uma assim, ou mais de um candidato para a
+  mesma conta; a pessoa nao e distribuida nem recebe conta.
+- **Distribuicao:** na ordem da planilha, 1a opcao se houver vaga, senao a 2a,
+  senao o dia fica vazio ("a decidir"); nunca um dia nao pedido. Robotica: 15h
+  enquanto houver vaga. So preenche campos vazios: escolha manual (mesmo acima
+  do limite) ou de uma distribuicao anterior nao muda; para redistribuir
+  alguem, limpe o `diaAula`/`horarioRobotica`. `alocados` conta os presentes
+  com as duas opcoes e dia definido.
+- **Confirmacao:** exige de cada presente (fora os ignorados) duas opcoes
+  diferentes, dia e, se marcou robotica, horario; senao `409` com `{ erro,
+  pendencias: [{ uuid, nome, falta }] }` (`falta`: `"opcoes de dia"`, `"dia"`,
+  `"robotica"`). `409` tambem sem nenhum presente a tratar; `404` sem selecao
+  (inclusive no segundo clique). Nao confere limite de vagas. Tudo numa
+  transacao. `pessoas`: `{ nome, rgm, telefone, email, tipo, diaAula,
+  horarioRobotica, senhaTemporaria? }`:
+  - `criada`: conta nova; `senhaTemporaria` so existe nesta resposta (se ela se
+    perder, use a redefinicao de senha).
+  - `reativada`: conta arquivada; mantem nome e senha.
+  - `atualizada`: conta ativa; mantem nome e senha e recebe os dias e a
+    robotica da selecao (sem robotica marcada, sai da robotica).
+  - Nas contas existentes o contato so preenche campos vazios.
+  - `ignoradas`: `{ rgm, motivo }` (administrador ou conta ambigua).
+  - Concluida a selecao, todos os candidatos sao apagados.
 - **Vagas** (`dias` de segunda a quinta e `robotica` das 15h, `{ usadas, limite }`):
   alunos ativos mais os presentes da selecao; o ativo que esta presente na
   selecao conta pelo que foi marcado nela.

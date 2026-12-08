@@ -17,9 +17,9 @@ capacidade limitada, e gestão de doações de equipamentos.
   opção, depois a 2ª, e se as duas estiverem cheias (máx. 15 alunos/dia)
   realoca automaticamente pro dia com mais vaga. Sexta-feira é exclusiva
   para a robótica.
-- **Robótica é opcional**: o aluno indica interesse e 1 horário preferido
-  (13h/14h/15h/16h, sempre às sextas). Mesma lógica de capacidade e
-  realocação dos dias normais, só que com 1 única opção em vez de 2.
+- **Robótica é opcional**: turma única às sextas, **às 15h**, com 8 vagas;
+  sem vaga o aluno fica sem horário. Horários antigos (13h, 14h, 16h) já
+  gravados continuam valendo.
   Presença também é por QR code, num fluxo paralelo ao das aulas normais.
 - **Presença via QR code rotativo**: o professor clica em "Abrir chamada"
   na aula (ou no horário de robótica) e o sistema abre o telão numa nova

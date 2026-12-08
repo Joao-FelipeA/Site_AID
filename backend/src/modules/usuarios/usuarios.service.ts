@@ -4,7 +4,7 @@ import { AppError } from "../../lib/appError";
 import { assinarToken } from "../../lib/jwt";
 import { compararSenha, gerarSenhaPadrao, gerarSenhaTemporaria, hashSenha } from "../../lib/senha";
 import { parseDiaSemana } from "../../utils/diasSemana";
-import { parseHorarioRobotica, parseInteresseRobotica } from "../../utils/horarioRobotica";
+import { HORARIO_ROBOTICA, parseHorarioRobotica, parseInteresseRobotica } from "../../utils/horarioRobotica";
 import { baixarPlanilhaPublicaComoCsv } from "../../lib/planilhaPublica";
 import { env } from "../../config/env";
 import { alocarDias, ocupacaoVazia, OcupacaoPorDia, ResultadoAlocacaoAluno } from "../../services/alocacaoDias";
@@ -76,6 +76,33 @@ export function dadosDoResultadoRobotica(resultado: ResultadoAlocacaoRobotica) {
     horarioRobotica: resultado.horario,
     origemHorarioRobotica: resultado.origem,
   };
+}
+
+export const SEM_ROBOTICA = {
+  interesseRobotica: false,
+  horarioRoboticaPedido: null,
+  horarioRobotica: null,
+  origemHorarioRobotica: null,
+};
+
+type Contatos = Partial<Record<"telefone" | "email" | "curso" | "periodo", string | null>>;
+
+/** So preenche o que esta vazio: o que a conta ja tem prevalece. */
+export function contatosSoNoVazio(atual: Contatos, novos: Contatos): Contatos {
+  const dados: Contatos = {};
+  for (const campo of ["telefone", "email", "curso", "periodo"] as const) {
+    if (!atual[campo] && novos[campo]) dados[campo] = novos[campo];
+  }
+  return dados;
+}
+
+/** Devolve o acesso a uma conta arquivada; so conta falta dali em diante. */
+export const dadosDeReativacao = () => ({ arquivado: false, arquivadoEm: null, faltasDesde: new Date() });
+
+/** Senha temporaria e o hash dela (bcrypt e lento: chame antes de abrir transacao). */
+export async function prepararSenhaTemporaria() {
+  const senhaTemporaria = gerarSenhaTemporaria();
+  return { senhaTemporaria, hash: await hashSenha(senhaTemporaria) };
 }
 
 export function listarUsuarios() {
@@ -435,7 +462,7 @@ export async function encerrarTurma(): Promise<number> {
 
 /** Devolve o acesso; o dia de aula e atribuido depois. */
 export function reativarUsuario(uuid: string) {
-  return prisma.usuario.update({ where: { uuid }, data: { arquivado: false, arquivadoEm: null, faltasDesde: new Date() } });
+  return prisma.usuario.update({ where: { uuid }, data: dadosDeReativacao() });
 }
 
 export async function login(rgm: string, senhaPlana: string) {
@@ -515,6 +542,8 @@ interface AlunoPlanilha {
   diaPedido1: DiaSemana;
   diaPedido2: DiaSemana;
   horarioRoboticaPedido: HorarioRobotica | null;
+  /** Horario pedido na planilha que nao e mais oferecido: nao concede vaga. */
+  horarioForaDaOferta: HorarioRobotica | null;
   telefone: string | null;
   email: string | null;
   curso: string | null;
@@ -577,14 +606,14 @@ function lerLinhasDaPlanilha(todasLinhas: string[][]): {
         throw new Error("A 1a e a 2a opcao de dia devem ser diferentes.");
       }
 
-      // Robotica e opcional e best-effort: se o texto vier ausente ou
-      // invalido, o aluno e importado do mesmo jeito, so sem robotica.
-      let horarioRoboticaPedido: HorarioRobotica | null = null;
+      // Robotica e opcional e best-effort: se o texto vier ausente, invalido
+      // ou fora das 15h, o aluno e importado do mesmo jeito, so sem robotica.
+      let horarioLido: HorarioRobotica | null = null;
       if (parseInteresseRobotica(interesseRoboticaTexto)) {
         try {
-          horarioRoboticaPedido = parseHorarioRobotica(horarioRoboticaTexto ?? "");
+          horarioLido = parseHorarioRobotica(horarioRoboticaTexto ?? "");
         } catch {
-          horarioRoboticaPedido = null;
+          horarioLido = null;
         }
       }
 
@@ -595,7 +624,8 @@ function lerLinhasDaPlanilha(todasLinhas: string[][]): {
         rgm: rgmLimpo,
         diaPedido1,
         diaPedido2,
-        horarioRoboticaPedido,
+        horarioRoboticaPedido: horarioLido === HORARIO_ROBOTICA ? horarioLido : null,
+        horarioForaDaOferta: horarioLido !== HORARIO_ROBOTICA ? horarioLido : null,
         telefone: contatoOuNulo("telefone", telefone),
         email: contatoOuNulo("email", email),
         curso: contatoOuNulo("curso", curso),
@@ -714,6 +744,18 @@ export async function aplicarImportacao(
       if (u.horarioRobotica) ocupacaoRobotica[u.horarioRobotica] += 1;
     }
 
+    // Dado antigo repetido na planilha (conta ativa que ja pediu ou tem aquele
+    // horario): a robotica da conta fica como esta.
+    const roboticaMantida = new Map<string, UsuarioBanco>();
+    for (const a of alunos) {
+      const u = existentes.get(a.rgm);
+      const antigo = a.horarioForaDaOferta;
+      if (!antigo || !u || u.arquivado) continue;
+      if (u.horarioRobotica !== antigo && u.horarioRoboticaPedido !== antigo) continue;
+      roboticaMantida.set(a.rgm, u);
+      if (u.horarioRobotica) ocupacaoRobotica[u.horarioRobotica] += 1;
+    }
+
     const { resultados } = alocarDias(
       alunos.map((a) => ({ chave: a.rgm, diaPedido1: a.diaPedido1, diaPedido2: a.diaPedido2 })),
       ocupacaoDias,
@@ -735,11 +777,19 @@ export async function aplicarImportacao(
     for (const a of alunos) {
       const dia = diaPorRgm.get(a.rgm);
       const robotica = roboticaPorRgm.get(a.rgm);
+      const mantida = roboticaMantida.get(a.rgm);
       const dadosAlocacao = {
         ...(dia ? dadosDoResultadoAlocacao(dia) : { diaPedido1: a.diaPedido1, diaPedido2: a.diaPedido2, diaAula: null, origemDiaAula: null }),
-        ...(robotica
-          ? dadosDoResultadoRobotica(robotica)
-          : { interesseRobotica: false, horarioRoboticaPedido: null, horarioRobotica: null, origemHorarioRobotica: null }),
+        ...(mantida
+          ? {
+              interesseRobotica: mantida.interesseRobotica,
+              horarioRoboticaPedido: mantida.horarioRoboticaPedido,
+              horarioRobotica: mantida.horarioRobotica,
+              origemHorarioRobotica: mantida.origemHorarioRobotica,
+            }
+          : robotica
+            ? dadosDoResultadoRobotica(robotica)
+            : SEM_ROBOTICA),
       };
 
       const existente = existentes.get(a.rgm);
@@ -749,18 +799,14 @@ export async function aplicarImportacao(
           data: {
             nome: a.nome,
             ...dadosAlocacao,
-            ...(existente.arquivado ? { arquivado: false, arquivadoEm: null } : {}),
+            ...(existente.arquivado ? dadosDeReativacao() : {}),
             // Mudou de dia ou de horario de robotica (ou voltou): so conta falta dali em diante.
             ...(existente.arquivado ||
             existente.diaAula !== dadosAlocacao.diaAula ||
             existente.horarioRobotica !== dadosAlocacao.horarioRobotica
               ? { faltasDesde: new Date() }
               : {}),
-            // So preenche o que esta vazio: o que o aluno digitou prevalece.
-            ...(!existente.telefone && a.telefone ? { telefone: a.telefone } : {}),
-            ...(!existente.email && a.email ? { email: a.email } : {}),
-            ...(!existente.curso && a.curso ? { curso: a.curso } : {}),
-            ...(!existente.periodo && a.periodo ? { periodo: a.periodo } : {}),
+            ...contatosSoNoVazio(existente, a),
           },
         });
       } else {
@@ -792,9 +838,9 @@ export async function aplicarImportacao(
         diaPedido2: a.diaPedido2,
         diaAula: dia?.diaAula ?? null,
         origem: dia?.origem ?? null,
-        interesseRobotica: !!a.horarioRoboticaPedido,
-        horarioRobotica: robotica?.horario ?? null,
-        origemRobotica: robotica?.origem ?? null,
+        interesseRobotica: mantida ? mantida.interesseRobotica : !!a.horarioRoboticaPedido,
+        horarioRobotica: mantida ? mantida.horarioRobotica : (robotica?.horario ?? null),
+        origemRobotica: mantida ? mantida.origemHorarioRobotica : (robotica?.origem ?? null),
       });
     }
 

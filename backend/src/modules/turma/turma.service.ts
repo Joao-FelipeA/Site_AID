@@ -1,9 +1,26 @@
-import { DiaSemana, HorarioRobotica, Prisma, TurmaCandidato } from "@prisma/client";
+import {
+  DiaSemana,
+  HorarioRobotica,
+  OrigemDiaAula,
+  OrigemHorarioRobotica,
+  Prisma,
+  TurmaCandidato,
+  Usuario,
+} from "@prisma/client";
 import { prisma } from "../../lib/prisma";
 import { AppError } from "../../lib/appError";
 import { env } from "../../config/env";
 import { ORDEM_DIAS_SEMANA } from "../../utils/diasSemana";
+import { HORARIO_ROBOTICA } from "../../utils/horarioRobotica";
 import { transacao, Tx } from "../planejamento/semestres.service";
+import {
+  contatosSoNoVazio,
+  dadosDeReativacao,
+  dadosDoResultadoAlocacao,
+  dadosDoResultadoRobotica,
+  prepararSenhaTemporaria,
+  SEM_ROBOTICA,
+} from "../usuarios/usuarios.service";
 import { lerPlanilha, LinhaPlanilha } from "./excel";
 import type { AtualizarCandidatoInput } from "./turma.schema";
 
@@ -17,15 +34,82 @@ function comTrava<T>(fn: (tx: Tx) => Promise<T>): Promise<T> {
   });
 }
 
-type Conta = "ativa" | "arquivada" | "admin" | null;
+/** Zeros a esquerda se perdem no Excel: "007" e "7" podem ser a mesma pessoa. */
+const semZeros = (rgm: string) => rgm.replace(/^0+/, "");
 
-async function contasPorRgm(client: Tx, rgms: string[]): Promise<Map<string, Conta>> {
-  const usuarios = await client.usuario.findMany({
-    where: { rgm: { in: rgms } },
-    select: { rgm: true, arquivado: true, eAdmin: true },
-  });
-  return new Map(usuarios.map((u) => [u.rgm, u.eAdmin ? "admin" : u.arquivado ? "arquivada" : "ativa"]));
+function porChave<T>(itens: T[], rgmDe: (item: T) => string): Map<string, T[]> {
+  const mapa = new Map<string, T[]>();
+  for (const item of itens) {
+    const chave = semZeros(rgmDe(item));
+    mapa.set(chave, [...(mapa.get(chave) ?? []), item]);
+  }
+  return mapa;
 }
+
+type Conta = "ativa" | "arquivada" | "admin" | "ambigua" | null;
+
+interface Vinculo {
+  conta: Conta;
+  /** Conta que a confirmacao vai atualizar; null para conta nova ou pessoa ignorada. */
+  usuario: Usuario | null;
+  /** Preenchido quando a selecao nao mexe nessa pessoa. */
+  ignorar?: string;
+}
+
+const MOTIVO_ADMIN = "conta de administrador";
+const MOTIVO_VARIAS_CONTAS = "mais de uma conta com esse RGM, mudando so os zeros a esquerda";
+const MOTIVO_MESMA_CONTA = "outro candidato corresponde a mesma conta";
+
+const ambigua = (ignorar: string): Vinculo => ({ conta: "ambigua", usuario: null, ignorar });
+
+function vinculoCom(usuario: Usuario): Vinculo {
+  if (usuario.eAdmin) return { conta: "admin", usuario: null, ignorar: MOTIVO_ADMIN };
+  return { conta: usuario.arquivado ? "arquivada" : "ativa", usuario };
+}
+
+/**
+ * Conta de cada candidato (por uuid): RGM igual ou, na falta, a unica conta que
+ * so difere por zeros a esquerda. Duas contas parecidas, ou uma conta disputada
+ * por mais de um candidato, deixam a pessoa de fora. Com `travar`, as linhas das
+ * contas ficam presas ate o fim da transacao.
+ */
+async function vincularContas(client: Tx, candidatos: TurmaCandidato[], travar = false) {
+  const chaves = candidatos.map((c) => semZeros(c.rgm));
+  const sql = Prisma.sql`SELECT uuid FROM usuario WHERE ltrim(rgm, '0') = ANY(${chaves}::text[]) ORDER BY uuid`;
+  const achados = await client.$queryRaw<{ uuid: string }[]>(travar ? Prisma.sql`${sql} FOR UPDATE` : sql);
+  const usuarios = await client.usuario.findMany({ where: { uuid: { in: achados.map((a) => a.uuid) } } });
+
+  const exatos = new Map(usuarios.map((u) => [u.rgm, u]));
+  const parecidos = porChave(usuarios, (u) => u.rgm);
+  const comDono = new Set(candidatos.map((c) => exatos.get(c.rgm)?.uuid));
+  const vinculos = new Map<string, Vinculo>();
+  const porSemelhanca: { candidato: TurmaCandidato; usuario: Usuario }[] = [];
+
+  for (const candidato of candidatos) {
+    const exato = exatos.get(candidato.rgm);
+    const lista = parecidos.get(semZeros(candidato.rgm)) ?? [];
+    if (exato) vinculos.set(candidato.uuid, vinculoCom(exato));
+    else if (lista.length === 0) vinculos.set(candidato.uuid, { conta: null, usuario: null });
+    else if (lista.length > 1) vinculos.set(candidato.uuid, ambigua(MOTIVO_VARIAS_CONTAS));
+    else if (comDono.has(lista[0].uuid)) vinculos.set(candidato.uuid, ambigua(MOTIVO_MESMA_CONTA));
+    else porSemelhanca.push({ candidato, usuario: lista[0] });
+  }
+
+  // Ausente nao disputa a conta com quem esta presente.
+  for (const { candidato, usuario } of porSemelhanca) {
+    const disputada = porSemelhanca.some(
+      (o) => o.candidato !== candidato && o.candidato.presente && o.usuario.uuid === usuario.uuid,
+    );
+    vinculos.set(candidato.uuid, disputada ? ambigua(MOTIVO_MESMA_CONTA) : vinculoCom(usuario));
+  }
+  return vinculos;
+}
+
+type Vinculos = Awaited<ReturnType<typeof vincularContas>>;
+
+/** Presentes que a distribuicao e a confirmacao tratam, na ordem recebida. */
+const elegiveis = (candidatos: TurmaCandidato[], vinculos: Vinculos) =>
+  candidatos.filter((c) => c.presente && !vinculos.get(c.uuid)!.ignorar);
 
 function paraResposta(c: TurmaCandidato, conta: Conta) {
   const { selecaoId: _selecaoId, ...campos } = c;
@@ -35,12 +119,13 @@ function paraResposta(c: TurmaCandidato, conta: Conta) {
 /**
  * Vagas de cada dia e da robotica das 15h: alunos ativos mais os presentes da
  * selecao. O aluno ativo que esta presente na selecao conta pelo que foi marcado
- * nela, nao pelo dia antigo. Conta de administrador nao recebe dias pela selecao.
+ * nela, nao pelo dia antigo. Quem a selecao ignora nao entra.
  */
-async function calcularVagas(client: Tx, candidatos: TurmaCandidato[], contas: Map<string, Conta>) {
-  const presentes = candidatos.filter((c) => c.presente && contas.get(c.rgm) !== "admin");
+async function calcularVagas(client: Tx, candidatos: TurmaCandidato[], vinculos: Vinculos) {
+  const presentes = elegiveis(candidatos, vinculos);
+  const naSelecao = presentes.flatMap((c) => vinculos.get(c.uuid)!.usuario?.uuid ?? []);
   const ativos = await client.usuario.findMany({
-    where: { arquivado: false, rgm: { notIn: presentes.map((c) => c.rgm) } },
+    where: { arquivado: false, uuid: { notIn: naSelecao } },
     select: { diaAula: true, horarioRobotica: true },
   });
   const ocupantes = [...ativos, ...presentes];
@@ -51,7 +136,7 @@ async function calcularVagas(client: Tx, candidatos: TurmaCandidato[], contas: M
   return {
     dias: Object.fromEntries(ORDEM_DIAS_SEMANA.map((d) => [d, noDia(d)])),
     robotica: {
-      usadas: ocupantes.filter((o) => o.horarioRobotica === HorarioRobotica.H15).length,
+      usadas: ocupantes.filter((o) => o.horarioRobotica === HORARIO_ROBOTICA).length,
       limite: env.capacidadeMaximaRobotica,
     },
   };
@@ -62,11 +147,11 @@ export async function obterSelecao() {
     include: { candidatos: { orderBy: { ordem: "asc" } } },
   });
   const candidatos = selecao?.candidatos ?? [];
-  const contas = await contasPorRgm(prisma, candidatos.map((c) => c.rgm));
+  const vinculos = await vincularContas(prisma, candidatos);
   return {
     selecao: selecao && { id: selecao.id, criadaEm: selecao.criadaEm, reuniaoEnviada: selecao.reuniaoEnviada },
-    candidatos: candidatos.map((c) => paraResposta(c, contas.get(c.rgm) ?? null)),
-    vagas: await calcularVagas(prisma, candidatos, contas),
+    candidatos: candidatos.map((c) => paraResposta(c, vinculos.get(c.uuid)!.conta)),
+    vagas: await calcularVagas(prisma, candidatos, vinculos),
   };
 }
 
@@ -91,17 +176,6 @@ export async function criarSelecao(bytes: Buffer) {
 }
 
 const SEM_SELECAO = "Nenhuma selecao aberta.";
-
-const semZeros = (rgm: string) => rgm.replace(/^0+/, "");
-
-function porChave<T>(itens: T[], rgmDe: (item: T) => string): Map<string, T[]> {
-  const mapa = new Map<string, T[]>();
-  for (const item of itens) {
-    const chave = semZeros(rgmDe(item));
-    mapa.set(chave, [...(mapa.get(chave) ?? []), item]);
-  }
-  return mapa;
-}
 
 /**
  * Para cada linha da reuniao, o candidato que e a mesma pessoa: RGM igual ou, se
@@ -188,9 +262,226 @@ export async function atualizarCandidato(uuid: string, input: AtualizarCandidato
     if (mudouOpcao && input.diaAula === undefined) data.diaAula = null;
 
     const salvo = await tx.turmaCandidato.update({ where: { uuid }, data });
-    const contas = await contasPorRgm(tx, [salvo.rgm]);
-    return paraResposta(salvo, contas.get(salvo.rgm) ?? null);
+    // A conta depende dos outros candidatos (disputa por zeros a esquerda).
+    const todos = await tx.turmaCandidato.findMany({ where: { selecaoId: salvo.selecaoId } });
+    const vinculos = await vincularContas(tx, todos);
+    return paraResposta(salvo, vinculos.get(salvo.uuid)!.conta);
   });
+}
+
+async function selecaoAberta(client: Tx) {
+  const selecao = await client.turmaSelecao.findFirst({
+    include: { candidatos: { orderBy: { ordem: "asc" } } },
+  });
+  if (!selecao) throw new AppError(404, SEM_SELECAO);
+  return selecao;
+}
+
+/** As duas opcoes de dia, preenchidas e diferentes; senao null. */
+function opcoesDe(c: TurmaCandidato): [DiaSemana, DiaSemana] | null {
+  const { diaPedido1: um, diaPedido2: dois } = c;
+  return um && dois && um !== dois ? [um, dois] : null;
+}
+
+/**
+ * Preenche o que esta vazio nos presentes, na ordem da planilha: 1a opcao, senao
+ * 2a, senao fica "a decidir" (nunca um dia nao pedido). Dia ou horario ja
+ * preenchido (a mao ou por uma distribuicao anterior) nao muda, mesmo acima do
+ * limite, e ja conta como vaga ocupada.
+ */
+export async function distribuirSelecao() {
+  return comTrava(async (tx) => {
+    const { candidatos } = await selecaoAberta(tx);
+    const vinculos = await vincularContas(tx, candidatos);
+    const vagas = await calcularVagas(tx, candidatos, vinculos);
+    const temVaga = (v: { usadas: number; limite: number }) => v.usadas < v.limite;
+
+    let alocados = 0;
+    const aDecidir: { uuid: string; nome: string; motivo: string }[] = [];
+    const semOpcoes: { uuid: string; nome: string }[] = [];
+
+    for (const c of elegiveis(candidatos, vinculos)) {
+      const data: Prisma.TurmaCandidatoUpdateInput = {};
+      const motivos: string[] = [];
+      const opcoes = opcoesDe(c);
+
+      if (!opcoes) {
+        semOpcoes.push({ uuid: c.uuid, nome: c.nome });
+      } else {
+        let dia = c.diaAula;
+        if (!dia) {
+          dia = opcoes.find((d) => temVaga(vagas.dias[d])) ?? null;
+          if (dia) {
+            vagas.dias[dia].usadas += 1;
+            data.diaAula = dia;
+          }
+        }
+        if (dia) alocados += 1;
+        else motivos.push("dia: as duas opcoes estao cheias");
+      }
+
+      if (c.robotica && !c.horarioRobotica) {
+        if (temVaga(vagas.robotica)) {
+          vagas.robotica.usadas += 1;
+          data.horarioRobotica = HORARIO_ROBOTICA;
+        } else {
+          motivos.push("robotica: sem vaga as 15h");
+        }
+      }
+
+      if (Object.keys(data).length > 0) await tx.turmaCandidato.update({ where: { uuid: c.uuid }, data });
+      if (motivos.length > 0) aDecidir.push({ uuid: c.uuid, nome: c.nome, motivo: motivos.join("; ") });
+    }
+
+    return { alocados, aDecidir, semOpcoes };
+  });
+}
+
+/** O que ainda impede confirmar cada presente. */
+function pendenciasDe(presentes: TurmaCandidato[]) {
+  return presentes.flatMap((c) => {
+    const falta: string[] = [];
+    if (!opcoesDe(c)) falta.push("opcoes de dia");
+    if (!c.diaAula) falta.push("dia");
+    if (c.robotica && !c.horarioRobotica) falta.push("robotica");
+    return falta.length > 0 ? [{ uuid: c.uuid, nome: c.nome, falta }] : [];
+  });
+}
+
+/** Quem sera criado ou atualizado; lanca 404/409 quando nao da para confirmar. */
+async function prepararConfirmacao(client: Tx, travar: boolean) {
+  const { candidatos } = await selecaoAberta(client);
+  const vinculos = await vincularContas(client, candidatos, travar);
+  const presentes = elegiveis(candidatos, vinculos);
+  if (presentes.length === 0) {
+    throw new AppError(409, "Nenhum presente para criar ou atualizar conta. A selecao continua aberta.");
+  }
+  const pendencias = pendenciasDe(presentes);
+  if (pendencias.length > 0) {
+    const lista = pendencias.map((p) => `${p.nome} (${p.falta.join(", ")})`).join("; ");
+    throw new AppError(409, `Complete antes de confirmar: ${lista}.`, { pendencias });
+  }
+  const ignoradas = candidatos.flatMap((c) => {
+    const motivo = c.presente ? vinculos.get(c.uuid)!.ignorar : undefined;
+    return motivo ? [{ rgm: c.rgm, motivo }] : [];
+  });
+  return { presentes, vinculos, ignoradas };
+}
+
+/** Dia e robotica marcados na selecao, no formato da conta. */
+function alocacaoDe(c: TurmaCandidato) {
+  const [diaPedido1, diaPedido2] = opcoesDe(c)!;
+  const origem =
+    c.diaAula === diaPedido1
+      ? OrigemDiaAula.PRIMEIRA_OPCAO
+      : c.diaAula === diaPedido2
+        ? OrigemDiaAula.SEGUNDA_OPCAO
+        : OrigemDiaAula.REALOCADO;
+  return {
+    ...dadosDoResultadoAlocacao({ chave: c.uuid, diaPedido1, diaPedido2, diaAula: c.diaAula, origem }),
+    ...(c.robotica && c.horarioRobotica
+      ? dadosDoResultadoRobotica({
+          chave: c.uuid,
+          horarioPedido: HORARIO_ROBOTICA,
+          horario: c.horarioRobotica,
+          origem: OrigemHorarioRobotica.PEDIDO,
+        })
+      : SEM_ROBOTICA),
+  };
+}
+
+export interface PessoaConfirmada {
+  nome: string;
+  rgm: string;
+  telefone: string | null;
+  email: string | null;
+  tipo: "criada" | "reativada" | "atualizada";
+  diaAula: DiaSemana | null;
+  horarioRobotica: HorarioRobotica | null;
+  /** Existe so nesta resposta: nunca e gravada em claro nem registrada em log. */
+  senhaTemporaria?: string;
+}
+
+/** Ponto de troca para os testes simularem falha ou corrida no meio da confirmacao. */
+export const ganchosConfirmacao: { antesDeCriarConta?: (rgm: string) => Promise<void> | void } = {};
+
+const TENTATIVAS_CONFIRMACAO = 3;
+
+type Senhas = Map<string, Awaited<ReturnType<typeof prepararSenhaTemporaria>>>;
+
+async function confirmarNaTransacao(tx: Tx, senhas: Senhas) {
+  const { presentes, vinculos, ignoradas } = await prepararConfirmacao(tx, true);
+  const pessoas: PessoaConfirmada[] = [];
+
+  for (const c of presentes) {
+    const { usuario: existente } = vinculos.get(c.uuid)!;
+    const alocacao = alocacaoDe(c);
+    const contatos = { telefone: c.telefone, email: c.email, curso: c.curso, periodo: c.periodo };
+    let conta: Usuario;
+    let senhaTemporaria: string | undefined;
+
+    if (existente) {
+      const mudouVaga =
+        existente.diaAula !== alocacao.diaAula || existente.horarioRobotica !== alocacao.horarioRobotica;
+      conta = await tx.usuario.update({
+        where: { uuid: existente.uuid },
+        data: {
+          ...alocacao,
+          ...contatosSoNoVazio(existente, contatos),
+          ...(existente.arquivado ? dadosDeReativacao() : mudouVaga ? { faltasDesde: new Date() } : {}),
+        },
+      });
+    } else {
+      // Candidato que entrou depois do preparo ainda nao tem hash.
+      const senha = senhas.get(c.uuid) ?? (await prepararSenhaTemporaria());
+      await ganchosConfirmacao.antesDeCriarConta?.(c.rgm);
+      conta = await tx.usuario.create({
+        data: { nome: c.nome, rgm: c.rgm, senha: senha.hash, senhaAlterada: false, ...contatos, ...alocacao },
+      });
+      senhaTemporaria = senha.senhaTemporaria;
+    }
+
+    pessoas.push({
+      nome: conta.nome,
+      rgm: conta.rgm,
+      telefone: conta.telefone,
+      email: conta.email,
+      tipo: !existente ? "criada" : existente.arquivado ? "reativada" : "atualizada",
+      diaAula: conta.diaAula,
+      horarioRobotica: conta.horarioRobotica,
+      ...(senhaTemporaria ? { senhaTemporaria } : {}),
+    });
+  }
+
+  // Concluida: apaga a selecao e, em cascata, os dados de todos os candidatos.
+  await tx.turmaSelecao.deleteMany();
+  return { pessoas, ignoradas };
+}
+
+/**
+ * Cria, reativa ou atualiza a conta de cada presente, tudo numa transacao, sob a
+ * mesma trava da selecao: um segundo clique espera e nao acha mais nada (404).
+ * Os hashes saem antes da transacao (bcrypt e lento).
+ */
+export async function confirmarSelecao() {
+  const { presentes, vinculos } = await prepararConfirmacao(prisma, false);
+  const senhas: Senhas = new Map(
+    await Promise.all(
+      presentes
+        .filter((c) => !vinculos.get(c.uuid)!.usuario)
+        .map(async (c) => [c.uuid, await prepararSenhaTemporaria()] as const),
+    ),
+  );
+
+  for (let tentativa = 1; ; tentativa++) {
+    try {
+      return await comTrava((tx) => confirmarNaTransacao(tx, senhas));
+    } catch (e) {
+      // Outra via criou o mesmo RGM no meio: nada ficou gravado; na nova passada ela ja e uma conta existente.
+      const corrida = e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2002";
+      if (!corrida || tentativa >= TENTATIVAS_CONFIRMACAO) throw e;
+    }
+  }
 }
 
 /** Apaga a selecao e, em cascata, os dados de todos os candidatos. */

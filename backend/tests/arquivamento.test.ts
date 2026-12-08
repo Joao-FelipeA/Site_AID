@@ -249,7 +249,7 @@ describe("arquivado nao volta a ocupar vaga", () => {
     assert.equal(d.status, 409);
     const r = await chamar("PUT", `/usuarios/${a.usuario.uuid}/robotica`, {
       token: admin,
-      corpo: { interesse: true, horarioPedido: "H14" },
+      corpo: { interesse: true, horarioPedido: "H15" },
     });
     assert.equal(r.status, 409);
     const u = await prisma.usuario.findUniqueOrThrow({ where: { uuid: a.usuario.uuid } });

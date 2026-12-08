@@ -27,6 +27,14 @@ export async function atualizarCandidato(req: Request, res: Response) {
   res.json(await svc.atualizarCandidato(String(req.params.uuid), dados));
 }
 
+export async function distribuir(_req: Request, res: Response) {
+  res.json(await svc.distribuirSelecao());
+}
+
+export async function confirmar(_req: Request, res: Response) {
+  res.json(await svc.confirmarSelecao());
+}
+
 export async function descartar(_req: Request, res: Response) {
   await svc.descartarSelecao();
   res.status(204).end();

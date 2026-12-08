@@ -21,4 +21,6 @@ adminTurmaRouter.get("/", asyncHandler(c.obter));
 adminTurmaRouter.post("/candidatos", arquivo, asyncHandler(c.enviarCandidatos));
 adminTurmaRouter.post("/reuniao", arquivo, asyncHandler(c.enviarReuniao));
 adminTurmaRouter.put("/candidatos/:uuid", asyncHandler(c.atualizarCandidato));
+adminTurmaRouter.post("/distribuir", asyncHandler(c.distribuir));
+adminTurmaRouter.post("/confirmar", asyncHandler(c.confirmar));
 adminTurmaRouter.delete("/", asyncHandler(c.descartar));

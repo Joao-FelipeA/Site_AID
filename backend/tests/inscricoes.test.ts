@@ -200,6 +200,7 @@ describe("inscricoes publicas", () => {
       { diaPedido2: "SEGUNDA" },
       { diaPedido1: "SEXTA" },
       { interesseRobotica: true },
+      { interesseRobotica: true, horarioRoboticaPedido: "H14" },
       { nome: "n".repeat(121) },
       { rgm: "1".repeat(41) },
       { rgm: "   " },
@@ -210,7 +211,7 @@ describe("inscricoes publicas", () => {
       assert.equal(r.status, 400, JSON.stringify(ruim));
     }
     assert.equal(await total(), 0);
-    const ok = await chamar("POST", P, { corpo: corpo({ interesseRobotica: true, horarioRoboticaPedido: "H14" }) });
+    const ok = await chamar("POST", P, { corpo: corpo({ interesseRobotica: true, horarioRoboticaPedido: "H15" }) });
     assert.equal(ok.status, 201, JSON.stringify(ok.corpo));
   });
 
@@ -357,7 +358,7 @@ describe("aprovacao em lote", () => {
       diaPedido1: "QUARTA",
       diaPedido2: "QUINTA",
       interesseRobotica: true,
-      horarioRoboticaPedido: "H14",
+      horarioRoboticaPedido: "H15",
     });
     const r = await aprovar([i.uuid]);
     assert.equal(r.status, 200, JSON.stringify(r.corpo));
@@ -371,7 +372,7 @@ describe("aprovacao em lote", () => {
     assert.equal(a.rgm, rgm);
     assert.equal(a.telefone, "(83) 9 1111-2222");
     assert.equal(a.diaAula, "QUARTA");
-    assert.equal(a.horarioRobotica, "H14");
+    assert.equal(a.horarioRobotica, "H15");
     assert.equal(a.avisoRobotica, undefined);
     assert.equal(typeof a.senhaTemporaria, "string");
 
@@ -383,7 +384,7 @@ describe("aprovacao em lote", () => {
     assert.equal(u.curso, "ADS");
     assert.equal(u.periodo, "2");
     assert.equal(u.diaAula, "QUARTA");
-    assert.equal(u.horarioRobotica, "H14");
+    assert.equal(u.horarioRobotica, "H15");
     assert.equal(u.interesseRobotica, true);
     const login = await chamar("POST", "/auth/login", { corpo: { rgm, senha: a.senhaTemporaria } });
     assert.equal(login.status, 200);
@@ -514,7 +515,8 @@ describe("aprovacao em lote", () => {
     assert.equal(a.tipo, "reativada");
     assert.equal(a.senhaTemporaria, undefined);
     assert.equal(a.diaAula, "QUINTA");
-    assert.equal(a.horarioRobotica, "H16");
+    // Inscricao antiga com outro horario: so ha turma as 15h.
+    assert.equal(a.horarioRobotica, "H15");
     assert.equal(a.telefone, "222");
     const u = await prisma.usuario.findUniqueOrThrow({ where: { uuid: conta.usuario.uuid } });
     assert.equal(u.arquivado, false);
@@ -526,6 +528,7 @@ describe("aprovacao em lote", () => {
     assert.equal(u.curso, null); // '' nao vira texto vazio
     assert.equal(u.frequencia, 7);
     assert.equal(u.diaAula, "QUINTA");
+    assert.equal(u.origemHorarioRobotica, "REALOCADO");
     assert.equal(
       (await chamar("POST", "/auth/login", { corpo: { rgm: conta.rgm, senha: "minha-senha-antiga-9" } })).status,
       200,
@@ -560,8 +563,8 @@ describe("aprovacao em lote", () => {
   });
 
   it("robotica sem vaga: aprova sem robotica e avisa", async () => {
-    for (const h of ["H13", "H14", "H15", "H16"] as const) await ocuparRobotica(h, env.capacidadeMaximaRobotica);
-    const i = await nova(rg(), { interesseRobotica: true, horarioRoboticaPedido: "H13" });
+    await ocuparRobotica("H15", env.capacidadeMaximaRobotica);
+    const i = await nova(rg(), { interesseRobotica: true, horarioRoboticaPedido: "H15" });
     const r = await aprovar([i.uuid]);
     assert.equal(r.status, 200);
     const a = r.corpo.aprovadas[0];

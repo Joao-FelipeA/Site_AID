@@ -43,8 +43,9 @@ Marque cada item quando concluir. Os itens estão na ordem em que eu faria.
       fora. Se a seção "Tecnologia e hardware pelo mundo" ficar vazia, é aqui.
 - [ ] Opcionais (têm padrão): `PRESENCA_SECRET` (mínimo 32 caracteres e
       diferente do `JWT_SECRET`; sem ela o sistema deriva do `JWT_SECRET`),
-      `FALTAS_LIMITE` (padrão 3), `CAPACIDADE_MAXIMA_POR_DIA` e
-      `CAPACIDADE_MAXIMA_ROBOTICA` (padrão 15), `JWT_EXPIRES_IN`.
+      `FALTAS_LIMITE` (padrão 3), `CAPACIDADE_MAXIMA_POR_DIA` (padrão 15),
+      `CAPACIDADE_MAXIMA_ROBOTICA` (padrão 8; se já estiver definida na
+      hospedagem com 15, ajuste), `JWT_EXPIRES_IN`.
 - [ ] **Senha do administrador**: trocar a senha padrão se ainda for a original.
 - [ ] Planilhas do Google (doações e frequência): conferir
       `GOOGLE_CLIENT_EMAIL`, `GOOGLE_PRIVATE_KEY`, `GOOGLE_SHEET_DOACOES_ID` e

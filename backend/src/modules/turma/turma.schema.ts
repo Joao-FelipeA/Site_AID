@@ -1,6 +1,5 @@
 import { z } from "zod";
-import { HorarioRobotica } from "@prisma/client";
-import { diaUtilRegularEnum } from "../usuarios/usuarios.schema";
+import { diaUtilRegularEnum, horarioRoboticaOferecido } from "../usuarios/usuarios.schema";
 
 /** Correcao manual de um candidato; null limpa o campo. */
 export const atualizarCandidatoSchema = z
@@ -10,8 +9,7 @@ export const atualizarCandidatoSchema = z
     diaPedido2: diaUtilRegularEnum.nullable(),
     robotica: z.boolean(),
     diaAula: diaUtilRegularEnum.nullable(),
-    /** Robotica so as 15h. */
-    horarioRobotica: z.literal(HorarioRobotica.H15).nullable(),
+    horarioRobotica: horarioRoboticaOferecido.nullable(),
   })
   .partial()
   .strict()
