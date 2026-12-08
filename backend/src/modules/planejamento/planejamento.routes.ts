@@ -11,7 +11,7 @@ import * as s from "./planejamento.schema";
 import * as semestres from "./semestres.service";
 import * as aulas from "./aulas.service";
 import * as cadastros from "./cadastros.service";
-import { lerArquivo, salvarArquivo, tipoVisualizavel } from "./armazenamento";
+import { enviarMaterial, salvarArquivo } from "./armazenamento";
 
 export const planejamentoRouter = Router();
 planejamentoRouter.use(autenticar, exigirAdmin);
@@ -97,16 +97,6 @@ planejamentoRouter.get(
   "/materiais/:id/arquivo",
   asyncHandler(async (req, res) => {
     const material = await prisma.planMaterial.findUniqueOrThrow({ where: { id: idDe(req) } });
-    if (!material.arquivoChave) throw new AppError(404, "Este material nao tem arquivo.");
-    const conteudo = await lerArquivo(material.arquivoChave);
-    const tipo = tipoVisualizavel(material.arquivoChave);
-    const exibir = Boolean(tipo) && req.query.baixar === undefined;
-    const nome = material.arquivoNome ?? "arquivo";
-    res.set({
-      "Content-Type": tipo ?? "application/octet-stream",
-      "Content-Disposition": `${exibir ? "inline" : "attachment"}; filename*=UTF-8''${encodeURIComponent(nome)}`,
-      "Cache-Control": "no-store",
-    });
-    res.end(conteudo);
+    await enviarMaterial(res, material, req.query.baixar !== undefined);
   }),
 );

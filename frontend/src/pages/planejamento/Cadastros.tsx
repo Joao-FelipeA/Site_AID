@@ -1,6 +1,7 @@
 // Módulos, atividades práticas e materiais.
 import { useAnimado } from "../../lib/useAnimado";
 import { useState } from "react";
+import { Link } from "react-router-dom";
 import { api, baixarArquivo, enviarArquivo } from "../../lib/api";
 import {
   Botao, Cartao, Etiqueta, Formulario, STATUS_ATIVIDADE, STATUS_MODULO, Selecao, TIPOS_MATERIAL, Titulo, Vazio,
@@ -190,6 +191,8 @@ export function FormMaterial({ material, aulaId, onFechar }: { material?: Materi
     { nome: "descricao", rotulo: "Descrição", tipo: "area" },
     { nome: "arquivo", rotulo: material?.arquivoChave ? "Substituir arquivo" : "Arquivo", tipo: "arquivo",
       dica: `Até ${estado.arquivos.limiteMb} MB.` },
+    { nome: "visivelAluno", rotulo: "Visível para alunos", tipo: "marcar",
+      dica: "Aparece em Materiais para os alunos ativos, desde que tenha arquivo." },
   ];
   return (
     <Formulario titulo={material ? "Editar material" : "Novo material"} campos={campos} onFechar={onFechar}
@@ -216,6 +219,7 @@ export function Materiais() {
       <Titulo acoes={<>
         <input aria-label="Buscar material" placeholder="Nome ou tag" value={busca} onChange={(e) => setBusca(e.target.value)} className={`${campoClasse} !w-44`} />
         <Selecao rotulo="Tipo" valor={tipo} onChange={setTipo} opcoes={TIPOS_MATERIAL} vazio="Todos os tipos" />
+        <Link to="/materiais" className="self-center text-sm text-cyan underline">Ver como aluno</Link>
         <Botao variante="neon" onClick={() => setEditando("novo")}>+ Material</Botao>
       </>}>Materiais</Titulo>
       {!estado.arquivos.permanente && (
@@ -228,7 +232,9 @@ export function Materiais() {
       {lista.map((m) => (
         <Cartao key={m.id} className="flex justify-between gap-3 flex-wrap">
           <div>
-            <p className="text-white font-semibold">{m.nome} <Etiqueta>{TIPOS_MATERIAL[m.tipo] ?? m.tipo}</Etiqueta></p>
+            <p className="text-white font-semibold">{m.nome} <Etiqueta>{TIPOS_MATERIAL[m.tipo] ?? m.tipo}</Etiqueta>
+              {m.visivelAluno && <> <Etiqueta>{m.arquivoChave ? "Visível para alunos" : "Falta o arquivo para os alunos verem"}</Etiqueta></>}
+            </p>
             <p className="text-xs text-gray-400">
               {m.arquivoNome ? `${m.arquivoNome} (${((m.tamanho ?? 0) / 1048576).toFixed(1)} MB)` : "Sem arquivo"}
               {m.tags ? ` · ${m.tags}` : ""}

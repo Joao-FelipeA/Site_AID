@@ -265,6 +265,8 @@ depois de desmarcada.
 | DELETE | /usuarios/:uuid/foto | admin | remove a foto de qualquer conta (as duas copias) e desliga `fotoPublica`; 204, idempotente; 404 se a conta nao existe; 409 se a foto for trocada durante a remocao |
 | PUT | /usuarios/me/foto-publica | autenticado (com a senha ja trocada) | `{ publica: boolean }`; devolve o mesmo corpo do `GET /usuarios/me`; ligar sem foto: 409 |
 | GET | /usuarios/:uuid/foto?tamanho=mini\|perfil | admin | foto de qualquer conta (WebP, `private, max-age=300`, `Vary: Authorization`); 404 se nao tem. A lista `GET /usuarios` traz `temFoto` e `fotoPublica` |
+| GET | /materiais | aluno ativo ou admin | materiais liberados (`visivelAluno` e com arquivo), agrupados por modulo |
+| GET | /materiais/:id/arquivo | aluno ativo ou admin | o arquivo (`?baixar=1` forca o download); escondido e inexistente respondem 404 |
 | GET/POST | /usuarios | admin | listar / criar usuario |
 | GET/PUT/DELETE | /usuarios/:uuid | admin | detalhe / editar / remover |
 | PUT | /usuarios/:uuid/dias-aula | admin | trocar o dia de aula do aluno (recebe as 2 opcoes) |

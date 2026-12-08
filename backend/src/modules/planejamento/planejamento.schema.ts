@@ -77,6 +77,7 @@ export const materialSchema = z.object({
   aulaId: idOpcional.optional(),
   tags: texto.optional(),
   arquivo: arquivoSchema.optional(),
+  visivelAluno: z.boolean().optional(),
 });
 
 export const aulaSchema = z.object({

@@ -50,6 +50,7 @@ const MENU_ALUNO: Grupo[] = [
   {
     entradas: [
       ["Meu painel", "dashboard", "/dashboard"],
+      ["Materiais", "folder", "/materiais"],
       ["Meu perfil", "account_circle", "/perfil"],
     ],
   },

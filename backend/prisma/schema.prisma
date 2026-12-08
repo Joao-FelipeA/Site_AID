@@ -370,6 +370,7 @@ model PlanMaterial {
   arquivoChave String?     @unique @map("arquivo_chave")
   tamanho      Int?
   criadoEm     DateTime    @default(now()) @map("criado_em")
+  visivelAluno Boolean     @default(false) @map("visivel_aluno")
 
   @@map("plan_material")
 }
