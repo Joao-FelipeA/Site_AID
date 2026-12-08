@@ -15,7 +15,7 @@ interface ItemNav {
 const FOCO = "focus-visible:outline-2 focus-visible:outline-cyan focus-visible:outline-offset-2";
 
 export function Header() {
-  const { usuario, logout, visitante, logoutVisitante } = useAuth();
+  const { usuario, logout, visitante, logoutVisitante, visitanteExpirou, dispensarAvisoVisitante } = useAuth();
   const location = useLocation();
   const navigate = useNavigate();
   const [menuAberto, setMenuAberto] = useState(false);
@@ -248,6 +248,18 @@ export function Header() {
           />
         </button>
       </header>
+
+      {visitanteExpirou && (
+        <div
+          role="status"
+          className="print:hidden flex items-center justify-center gap-3 border-b border-cyan/20 bg-panel px-4 py-2 text-sm text-ice"
+        >
+          <span>Sua sessão de visitante terminou. Para escrever, entre de novo com o Google.</span>
+          <button type="button" onClick={dispensarAvisoVisitante} className={`rounded px-2 text-neon underline ${FOCO}`}>
+            Fechar aviso
+          </button>
+        </div>
+      )}
 
       <div
         id="menu-mobile"

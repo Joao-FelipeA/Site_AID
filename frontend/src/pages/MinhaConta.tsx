@@ -5,7 +5,7 @@ import { CabecalhoPagina } from "../components/CabecalhoPagina";
 import { BOTAO_CIANO, BOTAO_NEUTRO, BOTAO_PERIGO, CAMPO } from "../components/ForumPecas";
 import { Layout } from "../components/Layout";
 import { Modal } from "../components/Modal";
-import { getTokenVisitante } from "../lib/api";
+import { encerrarSessaoVisitante, getTokenVisitante } from "../lib/api";
 import { useAuth } from "../lib/auth";
 import { errosPorCampo } from "../lib/erros";
 import { mensagemDoErro } from "../lib/forum";
@@ -15,13 +15,14 @@ import { apagarContaVisitante, erroDoApelido, obterConta, renomearVisitante } fr
 
 /** So visitante: sem a sessao dele, volta para o forum. */
 export function MinhaConta() {
-  const { visitante, logoutVisitante } = useAuth();
+  const { visitante } = useAuth();
   const token = getTokenVisitante();
   // O token pode vencer com a aba aberta.
   const expirado = Boolean(visitante && token && tokenExpirado(token));
   useEffect(() => {
-    if (expirado) logoutVisitante();
-  }, [expirado, logoutVisitante]);
+    // O cabecalho do forum mostra o aviso de sessao terminada.
+    if (expirado) encerrarSessaoVisitante();
+  }, [expirado]);
 
   if (expirado) return null;
   if (!visitante) return <Navigate to="/forum" replace />;
@@ -46,9 +47,11 @@ function Conta() {
   const [confirmando, setConfirmando] = useState(false);
   const [apagando, setApagando] = useState(false);
   const [erroApagar, setErroApagar] = useState<string | null>(null);
+  const [tentativa, setTentativa] = useState(0);
 
   useEffect(() => {
     let ativo = true;
+    setErro(null);
     obterConta()
       .then((c) => {
         if (!ativo) return;
@@ -59,7 +62,7 @@ function Conta() {
     return () => {
       ativo = false;
     };
-  }, []);
+  }, [tentativa]);
 
   async function salvar(e: FormEvent) {
     e.preventDefault();
@@ -101,7 +104,12 @@ function Conta() {
 
   if (!conta) {
     return erro ? (
-      <Banner texto={erro} />
+      <div className="flex flex-col gap-3 items-start">
+        <Banner texto={erro} />
+        <button type="button" className={BOTAO_CIANO} onClick={() => setTentativa((n) => n + 1)}>
+          Tentar novamente
+        </button>
+      </div>
     ) : (
       <p className="text-gray-400" role="status">
         Carregando sua conta...

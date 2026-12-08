@@ -4,6 +4,7 @@ import { Link } from "react-router-dom";
 import { Banner } from "./Banner";
 import { Modal } from "./Modal";
 import { BOTAO_CIANO, BOTAO_NEUTRO, CAMPO } from "./ForumPecas";
+import { getToken } from "../lib/api";
 import { useAuth } from "../lib/auth";
 import { errosPorCampo } from "../lib/erros";
 import { REGRAS_DO_FORUM } from "../lib/forum";
@@ -40,7 +41,24 @@ function BotaoGoogle({ onEntrou }: { onEntrou?: () => void }) {
   const [apelido, setApelido] = useState("");
   const [erroApelido, setErroApelido] = useState<string | null>(null);
 
+  const montado = useRef(true);
+  useEffect(() => {
+    montado.current = true;
+    return () => {
+      montado.current = false;
+    };
+  }, []);
+
+  /** Depois de uma espera: a tela saiu, ou um aluno entrou (aqui ou em outra aba)? Entao o resultado nao vale. */
+  function descartar(): boolean {
+    if (montado.current && !getToken()) return false;
+    credencial.current = null;
+    setEtapa(null);
+    return true;
+  }
+
   function concluir(token: string, novo: Visitante) {
+    if (descartar()) return;
     try {
       loginVisitante(token, novo);
     } catch {
@@ -58,6 +76,7 @@ function BotaoGoogle({ onEntrou }: { onEntrou?: () => void }) {
     setErro(null);
     try {
       const r = await entrarComGoogle(credential, aceitoRegras);
+      if (descartar()) return;
       credencial.current = null;
       if (aceitoRegras) {
         setApelido(r.visitante.nome);
@@ -65,6 +84,7 @@ function BotaoGoogle({ onEntrou }: { onEntrou?: () => void }) {
         setEtapa({ tipo: "apelido", ...r });
       } else concluir(r.token, r.visitante);
     } catch (e) {
+      if (descartar()) return;
       if (!aceitoRegras && pedeAceiteDasRegras(e)) {
         credencial.current = credential;
         setAceito(false);
@@ -120,6 +140,7 @@ function BotaoGoogle({ onEntrou }: { onEntrou?: () => void }) {
       const conta = await renomearVisitante(nome, etapa.token);
       concluir(etapa.token, { uuid: conta.uuid, nome: conta.nome });
     } catch (err) {
+      if (descartar()) return;
       setErroApelido(errosPorCampo(err).nome ?? "Não foi possível salvar o apelido. Tente de novo ou mantenha o atual.");
     } finally {
       ocupado.current = false;

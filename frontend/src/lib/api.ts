@@ -9,6 +9,17 @@ const VISITANTE_KEY = "aid_visitante";
 
 /** Avisa a tela quando a API derruba a sessao do visitante (sem recarregar a pagina). */
 export const EVENTO_VISITANTE_SAIU = "aid:visitante-saiu";
+export const CHAVES_DE_SESSAO = [TOKEN_KEY, USUARIO_KEY, TOKEN_VISITANTE_KEY, VISITANTE_KEY];
+
+/**
+ * Visitante conectado NESTA aba (uuid). O armazenamento e comum a todas as abas;
+ * isto impede que uma aba desatualizada envie o token de outra identidade.
+ */
+let visitanteDaAba: string | null = null;
+
+export function assumirVisitante(uuid: string | null): void {
+  visitanteDaAba = uuid;
+}
 
 export class ApiError extends Error {
   status: number;
@@ -61,12 +72,19 @@ export function getVisitanteArmazenado(): Visitante | null {
 
 /** Lanca erro se o navegador nao deixar guardar: sem token guardado nao ha sessao. */
 export function setSessaoVisitante(token: string, visitante: Visitante): void {
-  localStorage.setItem(TOKEN_VISITANTE_KEY, token);
-  localStorage.setItem(VISITANTE_KEY, JSON.stringify({ uuid: visitante.uuid, nome: visitante.nome }));
+  try {
+    localStorage.setItem(TOKEN_VISITANTE_KEY, token);
+    localStorage.setItem(VISITANTE_KEY, JSON.stringify({ uuid: visitante.uuid, nome: visitante.nome }));
+  } catch (erro) {
+    limparSessaoVisitante(); // Nada de sessao pela metade.
+    throw erro;
+  }
   limparSessao();
+  assumirVisitante(visitante.uuid);
 }
 
 export function limparSessaoVisitante(): void {
+  assumirVisitante(null);
   try {
     localStorage.removeItem(TOKEN_VISITANTE_KEY);
     localStorage.removeItem(VISITANTE_KEY);
@@ -75,15 +93,22 @@ export function limparSessaoVisitante(): void {
   }
 }
 
+/** A sessao do visitante acabou sem a pessoa pedir (venceu ou foi recusada). */
+export function encerrarSessaoVisitante(): void {
+  limparSessaoVisitante();
+  window.dispatchEvent(new Event(EVENTO_VISITANTE_SAIU));
+}
+
 /**
- * Qual token vai em cada rota: /visitante/* so o do visitante; /forum/* o do
- * aluno e, sem ele, o do visitante; o resto so o do aluno.
+ * Qual token vai em cada rota. Aba de visitante: so o token do mesmo visitante,
+ * em /visitante/* e /forum/*, e nunca o de aluno. As demais: so o de aluno.
  */
 function tokenPara(caminho: string): { token: string | null; deVisitante: boolean } {
-  if (caminho.startsWith("/visitante/")) return { token: getTokenVisitante(), deVisitante: true };
-  const aluno = getToken();
-  if (aluno || !caminho.startsWith("/forum/")) return { token: aluno, deVisitante: false };
-  return { token: getTokenVisitante(), deVisitante: true };
+  const rotaDoVisitante = caminho.startsWith("/visitante/");
+  if (!visitanteDaAba) return { token: rotaDoVisitante ? null : getToken(), deVisitante: false };
+  const mesmo = getVisitanteArmazenado()?.uuid === visitanteDaAba;
+  const usa = mesmo && (rotaDoVisitante || caminho.startsWith("/forum/"));
+  return { token: usa ? getTokenVisitante() : null, deVisitante: true };
 }
 
 /** Mesmo texto de backend/src/middlewares/auth.ts. */
@@ -98,13 +123,14 @@ function redirecionarPara(pagina: "/login" | "/trocar-senha"): void {
 }
 
 export async function apiFetch<T>(caminho: string, opcoes: RequestInit = {}): Promise<T> {
+  const extras = (opcoes.headers as Record<string, string>) ?? {};
+  // Com Authorization explicito, a sessao guardada nao entra: nem no envio, nem no tratamento de 401/403.
+  const { token, deVisitante } = extras.Authorization ? { token: null, deVisitante: false } : tokenPara(caminho);
   const headers: Record<string, string> = {
     "Content-Type": "application/json",
-    ...((opcoes.headers as Record<string, string>) ?? {}),
+    ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    ...extras,
   };
-
-  const { token, deVisitante } = tokenPara(caminho);
-  if (token) headers.Authorization = `Bearer ${token}`;
 
   const resposta = await fetch(`${API_BASE_URL}${caminho}`, { ...opcoes, headers });
 
@@ -117,8 +143,7 @@ export async function apiFetch<T>(caminho: string, opcoes: RequestInit = {}): Pr
   // Sessao de visitante vencida ou conta apagada: encerra so ela, sem ir pro
   // login (que e de aluno). Resposta atrasada de outra sessao nao conta.
   if (resposta.status === 401 && deVisitante && token && getTokenVisitante() === token) {
-    limparSessaoVisitante();
-    window.dispatchEvent(new Event(EVENTO_VISITANTE_SAIU));
+    encerrarSessaoVisitante();
   }
 
   // Sessao expirada ou conta removida: volta pro login. (No login e na troca

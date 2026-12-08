@@ -2,6 +2,7 @@
 export const GOOGLE_CLIENT_ID: string = import.meta.env.VITE_GOOGLE_CLIENT_ID?.trim() ?? "";
 
 const SCRIPT = "https://accounts.google.com/gsi/client";
+const ESPERA_MAXIMA_MS = 15_000;
 
 interface GoogleId {
   initialize: (opcoes: { client_id: string; callback: (resposta: { credential?: string }) => void }) => void;
@@ -24,24 +25,32 @@ function carregar(): Promise<GoogleId> {
   carregando ??= new Promise<GoogleId>((resolver, rejeitar) => {
     const script = document.createElement("script");
     const falhar = () => {
+      clearTimeout(limite);
+      script.onload = script.onerror = null;
       // Falha nao fica guardada: a proxima tentativa carrega de novo.
       carregando = null;
       script.remove();
       rejeitar(new Error("Falha ao carregar o login do Google."));
     };
+    const limite = setTimeout(falhar, ESPERA_MAXIMA_MS);
     script.src = SCRIPT;
     script.async = true;
     script.onerror = falhar;
     script.onload = () => {
-      const id = window.google?.accounts?.id;
-      if (!id) return falhar();
-      id.initialize({
-        client_id: GOOGLE_CLIENT_ID,
-        callback: ({ credential }) => {
-          if (credential) destino?.(credential);
-        },
-      });
-      resolver(id);
+      try {
+        const id = window.google?.accounts?.id;
+        if (!id) return falhar();
+        id.initialize({
+          client_id: GOOGLE_CLIENT_ID,
+          callback: ({ credential }) => {
+            if (credential) destino?.(credential);
+          },
+        });
+        clearTimeout(limite);
+        resolver(id);
+      } catch {
+        falhar();
+      }
     };
     document.head.appendChild(script);
   });
