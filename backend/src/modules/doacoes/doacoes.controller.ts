@@ -33,10 +33,9 @@ export async function criar(req: Request, res: Response): Promise<void> {
   const doacao = await doacoesService.criarDoacao(input);
   const avisoPlanilha = await sincronizarPlanilhaComAviso();
   // Rota publica: nao devolve telefone, e-mail nem contato (so o admin os ve).
-  res.status(201).json({
-    doacao: { uuid: doacao.uuid, nome: doacao.nome, materiais: doacao.materiais },
-    avisoPlanilha,
-  });
+  // O erro da planilha pode citar dados internos: fica so no log.
+  if (avisoPlanilha) console.error(avisoPlanilha);
+  res.status(201).json({ doacao: { uuid: doacao.uuid, nome: doacao.nome, materiais: doacao.materiais } });
 }
 
 export async function atualizar(req: Request, res: Response): Promise<void> {
