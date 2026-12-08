@@ -1,4 +1,5 @@
 import "dotenv/config";
+import { randomBytes } from "node:crypto";
 import { PrismaClient } from "@prisma/client";
 import bcrypt from "bcryptjs";
 
@@ -11,7 +12,9 @@ const prisma = new PrismaClient();
  */
 async function main() {
   const rgm = process.env.SEED_ADMIN_RGM ?? "0000000000";
-  const senhaPlana = process.env.SEED_ADMIN_SENHA ?? "admin@0000";
+  // Sem SEED_ADMIN_SENHA, cada instalacao ganha uma senha propria: o repositorio e
+  // publico, entao nao pode existir senha padrao escrita aqui.
+  const senhaPlana = process.env.SEED_ADMIN_SENHA || randomBytes(12).toString("base64url");
 
   const existente = await prisma.usuario.findUnique({ where: { rgm } });
   if (existente) {

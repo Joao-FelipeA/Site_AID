@@ -31,10 +31,13 @@ ignorados), precisa ter **pelo menos 32 caracteres** e nao pode ser igual ao
 Nunca e enviado nem registrado em log; trocar o valor invalida os codigos
 em circulacao (eles duram so 20-40 s).
 
-O seed cria um admin padrao com RGM `0000000000` e senha `admin@0000`
-(ou os valores de `SEED_ADMIN_RGM`/`SEED_ADMIN_SENHA` se definidos).
-Login usa RGM + senha - o sistema nao tem campo de email. Troque a
-senha assim que possivel via `PUT /usuarios/:uuid`.
+O seed cria um admin com RGM `0000000000` (ou `SEED_ADMIN_RGM`). A senha e a
+de `SEED_ADMIN_SENHA`; sem ela, o seed gera uma senha aleatoria e a mostra uma
+unica vez no terminal. Login usa RGM + senha - o sistema nao tem campo de
+email - e o site pede a troca no primeiro acesso.
+
+Bancos criados antes desta mudanca podem ainda ter a senha padrao antiga, que
+foi publica: troque a senha desse admin.
 
 ## Google Sheets
 

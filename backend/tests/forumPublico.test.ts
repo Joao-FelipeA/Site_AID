@@ -444,9 +444,9 @@ describe("forum publico: selos e nome exibido", () => {
   it("mensagens antigas aparecem com o selo ALUNO ou ADMIN", async () => {
     const t = await prisma.forumTopico.create({ data: { titulo: "Antigo" } });
     // sem informar autorTipo: padrao ALUNO, como as linhas antigas depois da migracao
-    await prisma.forumMensagem.create({ data: { topicoUuid: t.uuid, autorRgm: "1", autorNome: "Antiga A.", texto: "a", ehPrimeira: true } });
+    await prisma.forumMensagem.create({ data: { topicoUuid: t.uuid, autorRgm: "1", autorNome: "Antiga A.", texto: "a", ehPrimeira: true, dtaCriacao: new Date("2026-01-01T10:00:00Z") } });
     await prisma.forumMensagem.create({
-      data: { topicoUuid: t.uuid, autorRgm: "2", autorNome: "Chefe", autorAdmin: true, autorTipo: "ADMIN", texto: "b" },
+      data: { topicoUuid: t.uuid, autorRgm: "2", autorNome: "Chefe", autorAdmin: true, autorTipo: "ADMIN", texto: "b", dtaCriacao: new Date("2026-01-01T11:00:00Z") },
     });
     const det = await chamar("GET", `${T}/${t.uuid}`);
     assert.deepEqual(det.corpo.mensagens.map((m: any) => m.autor), [

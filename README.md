@@ -90,8 +90,10 @@ npm install
 npm run dev
 ```
 
-Acesse `http://localhost:5500`. Login do admin criado pelo seed (RGM +
-senha): `0000000000` / `admin@0000` (troque assim que possível).
+Acesse `http://localhost:5500`. O admin criado pelo seed tem o RGM
+`0000000000`. A senha é a de `SEED_ADMIN_SENHA`; sem essa variável, o seed
+gera uma senha aleatória e a mostra uma única vez no terminal. O site pede a
+troca no primeiro acesso.
 
 ## Banco de dados
 
