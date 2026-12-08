@@ -491,14 +491,18 @@ maximo uma aberta) e `turma_candidato` (RGM unico na selecao), separadas de
   - `criada`: conta nova; `senhaTemporaria` so existe nesta resposta (se ela se
     perder, use a redefinicao de senha).
   - `reativada`: conta arquivada; mantem nome e senha.
-  - `atualizada`: conta ativa; mantem nome e senha e recebe os dias e a
-    robotica da selecao (sem robotica marcada, sai da robotica).
+  - `atualizada`: conta ativa; mantem nome e senha e recebe os dias da
+    selecao. Com robotica marcada, fica nas 15h; sem robotica marcada, a
+    robotica da conta nao e tocada (para tirar, use a aba Usuarios).
   - Nas contas existentes o contato so preenche campos vazios.
   - `ignoradas`: `{ rgm, motivo }` (administrador ou conta ambigua).
   - Concluida a selecao, todos os candidatos sao apagados.
 - **Vagas** (`dias` de segunda a quinta e `robotica` das 15h, `{ usadas, limite }`):
-  alunos ativos mais os presentes da selecao; o ativo que esta presente na
-  selecao conta pelo que foi marcado nela.
+  alunos ativos mais os presentes da selecao; o ativo que esta presente conta
+  uma vez so, pelo dia marcado nela. Na robotica, sem marcacao vale o horario
+  que a conta ja tem; com marcacao, quem ja esta nas 15h continua com a vaga.
+- **`contaRobotica`:** horario de robotica atual da conta ativa do candidato
+  (`H13` a `H16`), ou `null`.
 
 ## Scripts
 

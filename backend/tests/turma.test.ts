@@ -931,7 +931,7 @@ describe("confirmar a turma", () => {
       { nome: "Nova Pessoa", rgm: "novo", telefone: "83 9999", email: "n@x.com", tipo: "criada", diaAula: "SEGUNDA", horarioRobotica: "H15", senhaTemporaria: undefined },
     );
     assert.deepEqual(arq, { nome: "Conta arq", rgm: "arq", telefone: "111", email: "volta@x.com", tipo: "reativada", diaAula: "TERCA", horarioRobotica: null });
-    assert.deepEqual(ativo, { nome: "Conta ativo", rgm: "ativo", telefone: null, email: null, tipo: "atualizada", diaAula: "QUARTA", horarioRobotica: null });
+    assert.deepEqual(ativo, { nome: "Conta ativo", rgm: "ativo", telefone: null, email: null, tipo: "atualizada", diaAula: "QUARTA", horarioRobotica: "H14" });
 
     const u = await prisma.usuario.findUniqueOrThrow({ where: { rgm: "novo" } });
     assert.equal(u.senhaAlterada, false);
@@ -953,7 +953,7 @@ describe("confirmar a turma", () => {
     const segue = await prisma.usuario.findUniqueOrThrow({ where: { rgm: "ativo" } });
     assert.deepEqual(
       [segue.nome, segue.senha, segue.senhaAlterada, segue.diaAula, segue.origemDiaAula, segue.interesseRobotica, segue.horarioRobotica],
-      ["Conta ativo", hash, true, "QUARTA", "REALOCADO", false, null],
+      ["Conta ativo", hash, true, "QUARTA", "REALOCADO", true, "H14"],
     );
     assert.ok(segue.faltasDesde);
 
@@ -1148,5 +1148,97 @@ describe("robotica so as 15h em novos pedidos", () => {
     assert.deepEqual(await de("i-velho"), [true, "H14"]);
     assert.deepEqual(await de("i-novo"), [false, null]);
     assert.deepEqual(await de("i-quinze"), [true, "H15"]);
+  });
+});
+
+describe("robotica de conta ativa na selecao", () => {
+  beforeEach(zerar);
+
+  const DESDE = new Date("2026-01-01T00:00:00.000Z");
+  const comRobotica = (rgm: string, horario: "H14" | "H15", extra: Record<string, unknown> = {}) =>
+    contaDeAluno(rgm, {
+      diaAula: "SEGUNDA",
+      interesseRobotica: true,
+      horarioRoboticaPedido: horario,
+      horarioRobotica: horario,
+      origemHorarioRobotica: "REALOCADO",
+      faltasDesde: DESDE,
+      ...extra,
+    });
+  const roboticaDe = async (rgm: string) => {
+    const u = await prisma.usuario.findUniqueOrThrow({ where: { rgm } });
+    return [u.interesseRobotica, u.horarioRoboticaPedido, u.horarioRobotica, u.origemHorarioRobotica];
+  };
+  const faltasDesdeDe = async (rgm: string) =>
+    (await prisma.usuario.findUniqueOrThrow({ where: { rgm } })).faltasDesde?.toISOString();
+
+  it("sem robotica marcada: a vaga das 15h continua da conta e conta nas vagas", async () => {
+    await comRobotica("dono", "H15");
+    await abrir([{ rgm: "dono" }, ...serie(8, { robotica: true })]);
+    let estado = await ver();
+    assert.deepEqual(estado.vagas.robotica, { usadas: 1, limite: 8 });
+    assert.equal(estado.candidatos[0].contaRobotica, "H15");
+    assert.equal(estado.candidatos[1].contaRobotica, null);
+
+    const r = await distribuir();
+    assert.deepEqual(r.corpo.aDecidir.map((p: any) => p.nome), ["Pessoa s08"]);
+    estado = await ver();
+    assert.equal(estado.candidatos[0].horarioRobotica, null);
+    assert.deepEqual(estado.vagas.robotica, { usadas: 8, limite: 8 });
+
+    const ultimo = estado.candidatos[8].uuid;
+    await chamar("PUT", `${A}/candidatos/${ultimo}`, { token: admin, corpo: { robotica: false } });
+    const feito = await confirmar();
+    assert.equal(feito.status, 200, JSON.stringify(feito.corpo));
+    assert.equal(feito.corpo.pessoas[0].horarioRobotica, "H15");
+    assert.deepEqual(await roboticaDe("dono"), [true, "H15", "H15", "REALOCADO"]);
+    // Mesmo dia e robotica intocada: as faltas nao recomecam.
+    assert.equal(await faltasDesdeDe("dono"), DESDE.toISOString());
+    assert.equal(await prisma.usuario.count({ where: { horarioRobotica: "H15" } }), 8);
+  });
+
+  it("horario antigo e mantido; trocar so o dia recomeca as faltas sem tocar na robotica", async () => {
+    await comRobotica("antigo", "H14");
+    await comRobotica("muda-dia", "H14");
+    await abrir([{ rgm: "antigo", diaAula: "SEGUNDA" }, { rgm: "muda-dia", diaAula: "TERCA" }]);
+    assert.deepEqual((await ver()).candidatos.map((c: any) => c.contaRobotica), ["H14", "H14"]);
+    assert.equal((await ver()).vagas.robotica.usadas, 0);
+
+    const r = await confirmar();
+    assert.deepEqual(r.corpo.pessoas.map((p: any) => p.horarioRobotica), ["H14", "H14"]);
+    for (const rgm of ["antigo", "muda-dia"]) assert.deepEqual(await roboticaDe(rgm), [true, "H14", "H14", "REALOCADO"]);
+    assert.equal(await faltasDesdeDe("antigo"), DESDE.toISOString());
+    assert.notEqual(await faltasDesdeDe("muda-dia"), DESDE.toISOString());
+  });
+
+  it("robotica marcada e conta ja nas 15h: a vaga e dela, contada uma vez so", async () => {
+    await comRobotica("dono", "H15");
+    // O dono vem depois na planilha: a turma cheia nao pode tirar a vaga dele.
+    await abrir([...serie(8, { robotica: true }), { rgm: "dono", robotica: true }]);
+    assert.equal((await ver()).vagas.robotica.usadas, 1);
+
+    const r = await distribuir();
+    assert.deepEqual(r.corpo.aDecidir.map((p: any) => p.nome), ["Pessoa s08"]);
+    assert.equal((await porRgm("dono")).horarioRobotica, "H15");
+    assert.deepEqual((await ver()).vagas.robotica, { usadas: 8, limite: 8 });
+  });
+
+  it("robotica marcada e conta ja nas 15h: confirma sem distribuir, mesmo com a turma cheia", async () => {
+    await ocupar(8, { horarioRobotica: "H15" });
+    await comRobotica("dono", "H15");
+    await abrir([{ rgm: "dono", robotica: true, diaAula: "SEGUNDA" }]);
+    const r = await confirmar();
+    assert.equal(r.status, 200, JSON.stringify(r.corpo));
+    assert.equal(r.corpo.pessoas[0].horarioRobotica, "H15");
+    assert.equal(await faltasDesdeDe("dono"), DESDE.toISOString());
+  });
+
+  it("arquivada sem robotica marcada fica sem robotica e sem contaRobotica", async () => {
+    await comRobotica("arq", "H15", { arquivado: true, arquivadoEm: new Date() });
+    await abrir([{ rgm: "arq", diaAula: "SEGUNDA" }]);
+    assert.equal((await porRgm("arq")).contaRobotica, null);
+    assert.equal((await ver()).vagas.robotica.usadas, 0);
+    assert.equal((await confirmar()).status, 200);
+    assert.deepEqual(await roboticaDe("arq"), [false, null, null, null]);
   });
 });

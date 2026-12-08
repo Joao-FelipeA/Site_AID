@@ -111,15 +111,29 @@ type Vinculos = Awaited<ReturnType<typeof vincularContas>>;
 const elegiveis = (candidatos: TurmaCandidato[], vinculos: Vinculos) =>
   candidatos.filter((c) => c.presente && !vinculos.get(c.uuid)!.ignorar);
 
-function paraResposta(c: TurmaCandidato, conta: Conta) {
+/** A conta ativa que a selecao vai atualizar, se houver. */
+const contaAtivaDe = ({ usuario }: Vinculo) => (usuario && !usuario.arquivado ? usuario : null);
+
+/**
+ * Horario de robotica com que a pessoa sai da selecao. Conta ativa sem robotica
+ * marcada fica como esta; com robotica marcada, quem ja esta nas 15h continua
+ * com a vaga mesmo antes de o horario ser preenchido.
+ */
+function roboticaDe(c: TurmaCandidato, vinculo: Vinculo): HorarioRobotica | null {
+  const atual = contaAtivaDe(vinculo)?.horarioRobotica ?? null;
+  if (!c.robotica) return atual;
+  return c.horarioRobotica ?? (atual === HORARIO_ROBOTICA ? atual : null);
+}
+
+function paraResposta(c: TurmaCandidato, vinculo: Vinculo) {
   const { selecaoId: _selecaoId, ...campos } = c;
-  return { ...campos, conta };
+  return { ...campos, conta: vinculo.conta, contaRobotica: contaAtivaDe(vinculo)?.horarioRobotica ?? null };
 }
 
 /**
  * Vagas de cada dia e da robotica das 15h: alunos ativos mais os presentes da
- * selecao. O aluno ativo que esta presente na selecao conta pelo que foi marcado
- * nela, nao pelo dia antigo. Quem a selecao ignora nao entra.
+ * selecao. O aluno ativo que esta presente na selecao conta uma vez so: pelo dia
+ * marcado nela e pela robotica de `roboticaDe`. Quem a selecao ignora nao entra.
  */
 async function calcularVagas(client: Tx, candidatos: TurmaCandidato[], vinculos: Vinculos) {
   const presentes = elegiveis(candidatos, vinculos);
@@ -128,7 +142,11 @@ async function calcularVagas(client: Tx, candidatos: TurmaCandidato[], vinculos:
     where: { arquivado: false, uuid: { notIn: naSelecao } },
     select: { diaAula: true, horarioRobotica: true },
   });
-  const ocupantes = [...ativos, ...presentes];
+  const daSelecao = presentes.map((c) => ({
+    diaAula: c.diaAula,
+    horarioRobotica: roboticaDe(c, vinculos.get(c.uuid)!),
+  }));
+  const ocupantes = [...ativos, ...daSelecao];
   const noDia = (dia: DiaSemana) => ({
     usadas: ocupantes.filter((o) => o.diaAula === dia).length,
     limite: env.capacidadeMaximaPorDia,
@@ -150,7 +168,7 @@ export async function obterSelecao() {
   const vinculos = await vincularContas(prisma, candidatos);
   return {
     selecao: selecao && { id: selecao.id, criadaEm: selecao.criadaEm, reuniaoEnviada: selecao.reuniaoEnviada },
-    candidatos: candidatos.map((c) => paraResposta(c, vinculos.get(c.uuid)!.conta)),
+    candidatos: candidatos.map((c) => paraResposta(c, vinculos.get(c.uuid)!)),
     vagas: await calcularVagas(prisma, candidatos, vinculos),
   };
 }
@@ -265,7 +283,7 @@ export async function atualizarCandidato(uuid: string, input: AtualizarCandidato
     // A conta depende dos outros candidatos (disputa por zeros a esquerda).
     const todos = await tx.turmaCandidato.findMany({ where: { selecaoId: salvo.selecaoId } });
     const vinculos = await vincularContas(tx, todos);
-    return paraResposta(salvo, vinculos.get(salvo.uuid)!.conta);
+    return paraResposta(salvo, vinculos.get(salvo.uuid)!);
   });
 }
 
@@ -321,7 +339,10 @@ export async function distribuirSelecao() {
       }
 
       if (c.robotica && !c.horarioRobotica) {
-        if (temVaga(vagas.robotica)) {
+        if (roboticaDe(c, vinculos.get(c.uuid)!)) {
+          // A conta ja esta nas 15h: a vaga e dela e ja foi contada.
+          data.horarioRobotica = HORARIO_ROBOTICA;
+        } else if (temVaga(vagas.robotica)) {
           vagas.robotica.usadas += 1;
           data.horarioRobotica = HORARIO_ROBOTICA;
         } else {
@@ -338,12 +359,12 @@ export async function distribuirSelecao() {
 }
 
 /** O que ainda impede confirmar cada presente. */
-function pendenciasDe(presentes: TurmaCandidato[]) {
+function pendenciasDe(presentes: TurmaCandidato[], vinculos: Vinculos) {
   return presentes.flatMap((c) => {
     const falta: string[] = [];
     if (!opcoesDe(c)) falta.push("opcoes de dia");
     if (!c.diaAula) falta.push("dia");
-    if (c.robotica && !c.horarioRobotica) falta.push("robotica");
+    if (c.robotica && !roboticaDe(c, vinculos.get(c.uuid)!)) falta.push("robotica");
     return falta.length > 0 ? [{ uuid: c.uuid, nome: c.nome, falta }] : [];
   });
 }
@@ -356,7 +377,7 @@ async function prepararConfirmacao(client: Tx, travar: boolean) {
   if (presentes.length === 0) {
     throw new AppError(409, "Nenhum presente para criar ou atualizar conta. A selecao continua aberta.");
   }
-  const pendencias = pendenciasDe(presentes);
+  const pendencias = pendenciasDe(presentes, vinculos);
   if (pendencias.length > 0) {
     const lista = pendencias.map((p) => `${p.nome} (${p.falta.join(", ")})`).join("; ");
     throw new AppError(409, `Complete antes de confirmar: ${lista}.`, { pendencias });
@@ -368,8 +389,8 @@ async function prepararConfirmacao(client: Tx, travar: boolean) {
   return { presentes, vinculos, ignoradas };
 }
 
-/** Dia e robotica marcados na selecao, no formato da conta. */
-function alocacaoDe(c: TurmaCandidato) {
+/** Dia marcado na selecao, no formato da conta. */
+function diaDaConta(c: TurmaCandidato) {
   const [diaPedido1, diaPedido2] = opcoesDe(c)!;
   const origem =
     c.diaAula === diaPedido1
@@ -377,17 +398,18 @@ function alocacaoDe(c: TurmaCandidato) {
       : c.diaAula === diaPedido2
         ? OrigemDiaAula.SEGUNDA_OPCAO
         : OrigemDiaAula.REALOCADO;
-  return {
-    ...dadosDoResultadoAlocacao({ chave: c.uuid, diaPedido1, diaPedido2, diaAula: c.diaAula, origem }),
-    ...(c.robotica && c.horarioRobotica
-      ? dadosDoResultadoRobotica({
-          chave: c.uuid,
-          horarioPedido: HORARIO_ROBOTICA,
-          horario: c.horarioRobotica,
-          origem: OrigemHorarioRobotica.PEDIDO,
-        })
-      : SEM_ROBOTICA),
-  };
+  return dadosDoResultadoAlocacao({ chave: c.uuid, diaPedido1, diaPedido2, diaAula: c.diaAula, origem });
+}
+
+/** Campos de robotica a gravar; nenhum quando a conta ativa fica como esta. */
+function roboticaDaConta(c: TurmaCandidato, vinculo: Vinculo) {
+  if (!c.robotica) return contaAtivaDe(vinculo) ? {} : SEM_ROBOTICA;
+  return dadosDoResultadoRobotica({
+    chave: c.uuid,
+    horarioPedido: HORARIO_ROBOTICA,
+    horario: roboticaDe(c, vinculo),
+    origem: OrigemHorarioRobotica.PEDIDO,
+  });
 }
 
 export interface PessoaConfirmada {
@@ -414,15 +436,17 @@ async function confirmarNaTransacao(tx: Tx, senhas: Senhas) {
   const pessoas: PessoaConfirmada[] = [];
 
   for (const c of presentes) {
-    const { usuario: existente } = vinculos.get(c.uuid)!;
-    const alocacao = alocacaoDe(c);
+    const vinculo = vinculos.get(c.uuid)!;
+    const existente = vinculo.usuario;
+    const dia = diaDaConta(c);
+    const alocacao = { ...dia, ...roboticaDaConta(c, vinculo) };
     const contatos = { telefone: c.telefone, email: c.email, curso: c.curso, periodo: c.periodo };
     let conta: Usuario;
     let senhaTemporaria: string | undefined;
 
     if (existente) {
       const mudouVaga =
-        existente.diaAula !== alocacao.diaAula || existente.horarioRobotica !== alocacao.horarioRobotica;
+        existente.diaAula !== dia.diaAula || existente.horarioRobotica !== roboticaDe(c, vinculo);
       conta = await tx.usuario.update({
         where: { uuid: existente.uuid },
         data: {
