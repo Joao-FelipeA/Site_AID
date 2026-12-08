@@ -242,3 +242,50 @@ describe("importacao e faltasDesde", () => {
   });
 });
 });
+
+describe("robotica: horarios que nao sao mais oferecidos", () => {
+  const comHorario = (nome: string, rgm: string, horario: string) => [nome, rgm, "Segunda", "Terca", "Sim", horario];
+
+  it("a previa lista quem vai ficar sem robotica", async () => {
+    // Bia ja tem o horario antigo e o mantem; Ana e nova; Cai esta arquivado.
+    await aluno("Bia", "2", { interesseRobotica: true, horarioRobotica: "H14", horarioRoboticaPedido: "H14" });
+    await aluno("Cai", "3", { arquivado: true, arquivadoEm: new Date() });
+    const previa = await svc.analisarImportacao([
+      CAB,
+      comHorario("Ana", "1", "14h"),
+      comHorario("Bia", "2", "14h"),
+      comHorario("Cai", "3", "16h"),
+      comHorario("Dan", "4", "15h"),
+    ]);
+    assert.deepEqual(previa.semRobotica.map((p) => [p.rgm, p.horario]), [["1", "H14"], ["3", "H16"]]);
+  });
+
+  it("mover para as 15h lotadas mantem o horario antigo", async () => {
+    const admin = (await criarConta({ eAdmin: true })).token;
+    for (let i = 0; i < env.capacidadeMaximaRobotica; i++) {
+      await aluno(`Cheio ${i}`, `80${i}`, { interesseRobotica: true, horarioRobotica: "H15", horarioRoboticaPedido: "H15" });
+    }
+    const antigo = await aluno("Antigo", "900", { interesseRobotica: true, horarioRobotica: "H14", horarioRoboticaPedido: "H14" });
+    const r = await chamar("PUT", `/usuarios/${antigo.uuid}/robotica`, {
+      token: admin,
+      corpo: { interesse: true, horarioPedido: "H15" },
+    });
+    assert.equal(r.status, 409);
+    const depois = await prisma.usuario.findUniqueOrThrow({ where: { uuid: antigo.uuid } });
+    assert.deepEqual([depois.horarioRobotica, depois.horarioRoboticaPedido], ["H14", "H14"]);
+  });
+
+  it("quem nao tinha horario continua recebendo a resposta de sem vaga", async () => {
+    const admin = (await criarConta({ eAdmin: true })).token;
+    for (let i = 0; i < env.capacidadeMaximaRobotica; i++) {
+      await aluno(`Cheio ${i}`, `81${i}`, { interesseRobotica: true, horarioRobotica: "H15", horarioRoboticaPedido: "H15" });
+    }
+    const sem = await aluno("Sem", "901");
+    const r = await chamar("PUT", `/usuarios/${sem.uuid}/robotica`, {
+      token: admin,
+      corpo: { interesse: true, horarioPedido: "H15" },
+    });
+    assert.equal(r.status, 200);
+    assert.equal((await prisma.usuario.findUniqueOrThrow({ where: { uuid: sem.uuid } })).horarioRobotica, null);
+  });
+});

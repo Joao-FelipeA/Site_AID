@@ -905,7 +905,7 @@ function RoboticaModal({
       {antigo && (
         <p className="text-xs text-yellow-300 mb-3">
           Hoje está às {labelHorarioRobotica(antigo)} (horário antigo). Salvar com as 15h move o aluno; se não houver
-          vaga, ele perde o horário atual e fica sem robótica. Para manter como está, clique em Cancelar.
+          vaga, nada muda e ele continua no horário atual. Para manter como está, clique em Cancelar.
         </p>
       )}
       <form onSubmit={salvar} className="flex flex-col gap-3">
@@ -1173,6 +1173,20 @@ function ImportarPlanilhaModal({
             )}
           </div>
 
+          {!!previa.semRobotica?.length && (
+            <div role="note" className="border border-yellow-500 bg-yellow-500/10 text-yellow-200 rounded-md px-3 py-2 text-xs">
+              <p className="font-bold mb-1">
+                Vão ficar sem robótica ({previa.semRobotica.length}): a robótica agora é só às 15h.
+              </p>
+              <ul className="max-h-32 overflow-y-auto">
+                {previa.semRobotica.map((p) => (
+                  <li key={p.rgm}>
+                    {p.nome} (RGM {p.rgm}) pediu {labelHorarioRobotica(p.horario)}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
           {previa.invalidas.length > 0 && (
             <div className="text-red-400 text-xs mb-2 border border-red-500/30 rounded p-3 bg-red-500/10">
               <p className="font-bold mb-1">Linhas inválidas ({previa.invalidas.length}), serão ignoradas:</p>

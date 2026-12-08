@@ -281,6 +281,7 @@ export interface PreviaImportacao {
   reativar: PessoaPrevia[];
   arquivar: PessoaArquivar[];
   invalidas: LinhaImportacaoInvalida[];
+  semRobotica?: (PessoaPrevia & { horario: HorarioRobotica })[];
 }
 
 export interface CredencialImportacao {

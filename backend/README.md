@@ -61,8 +61,9 @@ tem ou pediu aquele mesmo horario antigo (a robotica dela fica como esta).
 `Telefone`, `Email`, `Curso` e `Periodo` sao opcionais.
 
 **Atencao: a importacao deixou de apagar alunos.** Fluxo em 2 passos:
-`/importar/previa` devolve `{criar, atualizar, reativar, arquivar, invalidas}`
-sem gravar nada; `/importar` aplica (corpo: `spreadsheetIdOuUrl`,
+`/importar/previa` devolve `{criar, atualizar, reativar, arquivar, invalidas,
+semRobotica}` sem gravar nada (`semRobotica`: quem pediu um horario que nao e
+mais oferecido e vai ficar sem robotica); `/importar` aplica (corpo: `spreadsheetIdOuUrl`,
 `naoArquivar` = RGMs a manter ativos, `confirmarArquivar` = uuids da lista
 `arquivar` vista na previa, `zerarFrequencia`). Se a lista de quem seria
 arquivado mudou desde a previa, a resposta e 409 e nada e feito. A resposta
@@ -116,7 +117,8 @@ precisam de uma conta de servico:
   (`REALOCADO`). Aulas de robotica ainda podem ser criadas em qualquer
   horario, por causa desses alunos. Sem interesse, os campos de
   robotica ficam null e o aluno nao aparece em nenhum horario. Um aluno
-  pode desistir/entrar depois via `PUT /usuarios/:uuid/robotica`.
+  pode desistir/entrar depois via `PUT /usuarios/:uuid/robotica`; com as 15h
+  lotadas, quem ja tem um horario recebe 409 e continua nele.
   Aulas de robotica (`aula_robotica`) so podem ser criadas numa data que
   caia numa sexta-feira; tem QR code, presenca e frequencia proprios,
   espelhando o fluxo de `aula` mas sem sincronizar planilha (a robotica

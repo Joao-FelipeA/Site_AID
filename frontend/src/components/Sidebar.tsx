@@ -1,5 +1,6 @@
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
+import { api } from "../lib/api";
 import { useAuth } from "../lib/auth";
 import Avatar from "./Avatar";
 import { Icone } from "./Icone";
@@ -80,6 +81,22 @@ export function Sidebar({ aberto, onFechar }: { aberto: boolean; onFechar: () =>
     return pathname === caminho && (!consulta || new URLSearchParams(consulta).get("aba") === abaAtual);
   };
 
+  // Denuncias abertas no forum: conferidas a cada mudanca de tela, para ninguem
+  // depender de lembrar de abrir a fila.
+  const [denuncias, setDenuncias] = useState(0);
+  const moderador = Boolean(usuario?.eAdmin && usuario.senhaAlterada);
+  useEffect(() => {
+    if (!moderador) return;
+    let valido = true;
+    api
+      .get<unknown[]>("/forum/admin/denuncias")
+      .then((lista) => valido && setDenuncias(lista.length))
+      .catch(() => {});
+    return () => {
+      valido = false;
+    };
+  }, [moderador, pathname, search]);
+
   useEffect(() => {
     if (!aberto) return;
     const fechar = (e: KeyboardEvent) => e.key === "Escape" && onFechar();
@@ -116,6 +133,12 @@ export function Sidebar({ aberto, onFechar }: { aberto: boolean; onFechar: () =>
                 >
                   <Icone nome={icone} className={`text-[19px] ${ativo(destino) ? "text-cyan" : ""}`} />
                   {rotulo}
+                  {destino === "/admin?aba=forum" && moderador && denuncias > 0 && (
+                    <span className="ml-auto rounded-full bg-yellow-400 px-2 text-xs font-bold text-black">
+                      {denuncias}
+                      <span className="sr-only"> {denuncias === 1 ? "denúncia aberta" : "denúncias abertas"}</span>
+                    </span>
+                  )}
                 </Link>
               ))}
             </div>

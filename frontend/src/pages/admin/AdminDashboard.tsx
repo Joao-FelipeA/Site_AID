@@ -69,6 +69,13 @@ export function AdminDashboard() {
           </div>
         )}
 
+        {aba === "usuarios" && totalAdmins === 1 && (
+          <p role="note" className="rounded-md border border-yellow-500 bg-yellow-500/10 px-3 py-2 text-sm text-yellow-200">
+            Há só um administrador ativo. Se essa pessoa perder o acesso, ninguém consegue redefinir a senha pelo site.
+            Cadastre um segundo administrador.
+          </p>
+        )}
+
         {aba === "usuarios" && (
           <UsuariosTab usuarios={usuarios} recarregar={recarregarUsuarios} mostrarMensagem={mostrarMensagem} />
         )}

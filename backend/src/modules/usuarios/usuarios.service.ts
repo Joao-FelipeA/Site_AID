@@ -388,6 +388,10 @@ export async function substituirRobotica(uuid: string, interesse: boolean, horar
     const { resultados } = alocarHorariosRobotica([{ chave: uuid, horarioPedido }], ocupacao, env.capacidadeMaximaRobotica);
 
     const dadosRobotica = dadosDoResultadoRobotica(resultados[0]);
+    // Sem vaga no horario pedido, quem ja tem um horario nao o perde.
+    if (dadosRobotica.horarioRobotica === null && antes.horarioRobotica !== null) {
+      throw new AppError(409, "As 15h estao lotadas. Nada foi alterado: o horario atual do aluno foi mantido.");
+    }
     const usuario = await tx.usuario.update({
       where: { uuid },
       data: { ...dadosRobotica, ...(dadosRobotica.horarioRobotica !== antes.horarioRobotica ? { faltasDesde: new Date() } : {}) },
@@ -497,6 +501,8 @@ export interface PreviaImportacao {
   reativar: Pessoa[];
   arquivar: (Pessoa & { uuid: string })[];
   invalidas: LinhaImportacaoInvalida[];
+  /** Pediram um horario de robotica que nao e mais oferecido e vao ficar sem robotica. */
+  semRobotica: (Pessoa & { horario: HorarioRobotica })[];
 }
 
 export interface RelatorioImportacaoUsuario {
@@ -649,6 +655,11 @@ interface AnaliseImportacao {
   ausentes: UsuarioBanco[];
 }
 
+/** Conta ativa que ja tem (ou pediu) o horario antigo da planilha continua como esta. */
+function mantemHorarioAntigo(u: UsuarioBanco | undefined, antigo: HorarioRobotica): boolean {
+  return !!u && !u.arquivado && (u.horarioRobotica === antigo || u.horarioRoboticaPedido === antigo);
+}
+
 /** Compara a planilha com o banco. So le: nao grava nada. */
 async function analisar(client: ClientOuTx, todasLinhas: string[][]): Promise<AnaliseImportacao> {
   const { alunos: lidos, invalidas, rgmsPresentes } = lerLinhasDaPlanilha(todasLinhas);
@@ -673,13 +684,15 @@ async function analisar(client: ClientOuTx, todasLinhas: string[][]): Promise<An
     await client.usuario.findMany({ where: { eAdmin: false, arquivado: false }, orderBy: { nome: "asc" } })
   ).filter((u) => !rgmsPresentes.has(u.rgm));
 
-  const previa: PreviaImportacao = { criar: [], atualizar: [], reativar: [], arquivar: [], invalidas };
+  const previa: PreviaImportacao = { criar: [], atualizar: [], reativar: [], arquivar: [], invalidas, semRobotica: [] };
   for (const a of alunos) {
     const existente = existentes.get(a.rgm);
     const pessoa = { nome: a.nome, rgm: a.rgm };
     if (!existente) previa.criar.push(pessoa);
     else if (existente.arquivado) previa.reativar.push(pessoa);
     else previa.atualizar.push(pessoa);
+    const antigo = a.horarioForaDaOferta;
+    if (antigo && !mantemHorarioAntigo(existente, antigo)) previa.semRobotica.push({ ...pessoa, horario: antigo });
   }
   previa.arquivar = ausentes.map((u) => ({ uuid: u.uuid, nome: u.nome, rgm: u.rgm }));
 
@@ -750,8 +763,7 @@ export async function aplicarImportacao(
     for (const a of alunos) {
       const u = existentes.get(a.rgm);
       const antigo = a.horarioForaDaOferta;
-      if (!antigo || !u || u.arquivado) continue;
-      if (u.horarioRobotica !== antigo && u.horarioRoboticaPedido !== antigo) continue;
+      if (!antigo || !u || !mantemHorarioAntigo(u, antigo)) continue;
       roboticaMantida.set(a.rgm, u);
       if (u.horarioRobotica) ocupacaoRobotica[u.horarioRobotica] += 1;
     }
