@@ -34,7 +34,7 @@ export default function AvatarAutor({ autorUuid, nome }: AvatarAutorProps) {
 
   return (
     <span aria-hidden="true" className={`${base} inline-flex items-center justify-center text-sm font-headline font-semibold text-neon`}>
-      {nome.trim().charAt(0).toUpperCase()}
+      {(Array.from(nome.trim())[0] ?? "").toUpperCase()}
     </span>
   );
 }

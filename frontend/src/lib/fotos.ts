@@ -1,4 +1,4 @@
-import { buscarFoto, buscarFotoAutor } from "./api";
+import { buscarFoto, buscarFotoAutor, buscarFotoDeUsuario } from "./api";
 
 /**
  * Cache em memoria das fotos baixadas. A chave sempre comeca por
@@ -50,8 +50,28 @@ export function fotoAutorEmCache(autorUuid: string): Promise<Blob | null> {
   return promessa;
 }
 
+/** A pessoa trocou, removeu ou mudou a visibilidade da propria foto. */
+export function esquecerFotoDoAutor(autorUuid: string): void {
+  cacheAutores.delete(autorUuid);
+}
+
+/** Miniaturas vistas pelo admin na lista de usuarios; a chave muda quando a conta muda. */
+const cacheUsuarios = new Map<string, Promise<Blob | null>>();
+
+export function fotoDeUsuarioEmCache(uuid: string, versao: string): Promise<Blob | null> {
+  const chave = `${uuid}:${versao}`;
+  let promessa = cacheUsuarios.get(chave);
+  if (!promessa) {
+    promessa = buscarFotoDeUsuario(uuid, chave);
+    cacheUsuarios.set(chave, promessa);
+    promessa.catch(() => cacheUsuarios.delete(chave));
+  }
+  return promessa;
+}
+
 /** Login, logout: nada da sessao anterior sobra na memoria. */
 export function limparCacheFotos(): void {
   cache.clear();
   cacheAutores.clear();
+  cacheUsuarios.clear();
 }

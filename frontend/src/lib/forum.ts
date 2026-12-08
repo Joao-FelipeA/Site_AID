@@ -14,7 +14,27 @@ export const REGRAS_DO_FORUM: string[] = [
 ];
 
 export function mensagemDoErro(e: unknown, padrao: string): string {
-  return e instanceof ApiError ? acentuar(e.message) : padrao;
+  if (!(e instanceof ApiError)) return padrao;
+  if (e.status === 401) return "Sua sessão terminou. Entre de novo para continuar.";
+  return acentuar(e.message);
+}
+
+/** Carregar o forum: o servidor aceita 120 leituras por minuto por endereco de rede. */
+export function mensagemDeLeitura(e: unknown, padrao: string): string {
+  if (e instanceof ApiError && e.status === 429) {
+    return "Muitas consultas ao fórum em pouco tempo. Aguarde um minuto e tente de novo.";
+  }
+  return mensagemDoErro(e, padrao);
+}
+
+/** Criar topico ou responder: cada tipo de conta tem o seu limite. */
+export function mensagemDePublicacao(e: unknown, padrao: string, visitante: boolean): string {
+  if (e instanceof ApiError && e.status === 429) {
+    return visitante
+      ? "Você chegou ao limite de publicações de visitante (4 a cada 5 minutos e 20 por dia). Aguarde e tente de novo."
+      : "Você publicou muitas mensagens em pouco tempo (limite de 6 a cada 5 minutos). Aguarde e tente de novo.";
+  }
+  return mensagemDoErro(e, padrao);
 }
 
 /** Aceite das regras guardado por usuario; falha de armazenamento nunca quebra a tela. */

@@ -64,6 +64,10 @@ export interface Usuario {
   periodo: string | null;
   /** Se o usuario tem foto de perfil (a foto em si vem de /usuarios/me/foto). */
   temFoto: boolean;
+  /** A pessoa escolheu mostrar a foto no forum e para o publico. */
+  fotoPublica?: boolean;
+  /** Nome no forum escolhido pelo aluno; null usa "Maria S.". */
+  nomeExibicao?: string | null;
   dtaCriacao: string;
   dtaAtualizacao: string;
   /** Vem de /usuarios/me e da lista do admin. */
@@ -281,6 +285,17 @@ export interface ResultadoAprovacao {
 export interface ForumAutor {
   nome: string;
   admin: boolean;
+  tipo: "ALUNO" | "ADMIN" | "VISITANTE";
+}
+
+/** `GET /forum/admin/visitantes` (so administradores veem o e-mail). */
+export interface ForumVisitante {
+  uuid: string;
+  nome: string;
+  email: string;
+  dtaCriacao: string;
+  bloqueado: boolean;
+  mensagens: number;
 }
 
 export interface ForumTopicoResumo {
@@ -307,7 +322,8 @@ export interface ForumMensagem {
   texto: string;
   estado: "VISIVEL" | "OCULTA" | "REMOVIDA";
   editada: boolean;
-  minha: boolean;
+  /** So com sessao: anonimo nao recebe. */
+  minha?: boolean;
   dtaCriacao: string;
   /** So para administradores, em mensagens ocultadas. */
   textoOriginal?: string;

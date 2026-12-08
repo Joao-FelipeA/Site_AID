@@ -157,11 +157,15 @@ menu): trocar ou remover a foto e editar telefone, e-mail, curso e periodo
 e na barra do topo.
 
 - Rotas: `GET /usuarios/me/foto?tamanho=mini|perfil`, `PUT /usuarios/me/foto`,
-  `DELETE /usuarios/me/foto` e `PUT /usuarios/me` (dados de contato).
+  `DELETE /usuarios/me/foto`, `PUT /usuarios/me/foto-publica` e `PUT /usuarios/me`
+  (dados de contato e nome no forum).
 - Limites: PNG, JPG ou WebP de ate 5 MB. O servidor reencoda a imagem em WebP
   quadrado (96 px para a miniatura e 512 px para a pagina) e descarta o
   original e os metadados.
-- Privacidade: por enquanto so o proprio usuario ve a sua foto.
+- Privacidade: so o proprio usuario e os administradores veem a foto, a menos que ele
+  marque **Mostrar minha foto no forum e para o publico** (pede confirmacao; trocar a
+  foto desliga a opcao; desligar pode levar ate 5 minutos por causa do cache).
+- Admin: a lista de usuarios mostra a miniatura de quem tem foto e a acao **Remover foto**.
 - Depende do pacote `sharp` no backend (processamento da imagem).
 - A foto e apagada quando o usuario e arquivado e quando e excluido.
 
@@ -207,10 +211,12 @@ contato."): nao revela se o RGM ja existe.
 Espaco de conversa entre quem participa do projeto: `/forum` (lista de topicos) e
 `/forum/:uuid` (mensagens). Item **Forum** no topo do site e no menu lateral.
 
-- **Quem le e quem escreve:** so quem esta logado le (visitante ve apenas um convite
-  para entrar, sem nenhuma chamada ao forum). Escreve quem tem conta ativa e RGM nao
-  bloqueado (administradores ignoram bloqueios); conta arquivada ou bloqueada continua
-  lendo e pode apagar as proprias mensagens, mas nao editar nem denunciar.
+- **Quem le e quem escreve:** qualquer pessoa le, sem login; o convite para entrar
+  (RGM ou Google) so aparece quando alguem sem sessao tenta escrever. Escreve o aluno
+  com conta ativa e RGM nao bloqueado (administradores ignoram bloqueios) e o visitante
+  nao bloqueado; conta arquivada ou bloqueada continua lendo e pode apagar as proprias
+  mensagens, mas nao editar nem denunciar. Cada mensagem mostra o selo Aluno, Admin ou
+  Visitante.
 - **O que se pode fazer:** criar topico, responder, editar e apagar as proprias
   mensagens (inclusive em topico fechado) e denunciar as dos outros. Apagar a
   mensagem inicial de um topico com respostas deixa "Mensagem removida."; sem
@@ -222,11 +228,15 @@ Espaco de conversa entre quem participa do projeto: `/forum` (lista de topicos) 
   novo depois de o admin resolver, a denuncia volta para a fila. No proprio topico o admin tambem pode Ocultar, Remover (apaga o texto
   para sempre) e Bloquear autor, e Restaurar o que foi ocultado. Mensagem ocultada aparece como "Mensagem ocultada pela
   moderacao" e so admins veem o original.
-- **Privacidade:** o forum mostra so o nome no formato "Maria S." e a miniatura da foto
-  (se houver; o forum nunca serve a foto grande); RGM, telefone, e-mail, curso e periodo nunca saem.
+- **Privacidade:** o forum mostra o "Nome no forum" escolhido em Meu perfil (ou "Maria S.";
+  vale para mensagens novas) e a miniatura da foto so se a pessoa a tornou publica (o forum
+  nunca serve a foto grande); RGM, telefone, e-mail, curso e periodo nunca saem.
+- **Visitantes (admin):** na aba Forum, lista com apelido, e-mail (so admins veem), data,
+  numero de mensagens e as acoes Bloquear, Desbloquear e Excluir.
 - **Limites:** titulo ate 150 e mensagem ate 5.000 caracteres; 6 criacoes
-  (topicos + respostas) a cada 5 minutos por pessoa; 20 topicos por pagina e 50
-  mensagens por pagina de topico.
+  (topicos + respostas) a cada 5 minutos por pessoa (visitante: 4 a cada 5 minutos e 20
+  por dia); 120 leituras por minuto por IP; 20 topicos por pagina e 50 mensagens por
+  pagina de topico.
 - **Migracao:** `20261208000000_forum` (so acrescenta tabelas e enums; a chave
   estrangeira existe apenas na tabela nova; excluir um usuario atualiza
   `forum_mensagem`, por isso ha indice em `autor_uuid`). Detalhes das rotas em `backend/README.md`.

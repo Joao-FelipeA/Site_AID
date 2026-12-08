@@ -10,7 +10,7 @@ import {
   BOTAO_NEUTRO,
   BOTAO_PERIGO,
   CAMPO,
-  ConviteLogin,
+  ConviteEscrever,
   Contador,
   NomeAutor,
   Paginacao,
@@ -18,27 +18,33 @@ import {
 } from "../components/ForumPecas";
 import { api, ApiError } from "../lib/api";
 import { useAuth } from "../lib/auth";
-import { aceitarRegras, AVISO_ARQUIVADA, dataHora, LIMITE_TEXTO, mensagemDoErro, regrasAceitas } from "../lib/forum";
+import {
+  aceitarRegras,
+  AVISO_ARQUIVADA,
+  dataHora,
+  LIMITE_TEXTO,
+  mensagemDeLeitura,
+  mensagemDePublicacao,
+  mensagemDoErro,
+  regrasAceitas,
+} from "../lib/forum";
 import type { ForumMensagem, ForumTopicoDetalhe } from "../lib/types";
 
 export function ForumTopico() {
-  const { usuario } = useAuth();
   const { uuid = "" } = useParams();
   return (
     <Layout publica largura="max-w-3xl">
-      {usuario ? <Topico key={uuid} uuid={uuid} /> : (
-        <>
-          <CabecalhoPagina titulo="Fórum" />
-          <ConviteLogin />
-        </>
-      )}
+      <Topico key={uuid} uuid={uuid} />
     </Layout>
   );
 }
 
 function Topico({ uuid }: { uuid: string }) {
-  const { usuario } = useAuth();
+  const { usuario, visitante } = useAuth();
   const arquivada = Boolean(usuario?.arquivado);
+  // Sem key por identidade: um rascunho nao se perde se a sessao vencer.
+  const quem = usuario?.uuid ?? visitante?.uuid ?? "";
+  const [convite, setConvite] = useState(false);
   const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
   const pedida = Number(params.get("pagina"));
@@ -69,13 +75,13 @@ function Topico({ uuid }: { uuid: string }) {
         if (e instanceof ApiError && e.status === 404) {
           setDados(null);
           setErro("Tópico não encontrado. Ele pode ter sido excluído.");
-        } else setErro(mensagemDoErro(e, "Não foi possível carregar o tópico."));
+        } else setErro(mensagemDeLeitura(e, "Não foi possível carregar o tópico."));
       })
       .finally(() => ativo && setCarregando(false));
     return () => {
       ativo = false;
     };
-  }, [uuid, pagina, recarga]);
+  }, [uuid, pagina, recarga, quem]);
 
   const alemDoFim = dados !== null && dados.mensagens.length === 0 && dados.totalPaginas >= 1 && pagina > dados.totalPaginas;
   const fechado = dados?.topico.status === "FECHADO";
@@ -103,6 +109,11 @@ function Topico({ uuid }: { uuid: string }) {
       />
       <Banner texto={erro} />
       <Banner texto={aviso} tipo="sucesso" />
+      {erro && !dados && (
+        <button type="button" className={`${BOTAO_NEUTRO} self-start`} disabled={carregando} onClick={recarregar}>
+          Tentar novamente
+        </button>
+      )}
 
       {carregando && !dados && !erro && (
         <p className="text-gray-400" role="status">
@@ -126,6 +137,7 @@ function Topico({ uuid }: { uuid: string }) {
               <ItemMensagem
                 m={m}
                 arquivada={arquivada}
+                conectado={Boolean(quem)}
                 admin={Boolean(usuario?.eAdmin)}
                 unica={pagina === 1 && dados.mensagens.length === 1}
                 aoErro={setErro}
@@ -146,7 +158,9 @@ function Topico({ uuid }: { uuid: string }) {
       {dados && (
         <CaixaResposta
           uuid={uuid}
-          usuarioUuid={usuario?.uuid ?? ""}
+          quem={quem}
+          visitante={Boolean(visitante)}
+          aoPedirEntrada={() => setConvite(true)}
           aoErro={setErro}
           bloqueadaPor={arquivada ? AVISO_ARQUIVADA : fechado ? "Este tópico está fechado: não aceita novas respostas." : null}
           aoEnviar={async () => {
@@ -162,6 +176,7 @@ function Topico({ uuid }: { uuid: string }) {
           }}
         />
       )}
+      <ConviteEscrever aberto={convite} onFechar={() => setConvite(false)} />
       <div className="mb-10" />
     </>
   );
@@ -169,13 +184,18 @@ function Topico({ uuid }: { uuid: string }) {
 
 function CaixaResposta({
   uuid,
-  usuarioUuid,
+  quem,
+  visitante,
+  aoPedirEntrada,
   bloqueadaPor,
   aoErro,
   aoEnviar,
 }: {
   uuid: string;
-  usuarioUuid: string;
+  /** uuid de quem esta conectado; vazio = sem sessao. */
+  quem: string;
+  visitante: boolean;
+  aoPedirEntrada: () => void;
   bloqueadaPor: string | null;
   aoErro: (texto: string | null) => void;
   aoEnviar: () => Promise<void>;
@@ -193,7 +213,7 @@ function CaixaResposta({
       setTexto("");
       await aoEnviar();
     } catch (e) {
-      aoErro(mensagemDoErro(e, "Não foi possível enviar a resposta."));
+      aoErro(mensagemDePublicacao(e, "Não foi possível enviar a resposta.", visitante));
     } finally {
       setEnviando(false);
     }
@@ -202,8 +222,21 @@ function CaixaResposta({
   function aoSubmeter(e: FormEvent) {
     e.preventDefault();
     if (enviando) return;
-    if (!regrasAceitas(usuarioUuid)) setRegras(true);
+    if (!regrasAceitas(quem)) setRegras(true);
     else void enviar();
+  }
+
+  if (!quem) {
+    return (
+      <div className="cartao p-4 flex flex-wrap items-center justify-between gap-3">
+        <p className="text-sm text-gray-400">{bloqueadaPor ?? "Quer participar da conversa?"}</p>
+        {!bloqueadaPor && (
+          <button type="button" className={BOTAO_CIANO} onClick={aoPedirEntrada}>
+            Responder
+          </button>
+        )}
+      </div>
+    );
   }
 
   return (
@@ -234,7 +267,7 @@ function CaixaResposta({
       aberto={regras}
       onFechar={() => setRegras(false)}
       onAceitar={() => {
-        aceitarRegras(usuarioUuid);
+        aceitarRegras(quem);
         setRegras(false);
         void enviar();
       }}
@@ -246,6 +279,8 @@ function CaixaResposta({
 interface ItemProps {
   m: ForumMensagem;
   arquivada: boolean;
+  /** Sem sessao nao ha editar, apagar nem denunciar. */
+  conectado: boolean;
   admin: boolean;
   unica: boolean;
   aoErro: (texto: string | null) => void;
@@ -254,7 +289,7 @@ interface ItemProps {
   aoAviso: (texto: string) => void;
 }
 
-function ItemMensagem({ m, arquivada, admin, unica, aoErro, aoMudar, aoApagar, aoAviso }: ItemProps) {
+function ItemMensagem({ m, arquivada, conectado, admin, unica, aoErro, aoMudar, aoApagar, aoAviso }: ItemProps) {
   const [editando, setEditando] = useState(false);
   const [texto, setTexto] = useState(m.texto);
   const [ocupado, setOcupado] = useState(false);
@@ -333,7 +368,10 @@ function ItemMensagem({ m, arquivada, admin, unica, aoErro, aoMudar, aoApagar, a
     restaurar: "Restaurar esta mensagem? O texto original volta a aparecer para todas as pessoas.",
     ocultar: "Ocultar esta mensagem? Ela passa a aparecer como \"Mensagem ocultada pela moderação\" e só admins veem o original.",
     remover: "Remover esta mensagem? O texto é apagado de forma permanente e não pode ser recuperado.",
-    bloquear: `Bloquear ${m.autor.nome} de escrever no fórum? A pessoa continua podendo ler.`,
+    bloquear:
+      m.autor.tipo === "VISITANTE"
+        ? `Bloquear a conta de visitante de ${m.autor.nome}? A pessoa continua podendo ler. Para desfazer, use a aba Fórum do painel.`
+        : `Bloquear ${m.autor.nome} de escrever no fórum? A pessoa continua podendo ler.`,
   } as const;
   const ROTULOS = {
     apagar: "Apagar",
@@ -402,7 +440,7 @@ function ItemMensagem({ m, arquivada, admin, unica, aoErro, aoMudar, aoApagar, a
           </form>
         )}
 
-        {visivel && !editando && (
+        {visivel && !editando && conectado && (
           <div className="flex flex-wrap gap-2">
             {m.minha ? (
               <>
@@ -456,7 +494,7 @@ function ItemMensagem({ m, arquivada, admin, unica, aoErro, aoMudar, aoApagar, a
         onFechar={() => !ocupado && setConfirmar(null)}
         titulo={confirmar ? TITULOS[confirmar] : ""}
       >
-        <p className="text-gray-300 mb-4">
+        <p className="text-gray-300 mb-4 break-words">
           {confirmar ? TEXTOS[confirmar] : ""}
           {(confirmar === "apagar" || confirmar === "remover") && unica && (
             <strong className="mt-2 block text-red-300">Esta é a única mensagem do tópico: o tópico inteiro será excluído.</strong>

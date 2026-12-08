@@ -4,8 +4,8 @@ import { Banner } from "../../components/Banner";
 import { Modal } from "../../components/Modal";
 import { BOTAO_CIANO, BOTAO_NEUTRO, BOTAO_PERIGO, CAMPO, NomeAutor, Paginacao } from "../../components/ForumPecas";
 import { api } from "../../lib/api";
-import { atividadeRelativa, dataHora, mensagemDoErro } from "../../lib/forum";
-import type { ForumBloqueio, ForumDenuncia, ForumListaTopicos, ForumTopicoResumo } from "../../lib/types";
+import { atividadeRelativa, dataHora, mensagemDeLeitura, mensagemDoErro } from "../../lib/forum";
+import type { ForumBloqueio, ForumDenuncia, ForumListaTopicos, ForumTopicoResumo, ForumVisitante } from "../../lib/types";
 import type { MostrarMensagem } from "./AdminDashboard";
 
 type Confirmacao =
@@ -16,6 +16,7 @@ type Confirmacao =
   | { tipo: "fechar"; topico: ForumTopicoResumo }
   | { tipo: "excluir"; topico: ForumTopicoResumo }
   | { tipo: "desbloquear"; rgm: string }
+  | { tipo: "bloquearVisitante" | "desbloquearVisitante" | "excluirVisitante"; visitante: ForumVisitante }
   | null;
 
 export function ForumTab({ mostrarMensagem }: { mostrarMensagem: MostrarMensagem }) {
@@ -24,6 +25,9 @@ export function ForumTab({ mostrarMensagem }: { mostrarMensagem: MostrarMensagem
   const [paginaTopicos, setPaginaTopicos] = useState(1);
   const [totalPaginas, setTotalPaginas] = useState(1);
   const [bloqueios, setBloqueios] = useState<ForumBloqueio[] | null>(null);
+  const [visitantes, setVisitantes] = useState<ForumVisitante[] | null>(null);
+  const [erroVisitantes, setErroVisitantes] = useState<string | null>(null);
+  const pedidoVisitantes = useRef(0);
   const [confirmacao, setConfirmacao] = useState<Confirmacao>(null);
   const [ocupado, setOcupado] = useState(false);
   const [erroModal, setErroModal] = useState<string | null>(null);
@@ -64,6 +68,18 @@ export function ForumTab({ mostrarMensagem }: { mostrarMensagem: MostrarMensagem
     }
   }, []);
 
+  const carregarVisitantes = useCallback(async () => {
+    const id = ++pedidoVisitantes.current;
+    try {
+      const v = await api.get<ForumVisitante[]>("/forum/admin/visitantes");
+      if (id !== pedidoVisitantes.current) return;
+      setVisitantes(v);
+      setErroVisitantes(null);
+    } catch (e) {
+      if (id === pedidoVisitantes.current) setErroVisitantes(mensagemDoErro(e, "Falha ao carregar os visitantes."));
+    }
+  }, []);
+
   const carregarTopicos = useCallback(async (pagina: number) => {
     const id = ++pedidoTopicos.current;
     setCarregandoTopicos(true);
@@ -77,7 +93,7 @@ export function ForumTab({ mostrarMensagem }: { mostrarMensagem: MostrarMensagem
       // (so a lista de topicos e recarregada).
       if (t.itens.length === 0 && pagina > 1) setPaginaTopicos(Math.max(1, t.totalPaginas));
     } catch (e) {
-      if (id === pedidoTopicos.current) setErroTopicos(mensagemDoErro(e, "Falha ao carregar os tópicos."));
+      if (id === pedidoTopicos.current) setErroTopicos(mensagemDeLeitura(e, "Falha ao carregar os tópicos."));
     } finally {
       if (id === pedidoTopicos.current) setCarregandoTopicos(false);
     }
@@ -86,7 +102,8 @@ export function ForumTab({ mostrarMensagem }: { mostrarMensagem: MostrarMensagem
   useEffect(() => {
     void carregarDenuncias();
     void carregarBloqueios();
-  }, [carregarDenuncias, carregarBloqueios]);
+    void carregarVisitantes();
+  }, [carregarDenuncias, carregarBloqueios, carregarVisitantes]);
 
   useEffect(() => {
     void carregarTopicos(paginaTopicos);
@@ -105,7 +122,7 @@ export function ForumTab({ mostrarMensagem }: { mostrarMensagem: MostrarMensagem
       await acao();
       setConfirmacao(null);
       mostrarMensagem(sucesso, "sucesso");
-      await Promise.all([carregarDenuncias(), carregarTopicos(paginaTopicos), carregarBloqueios()]);
+      await Promise.all([carregarDenuncias(), carregarTopicos(paginaTopicos), carregarBloqueios(), carregarVisitantes()]);
     } catch (e) {
       setErroModal(mensagemDoErro(e, "Não foi possível concluir a ação."));
     } finally {
@@ -145,6 +162,21 @@ export function ForumTab({ mostrarMensagem }: { mostrarMensagem: MostrarMensagem
         return executar(() => api.delete(`/forum/admin/topicos/${encodeURIComponent(confirmacao.topico.uuid)}`), "Tópico excluído.");
       case "desbloquear":
         return executar(() => api.delete(`/forum/admin/bloqueios/${encodeURIComponent(confirmacao.rgm)}`), "RGM desbloqueado.");
+      case "bloquearVisitante":
+        return executar(
+          () => api.post(`/forum/admin/visitantes/${encodeURIComponent(confirmacao.visitante.uuid)}/bloquear`),
+          "Visitante bloqueado.",
+        );
+      case "desbloquearVisitante":
+        return executar(
+          () => api.post(`/forum/admin/visitantes/${encodeURIComponent(confirmacao.visitante.uuid)}/desbloquear`),
+          "Visitante desbloqueado.",
+        );
+      case "excluirVisitante":
+        return executar(
+          () => api.delete(`/forum/admin/visitantes/${encodeURIComponent(confirmacao.visitante.uuid)}`),
+          "Conta de visitante excluída.",
+        );
     }
   }
 
@@ -192,6 +224,9 @@ export function ForumTab({ mostrarMensagem }: { mostrarMensagem: MostrarMensagem
     bloquearAutor: "Bloquear autor",
     excluir: "Excluir tópico",
     desbloquear: "Desbloquear RGM",
+    bloquearVisitante: "Bloquear visitante",
+    desbloquearVisitante: "Desbloquear visitante",
+    excluirVisitante: "Excluir conta de visitante",
   };
 
   return (
@@ -316,6 +351,44 @@ export function ForumTab({ mostrarMensagem }: { mostrarMensagem: MostrarMensagem
         </ul>
       </section>
 
+      <section aria-labelledby="forum-visitantes" className="flex flex-col gap-3">
+        <h2 id="forum-visitantes" className="font-headline text-lg text-ice">
+          Visitantes
+        </h2>
+        <p className="text-sm text-gray-400">
+          Contas de quem entrou com o Google. O e-mail só aparece para administradores: não o publique nem o repasse.
+        </p>
+        <Banner texto={erroVisitantes} />
+        {visitantes === null && !erroVisitantes && <p className="text-gray-400" role="status">Carregando...</p>}
+        {visitantes?.length === 0 && <p className="cartao p-4 text-gray-400">Nenhum visitante ainda.</p>}
+        <ul className="flex flex-col gap-2">
+          {visitantes?.map((v) => (
+            <li key={v.uuid} className="cartao p-3 flex flex-col gap-2 min-w-0">
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                <span className="text-ice break-words min-w-0">{v.nome}</span>
+                {v.bloqueado && <span className="text-sm text-yellow-300">Bloqueado</span>}
+              </div>
+              <p className="text-sm text-gray-400 break-all">{v.email}</p>
+              <p className="text-sm text-gray-500">
+                Criada em {dataHora(v.dtaCriacao)} - {v.mensagens} {v.mensagens === 1 ? "mensagem" : "mensagens"}
+              </p>
+              <div className="flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  className={v.bloqueado ? BOTAO_NEUTRO : BOTAO_PERIGO}
+                  onClick={() => pedir({ tipo: v.bloqueado ? "desbloquearVisitante" : "bloquearVisitante", visitante: v })}
+                >
+                  {v.bloqueado ? "Desbloquear" : "Bloquear"}
+                </button>
+                <button type="button" className={BOTAO_PERIGO} onClick={() => pedir({ tipo: "excluirVisitante", visitante: v })}>
+                  Excluir
+                </button>
+              </div>
+            </li>
+          ))}
+        </ul>
+      </section>
+
       <Modal
         aberto={confirmacao !== null}
         onFechar={() => !ocupado && setConfirmacao(null)}
@@ -346,6 +419,19 @@ export function ForumTab({ mostrarMensagem }: { mostrarMensagem: MostrarMensagem
         {confirmacao?.tipo === "desbloquear" && (
           <p className="text-gray-300">O RGM {confirmacao.rgm} volta a poder escrever no fórum.</p>
         )}
+        {confirmacao?.tipo === "bloquearVisitante" && (
+          <p className="text-gray-300 break-words">Bloquear {confirmacao.visitante.nome}? A pessoa continua lendo, mas não escreve no fórum.</p>
+        )}
+        {confirmacao?.tipo === "desbloquearVisitante" && (
+          <p className="text-gray-300 break-words">{confirmacao.visitante.nome} volta a poder escrever no fórum.</p>
+        )}
+        {confirmacao?.tipo === "excluirVisitante" && (
+          <p className="text-gray-300 break-words">
+            Excluir a conta de {confirmacao.visitante.nome}? O texto das mensagens é apagado, o autor passa a aparecer como "Visitante
+            removido" e os tópicos sem outras mensagens são excluídos. Isso não pode ser desfeito. A pessoa pode criar outra conta; para
+            impedir que escreva, prefira Bloquear.
+          </p>
+        )}
         <div className="mt-3">
           <Banner texto={erroModal} />
         </div>
@@ -355,7 +441,7 @@ export function ForumTab({ mostrarMensagem }: { mostrarMensagem: MostrarMensagem
           </button>
           <button
             type="button"
-            className={confirmacao?.tipo === "ocultar" || confirmacao?.tipo === "excluir" || confirmacao?.tipo === "bloquearAutor" ? BOTAO_PERIGO : BOTAO_CIANO}
+            className={confirmacao && ["ocultar", "excluir", "bloquearAutor", "bloquearVisitante", "excluirVisitante"].includes(confirmacao.tipo) ? BOTAO_PERIGO : BOTAO_CIANO}
             disabled={ocupado}
             onClick={confirmar}
           >

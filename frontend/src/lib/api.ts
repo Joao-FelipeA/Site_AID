@@ -263,6 +263,20 @@ export async function buscarFotoAutor(autorUuid: string): Promise<Blob | null> {
   return resposta.blob();
 }
 
+/** Miniatura de qualquer conta, so para administradores (null se nao ha foto). */
+export async function buscarFotoDeUsuario(uuid: string, versao: string): Promise<Blob | null> {
+  const resposta = await fetch(
+    `${API_BASE_URL}/usuarios/${encodeURIComponent(uuid)}/foto?tamanho=mini&v=${encodeURIComponent(versao)}`,
+    { headers: { Authorization: `Bearer ${getToken()}` } },
+  );
+  if (resposta.status === 404) return null;
+  if (!resposta.ok) {
+    const corpo = await resposta.json().catch(() => null);
+    throw new ApiError(resposta.status, corpo?.erro ?? `Erro ${resposta.status}`);
+  }
+  return resposta.blob();
+}
+
 /** Envia a foto crua (nunca como JSON). */
 export async function enviarFoto(arquivo: File): Promise<void> {
   await apiFetch<{ temFoto: boolean }>("/usuarios/me/foto", {
@@ -281,6 +295,7 @@ export function atualizarPerfil(dados: {
   email?: string;
   curso?: string;
   periodo?: string;
+  nomeExibicao?: string;
 }): Promise<Usuario> {
   return apiFetch<Usuario>("/usuarios/me", { method: "PUT", body: JSON.stringify(dados) });
 }
