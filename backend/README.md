@@ -440,7 +440,7 @@ maximo uma aberta) e `turma_candidato` (RGM unico na selecao), separadas de
 - **Arquivo:** `Content-Type: application/octet-stream`, ate **5 MB** (413),
   **1000 linhas** de dados (400), nada abaixo da linha 20000 (400) e 8 MB
   descompactado (400). Vale a primeira
-  aba; cabecalho na linha 1, sem diferenciar maiusculas e acentos. Nome (`nome`,
+  aba visivel; cabecalho na linha 1, sem diferenciar maiusculas e acentos. Nome (`nome`,
   `nome completo`, `aluno`) e RGM (`rgm`, `matricula`) sao obrigatorios;
   opcionais: `telefone`/`celular`/`whatsapp`/`contato`, `email`/`e-mail`,
   `curso`, `periodo`. Contato invalido vira vazio. Formulas sao lidas pelo valor
@@ -449,8 +449,9 @@ maximo uma aberta) e `turma_candidato` (RGM unico na selecao), separadas de
   ou `123.0` e invalido.
 - **Leitor** (`modules/turma/xlsx.ts`, `jszip` + `saxes`; o `exceljs` nao abre
   arquivo enviado): so le o workbook, suas relacoes, os textos compartilhados,
-  os estilos (formato do numero: zeros e datas) e a primeira aba na ordem do
-  workbook, qualquer que seja o nome do arquivo dela. Considera as 50 primeiras
+  os estilos (formato do numero: zeros e datas) e a primeira aba visivel na
+  ordem do workbook, qualquer que seja o nome do arquivo dela. Zip com mais de
+  500 partes ou zip64 e recusado (400) antes de ser aberto. Considera as 50 primeiras
   colunas; formulas valem pelo resultado salvo; XML mal formado ou com DOCTYPE e
   recusado (400). Uma planilha e lida por vez.
 - **Problemas** (`{ linha, motivo }`): sem nome, sem RGM, RGM invalido ou

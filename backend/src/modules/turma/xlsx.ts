@@ -16,6 +16,12 @@ const MAX_COLUNAS = 50;
 const MAX_TEXTO = 500;
 const MAX_NIVEIS = 32;
 const MAX_ATRIBUTOS = 100;
+/** Um .xlsx de lista tem poucas dezenas de partes. */
+const MAX_PARTES = 500;
+
+/** Assinaturas do formato zip. */
+const REGISTRO_CENTRAL = Buffer.from([0x50, 0x4b, 0x01, 0x02]);
+const REGISTRO_FINAL = Buffer.from([0x50, 0x4b, 0x05, 0x06]);
 
 export const ARQUIVO_INVALIDO = "Envie um arquivo Excel (.xlsx) valido.";
 export const invalido = () => new AppError(400, ARQUIVO_INVALIDO);
@@ -95,7 +101,30 @@ function descompactar(entrada: JSZip.JSZipObject, limite: number): Promise<Buffe
   });
 }
 
+/**
+ * Confere o zip ANTES do jszip, que le o nome de cada parte (ate 64 KB cada) ao
+ * abrir, antes de qualquer teto: 20 mil registros apontando para o mesmo nome
+ * enorme esgotam a memoria. Cada registro lido exige a propria assinatura no
+ * arquivo, entao conta-las limita o trabalho; a quantidade declarada no fim do
+ * zip nao e confiavel. Zip64 (marcado no registro final) tem outras estruturas
+ * e uma lista de ate 5 MB nao precisa dele.
+ */
+function conferirEstrutura(bytes: Buffer): void {
+  let registros = 0;
+  for (let i = bytes.indexOf(REGISTRO_CENTRAL); i !== -1; i = bytes.indexOf(REGISTRO_CENTRAL, i + 4)) {
+    if (++registros > MAX_PARTES) throw grande();
+  }
+  const fim = bytes.lastIndexOf(REGISTRO_FINAL);
+  if (fim === -1 || fim + 22 > bytes.length) throw invalido();
+  // Os mesmos campos que levam o jszip a procurar os registros zip64.
+  const zip64 =
+    [4, 6, 8, 10].some((campo) => bytes.readUInt16LE(fim + campo) === 0xffff) ||
+    [12, 16].some((campo) => bytes.readUInt32LE(fim + campo) === 0xffffffff);
+  if (zip64) throw invalido();
+}
+
 async function abrirZip(bytes: Buffer) {
+  conferirEstrutura(bytes);
   const zip = await JSZip.loadAsync(bytes);
   const entradas = new Map(
     Object.values(zip.files)
@@ -121,14 +150,18 @@ async function obrigatoria(ler: LerParte, nome: string): Promise<string> {
   return xml;
 }
 
-/** Caminho da primeira aba na ordem do workbook, e se as datas contam a partir de 1904. */
+/** Caminho da primeira aba visivel na ordem do workbook, e se as datas contam a partir de 1904. */
 async function localizarPrimeiraAba(ler: LerParte): Promise<{ caminho: string; datas1904: boolean }> {
   let relacao: string | undefined;
   let datas1904 = false;
   percorrer(await obrigatoria(ler, "xl/workbook.xml"), {
     abre: (nome, atributos) => {
-      if (nome === "workbookPr") datas1904 = atributos.date1904 === "1" || atributos.date1904 === "true";
-      if (nome === "sheet" && relacao === undefined) {
+      // O Excel repete "workbookPr" (de extensao, sem date1904) dentro de extLst.
+      if (nome === "workbookPr" && atributos.date1904 !== undefined) {
+        datas1904 = atributos.date1904 === "1" || atributos.date1904 === "true";
+      }
+      const oculta = atributos.state === "hidden" || atributos.state === "veryHidden";
+      if (nome === "sheet" && relacao === undefined && !oculta) {
         // "r:id" (qualquer prefixo); "sheetId" nao tem os dois pontos.
         const chave = Object.keys(atributos).find((k) => k.endsWith(":id"));
         relacao = chave ? atributos[chave] : "";
@@ -283,7 +316,7 @@ function lerAba(xml: string, contexto: Contexto, aoLerLinha: (numero: number, ce
   });
 }
 
-/** Le a primeira aba do arquivo. Qualquer falha de formato vira 400. */
+/** Le a primeira aba visivel do arquivo. Qualquer falha de formato vira 400. */
 export async function lerPrimeiraAba(bytes: Buffer, aoLerLinha: (numero: number, celulas: Celulas) => void): Promise<void> {
   try {
     const ler = await abrirZip(bytes);

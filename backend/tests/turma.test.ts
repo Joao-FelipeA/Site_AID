@@ -94,6 +94,75 @@ const linhasSimples = (nome: string, rgm: string) =>
 const umaAba = (linhas: string, textos?: string) =>
   montar([{ alvo: "worksheets/sheet1.xml", arquivo: "xl/worksheets/sheet1.xml", linhas }], textos);
 
+/** Zip montado byte a byte: um cabecalho local de nome enorme e muitos registros centrais apontando para ele. */
+function zipComRegistrosRepetidos(registros: number): Buffer {
+  const nome = Buffer.alloc(65_535, "a/");
+  const local = Buffer.alloc(30);
+  local.writeUInt32LE(0x04034b50, 0);
+  local.writeUInt16LE(nome.length, 26);
+  const central = Buffer.alloc(46);
+  central.writeUInt32LE(0x02014b50, 0);
+  const diretorio = Buffer.concat(Array(registros).fill(central));
+  const fim = Buffer.alloc(22);
+  fim.writeUInt32LE(0x06054b50, 0);
+  // A contagem declarada mente de proposito: o leitor nao pode confiar nela.
+  fim.writeUInt16LE(1, 8);
+  fim.writeUInt16LE(1, 10);
+  fim.writeUInt32LE(diretorio.length, 12);
+  fim.writeUInt32LE(local.length + nome.length, 16);
+  return Buffer.concat([local, nome, diretorio, fim]);
+}
+
+/** Acrescenta os registros zip64 a um zip comum e marca o registro final para usa-los. */
+function comoZip64(zip: Buffer): Buffer {
+  const posicao = zip.lastIndexOf(Buffer.from([0x50, 0x4b, 0x05, 0x06]));
+  const fim = Buffer.from(zip.subarray(posicao));
+  const registro = Buffer.alloc(56);
+  registro.writeUInt32LE(0x06064b50, 0);
+  registro.writeBigUInt64LE(44n, 4);
+  registro.writeBigUInt64LE(BigInt(fim.readUInt16LE(8)), 24);
+  registro.writeBigUInt64LE(BigInt(fim.readUInt16LE(10)), 32);
+  registro.writeBigUInt64LE(BigInt(fim.readUInt32LE(12)), 40);
+  registro.writeBigUInt64LE(BigInt(fim.readUInt32LE(16)), 48);
+  const localizador = Buffer.alloc(20);
+  localizador.writeUInt32LE(0x07064b50, 0);
+  localizador.writeBigUInt64LE(BigInt(posicao), 8);
+  localizador.writeUInt32LE(1, 16);
+  fim.writeUInt16LE(0xffff, 8);
+  fim.writeUInt16LE(0xffff, 10);
+  return Buffer.concat([zip.subarray(0, posicao), registro, localizador, fim]);
+}
+
+describe("lerPlanilha: estrutura do zip", () => {
+  it("muitos registros apontando para um nome enorme sao recusados sem estourar a memoria", { timeout: 60_000 }, () => {
+    const bytes = zipComRegistrosRepetidos(20_000);
+    assert.ok(bytes.length < 1024 * 1024);
+    assert.equal(lerComPoucaMemoria(bytes).status, 400);
+  });
+
+  it("no teto de registros, o pior caso cabe em pouca memoria", { timeout: 60_000 }, () => {
+    assert.deepEqual(lerComPoucaMemoria(zipComRegistrosRepetidos(500)), { status: 400, erro: INVALIDO });
+  });
+
+  it("aceita ate 500 partes e recusa mais", async () => {
+    const com = async (extras: number) => {
+      const zip = await JSZip.loadAsync(await umaAba(linhasSimples("Ana", "1")));
+      for (let i = 0; i < extras; i++) zip.file(`extra/${i}`, "", { createFolders: false });
+      return zip.generateAsync({ type: "nodebuffer" });
+    };
+    // 3 partes usadas pela planilha minima.
+    assert.equal((await lerPlanilha(await com(490))).linhas.length, 1);
+    await assert.rejects(lerPlanilha(await com(501)), { status: 400, message: /grande demais/ });
+  });
+
+  it("recusa zip64 (planilha de ate 5 MB nao precisa)", async () => {
+    const bytes = comoZip64(await basica());
+    // O jszip aceita o arquivo: a recusa e nossa.
+    assert.ok((await JSZip.loadAsync(bytes)).file("xl/workbook.xml"));
+    await assert.rejects(lerPlanilha(bytes), { status: 400, message: INVALIDO });
+  });
+});
+
 describe("lerPlanilha: formato do arquivo", () => {
   it("elemento emendado dentro de outro e XML invalido, sem estourar a memoria", { timeout: 60_000 }, async () => {
     for (const trecho of [
@@ -132,6 +201,39 @@ describe("lerPlanilha: formato do arquivo", () => {
       ]);
       assert.deepEqual((await lerPlanilha(bytes)).linhas.map((l) => l.nome), ["Primeira"], alvo);
     }
+  });
+
+  it("pula abas ocultas e usa a primeira visivel", async () => {
+    const abas = ["Oculta", "Muito oculta", "Visivel", "Outra"].map((nome, i) => ({
+      alvo: `worksheets/sheet${i + 1}.xml`,
+      arquivo: `xl/worksheets/sheet${i + 1}.xml`,
+      linhas: linhasSimples(nome, `${i + 1}`),
+    }));
+    let bytes = await montar(abas);
+    bytes = await adulterar(bytes, "xl/workbook.xml", ' r:id="rId1"', ' state="hidden"');
+    bytes = await adulterar(bytes, "xl/workbook.xml", ' r:id="rId2"', ' state="veryHidden"');
+    assert.deepEqual((await lerPlanilha(bytes)).linhas.map((l) => l.nome), ["Visivel"]);
+
+    const todas = await adulterar(await montar(abas.slice(0, 1)), "xl/workbook.xml", ' r:id="rId1"', ' state="hidden"');
+    await assert.rejects(lerPlanilha(todas), { status: 400, message: INVALIDO });
+  });
+
+  it("datas contadas de 1904 continuam valendo com o workbookPr de extensao", async () => {
+    const linhas =
+      `<row r="1">${celula("A1", "Nome")}${celula("B1", "RGM")}${celula("C1", "Periodo")}</row>` +
+      `<row r="2">${celula("A2", "Ana")}${celula("B2", "1")}<c r="C2" s="0"><v>44561</v></c></row>`;
+    let bytes = await umaAba(linhas);
+    bytes = await adulterar(bytes, "xl/workbook.xml", "<sheets>", '<workbookPr date1904="1"/>');
+    bytes = await adulterar(
+      bytes,
+      "xl/workbook.xml",
+      "</workbook>",
+      '<extLst><ext><x15:workbookPr xmlns:x15="urn:x15" chartTrackingRefBase="1"/></ext></extLst>',
+    );
+    const zip = await JSZip.loadAsync(bytes);
+    zip.file("xl/styles.xml", `<styleSheet ${NS}><cellXfs><xf numFmtId="14"/></cellXfs></styleSheet>`);
+    const r = await lerPlanilha(await zip.generateAsync({ type: "nodebuffer" }));
+    assert.equal(r.linhas[0].periodo, "2026-01-01");
   });
 
   it("le textos compartilhados com formatacao e textos na propria celula, sem a fonetica", async () => {
