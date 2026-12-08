@@ -7,6 +7,7 @@ import { api } from "../../lib/api";
 import { atividadeRelativa, dataHora, mensagemDeLeitura, mensagemDoErro } from "../../lib/forum";
 import type { ForumBloqueio, ForumDenuncia, ForumListaTopicos, ForumTopicoResumo, ForumVisitante } from "../../lib/types";
 import type { MostrarMensagem } from "./AdminDashboard";
+import { soNumeros } from "../../lib/rgm";
 
 type Confirmacao =
   | { tipo: "ocultar"; denuncia: ForumDenuncia }
@@ -324,7 +325,7 @@ export function ForumTab({ mostrarMensagem }: { mostrarMensagem: MostrarMensagem
         <form onSubmit={bloquear} className="flex flex-wrap items-end gap-2">
           <label className="text-sm text-gray-400 flex-1 min-w-[10rem]">
             RGM
-            <input value={rgm} maxLength={40} onChange={(e) => setRgm(e.target.value)} className={CAMPO} />
+            <input value={rgm} maxLength={40} inputMode="numeric" onChange={(e) => setRgm(soNumeros(e.target.value))} className={CAMPO} />
           </label>
           <button type="submit" className={BOTAO_PERIGO} disabled={bloqueando || !rgm.trim()}>
             {bloqueando ? "Bloqueando..." : "Bloquear"}

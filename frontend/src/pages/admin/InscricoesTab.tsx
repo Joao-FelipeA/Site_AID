@@ -56,6 +56,7 @@ export function InscricoesTab({ mostrarMensagem }: Props) {
   // Quem ja teve a senha copiada (ou baixada na lista): nao precisa de aviso ao fechar.
   const [salvas, setSalvas] = useState<Set<string>>(new Set());
   const [confirmandoFechar, setConfirmandoFechar] = useState(false);
+  const [copia, setCopia] = useState<{ uuid: string; ok: boolean } | null>(null);
   // Vale desde o envio da aprovacao ate a janela do resultado fechar.
   const aprovando = ocupado && confirmacao?.tipo === "aprovar";
   const tentouVoltar = useSegurarVoltar(resultado !== null || aprovando);
@@ -178,6 +179,7 @@ export function InscricoesTab({ mostrarMensagem }: Props) {
           setErroResultado(null);
           setAvisoResultado(null);
           setSalvas(new Set());
+          setCopia(null);
           setConfirmandoFechar(false);
           setResultado(r);
           decididas = r.aprovadas.map((p) => p.uuid);
@@ -222,7 +224,9 @@ export function InscricoesTab({ mostrarMensagem }: Props) {
 
   async function copiar(p: InscricaoAprovada) {
     const texto = mensagemDeBoasVindas(p, window.location.origin);
-    if (await copiarTexto(texto)) {
+    const ok = await copiarTexto(texto);
+    setCopia({ uuid: p.uuid, ok });
+    if (ok) {
       setErroResultado(null);
       setSalvas((s) => new Set(s).add(p.uuid));
       setAvisoResultado(`Mensagem de ${p.nome} copiada.`);
@@ -450,7 +454,7 @@ export function InscricoesTab({ mostrarMensagem }: Props) {
                             </button>
                           )}
                           <button type="button" onClick={() => void copiar(p)} className={BOTAO_CIANO}>
-                            Copiar mensagem
+                            <span aria-live="polite">{copia?.uuid !== p.uuid ? "Copiar mensagem" : copia.ok ? "Copiado" : "Não copiou"}</span>
                           </button>
                         </div>
                         {!link && (
