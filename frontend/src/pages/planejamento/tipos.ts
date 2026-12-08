@@ -21,7 +21,7 @@ export interface Atividade {
 }
 export interface Material {
   id: number; nome: string; descricao: string; tipo: string; moduloId: number | null; aulaId: number | null;
-  tags: string; arquivoNome: string | null; arquivoChave: string | null; tamanho: number | null; criadoEm: string;
+  tags: string; arquivoNome: string | null; arquivoChave: string | null; tamanho: number | null; criadoEm: string; visivelAluno: boolean;
 }
 export interface Compromisso {
   id: number; titulo: string; data: string; inicio: string | null; fim: string | null; tipo: string;

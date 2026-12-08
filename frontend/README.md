@@ -47,6 +47,7 @@ tanto no dev server quanto no preview - nao precisa de config extra tipo
 | `/login` | Login (RGM + senha) |
 | `/trocar-senha` | Forcado no primeiro login / senha redefinida por admin |
 | `/dashboard` | Painel do aluno: dia de aula, frequencia |
+| `/materiais` | Materiais liberados para o aluno, por modulo |
 | `/presenca-confirmar?aula=&token=` | Aberta ao escanear o QR code da aula |
 | `/presenca-confirmar-robotica?aula=&token=` | Aberta ao escanear o QR code da aula de robotica |
 | `/doacao` | Registrar doacao (doador + materiais) - acesso publico, sem login |
