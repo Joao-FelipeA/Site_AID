@@ -1,0 +1,31 @@
+name: Site no ar
+
+# Confere o site publicado. Se falhar, o GitHub avisa por e-mail quem criou o
+# agendamento (conforme as notificacoes da conta). O horario do GitHub atrasa as
+# vezes, e ele desliga agendamentos de repositorios parados por 60 dias.
+on:
+  schedule:
+    - cron: "17,47 * * * *"
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  conferir:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Site e API respondem
+        run: |
+          falhou=0
+          # A API pode demorar a acordar: algumas tentativas, com espera entre elas.
+          for endereco in https://site-aid.vercel.app/ https://site-aid.onrender.com/forum/topicos; do
+            if curl --silent --show-error --fail --output /dev/null \
+              --max-time 90 --retry 4 --retry-delay 20 --retry-all-errors "$endereco"; then
+              echo "OK: $endereco"
+            else
+              echo "::error::Sem resposta: $endereco"
+              falhou=1
+            fi
+          done
+          exit $falhou
