@@ -1,6 +1,7 @@
 import { promises as fs } from "fs";
 import path from "path";
 import { env } from "../../config/env";
+import type { Response } from "express";
 import { AppError } from "../../lib/appError";
 
 // Onde ficam os arquivos dos materiais: Supabase Storage (bucket privado)
@@ -71,3 +72,21 @@ const TIPOS_VISUALIZAVEIS: Record<string, string> = {
 };
 
 export const tipoVisualizavel = (chave: string): string | undefined => TIPOS_VISUALIZAVEIS[path.extname(chave)];
+
+/** Responde com o arquivo de um material: so os tipos seguros abrem no navegador. */
+export async function enviarMaterial(
+  res: Response,
+  material: { arquivoChave: string | null; arquivoNome: string | null },
+  baixar: boolean,
+): Promise<void> {
+  if (!material.arquivoChave) throw new AppError(404, "Este material nao tem arquivo.");
+  const conteudo = await lerArquivo(material.arquivoChave);
+  const tipo = tipoVisualizavel(material.arquivoChave);
+  const nome = material.arquivoNome ?? "arquivo";
+  res.set({
+    "Content-Type": tipo ?? "application/octet-stream",
+    "Content-Disposition": `${tipo && !baixar ? "inline" : "attachment"}; filename*=UTF-8''${encodeURIComponent(nome)}`,
+    "Cache-Control": "no-store",
+  });
+  res.end(conteudo);
+}
