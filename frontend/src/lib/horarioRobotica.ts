@@ -1,5 +1,9 @@
 import type { HorarioRobotica, OrigemHorarioRobotica } from "./types";
 
+/** Unico horario oferecido hoje; vale para todo pedido novo. */
+export const HORARIO_ROBOTICA: HorarioRobotica = "H15";
+
+/** Todos os que podem aparecer em dados antigos (para exibir e ordenar). */
 export const ORDEM_HORARIOS_ROBOTICA: HorarioRobotica[] = ["H13", "H14", "H15", "H16"];
 
 const LABEL_HORARIO: Record<HorarioRobotica, string> = {

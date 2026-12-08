@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Modal } from "../../components/Modal";
 import { Banner } from "../../components/Banner";
 import { api, ApiError } from "../../lib/api";
-import { baixarCredenciais } from "../../lib/credenciais";
+import { baixarCredenciais, copiarTexto } from "../../lib/credenciais";
 import { formatarData, labelDiaSemana } from "../../lib/diasSemana";
 import { acentuar } from "../../lib/erros";
 import { labelHorarioRobotica } from "../../lib/horarioRobotica";
@@ -37,29 +37,6 @@ const BOTAO_PERIGO = `${BOTAO} bg-red-900/30 border border-red-700 text-red-400 
 
 function mensagemDoErro(e: unknown, padrao: string): string {
   return e instanceof ApiError ? acentuar(e.message) : padrao;
-}
-
-async function copiarTexto(texto: string): Promise<boolean> {
-  try {
-    await navigator.clipboard.writeText(texto);
-    return true;
-  } catch {
-    // Sem permissao ou sem HTTPS: tenta o caminho antigo.
-  }
-  try {
-    const area = document.createElement("textarea");
-    area.value = texto;
-    area.setAttribute("readonly", "");
-    area.style.position = "fixed";
-    area.style.opacity = "0";
-    document.body.appendChild(area);
-    area.select();
-    const ok = document.execCommand("copy");
-    area.remove();
-    return ok;
-  } catch {
-    return false;
-  }
 }
 
 export function InscricoesTab({ mostrarMensagem }: Props) {

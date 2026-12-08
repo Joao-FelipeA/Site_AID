@@ -141,14 +141,24 @@ Faça uma vez, com contas reais:
 - [ ] **Foto pública**: marque a opção numa conta de teste, confira na janela
       anônima, desmarque e confira de novo após 5 minutos.
 
+- [ ] **Robótica com 8 vagas**: no Render, `CAPACIDADE_MAXIMA_ROBOTICA` precisa
+      ser `8` ou não existir (o padrão é 8).
+- [ ] **Aba Turma com a planilha de verdade**: antes do semestre, envie em
+      Administração › Turma a planilha real da instituição (candidatos e
+      reunião), confira se nomes, RGMs (inclusive zeros à esquerda), telefones
+      e e-mails vieram certos e use **Descartar seleção** no fim do teste, sem
+      confirmar. Só a primeira aba visível é lida; a coluna RGM deve ser texto
+      e não pode haver células mescladas.
+
 ## 5. Rotina
 
 - [ ] **Quem confere as denúncias do fórum e com que frequência.** Nada avisa
       automaticamente; elas aparecem em Administração › Fórum. Com o fórum
       público e visitantes, a conferência precisa ser **mais frequente** (de
       preferência diária no começo), incluindo a lista de visitantes.
-- [ ] **Início de cada semestre**: "Importar planilha" (marcando "Zerar a
-      frequência") em vez de apagar; **fim do semestre**: "Encerrar turma" e,
+- [ ] **Início de cada semestre**: aba **Turma** (planilhas Excel) ou
+      "Importar planilha" (marcando "Zerar a frequência"), em vez de apagar;
+      **fim do semestre**: "Encerrar turma" e,
       se quiser, a exportação em Excel (Relatórios) para a coordenação.
 - [ ] Senhas temporárias: entregar logo; quem não entrar fica com a senha
       temporária válida (elas não expiram sozinhas).

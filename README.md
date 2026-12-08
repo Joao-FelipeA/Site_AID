@@ -6,7 +6,8 @@ capacidade limitada, e gestão de doações de equipamentos.
 
 ## Visão geral
 
-- **Usuários** não se auto-cadastram: entram por importação de uma
+- **Usuários** não se auto-cadastram: entram pela aba **Turma** (planilhas
+  Excel), pela aprovação de inscrições ou pela importação de uma
   planilha pública do Google Sheets. Login é feito com **RGM** + senha
   (não há campo de email no sistema, pra evitar erro de digitação). Senha
   padrão = 3 primeiras letras do nome + `@` + 4 últimos dígitos do RGM.
@@ -139,6 +140,45 @@ de `DATABASE_URL`. Veja `backend/.env.example` para o formato de cada uma.
   opcional — o app funciona sem isso, só não sincroniza essas planilhas).
 
 Detalhes em [backend/README.md](backend/README.md#google-sheets).
+
+## Turma nova pelas planilhas (aba Turma)
+
+Administração > **Turma** (`/admin?aba=turma`) monta a turma a partir de duas
+planilhas `.xlsx` da instituição: a de candidatos e a de quem foi à reunião. A
+seleção fica salva no servidor (pode fechar a página e voltar), uma por vez.
+
+1. **Candidatos:** envie o `.xlsx`. A tela mostra quantos foram lidos e as
+   linhas que ficaram de fora.
+2. **Reunião:** envie a lista de quem compareceu (cruzada pelo RGM). Quem só
+   está nela entra com a marca **Só na reunião**. Enviar de novo pede
+   confirmação, porque substitui a presença marcada à mão.
+3. **Presença e dias:** corrija a presença e marque, para cada presente, 1ª e 2ª
+   opção de dia e, se quiser, robótica (sexta, 15h). Cada mudança é salva na
+   hora; se falhar, o aviso aparece na própria pessoa. As vagas contam também os
+   alunos já ativos.
+4. **Distribuir:** preenche o dia final e a vaga de robótica só onde estiver
+   vazio. Quem ficar **A decidir** é resolvido à mão (a tela diz quanto passa do
+   limite). Para redistribuir alguém, volte o campo para "A decidir".
+5. **Confirmar:** mostra quantas contas serão criadas, reativadas e atualizadas
+   e quem será ignorado (RGM de administrador ou ambíguo). Conta ativa mantém a
+   senha e recebe os dias novos; sem robótica marcada, a robótica dela não muda
+   (para tirar, use a aba Usuários). Ao concluir, os dados de quem não virou
+   aluno são apagados.
+6. **Entregar o acesso:** por pessoa, **WhatsApp**, **E-mail** (abre o programa
+   de e-mail do computador) e **Copiar**, além de "Baixar lista de senhas". O
+   site não envia nada sozinho e **as senhas aparecem só nessa janela**. Os
+   links levam a senha na mensagem e podem ficar no histórico do navegador.
+
+**Cuidados com a planilha:**
+
+- Só a **primeira aba visível** é lida, com os nomes das colunas na linha 1.
+  `Nome` e `RGM` são obrigatórias; `Telefone`, `Email`, `Curso` e `Periodo`
+  são opcionais.
+- **Formate a coluna RGM como texto** antes de digitar, para não perder zeros à
+  esquerda nem virar notação científica.
+- **Células mescladas** só preenchem a primeira linha do bloco; desfaça a
+  mesclagem e repita o valor em cada linha.
+- Até 5 MB e 1.000 linhas.
 
 ## Planejamento pedagogico (so administradores)
 

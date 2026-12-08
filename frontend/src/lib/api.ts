@@ -24,11 +24,14 @@ export function assumirVisitante(uuid: string | null): void {
 export class ApiError extends Error {
   status: number;
   detalhes?: unknown;
+  /** Corpo inteiro da resposta, para rotas que mandam campos alem de `erro`. */
+  corpo?: unknown;
 
-  constructor(status: number, message: string, detalhes?: unknown) {
+  constructor(status: number, message: string, detalhes?: unknown, corpo?: unknown) {
     super(message);
     this.status = status;
     this.detalhes = detalhes;
+    this.corpo = corpo;
   }
 }
 
@@ -173,7 +176,7 @@ export async function apiFetch<T>(caminho: string, opcoes: RequestInit = {}): Pr
 
   if (!resposta.ok) {
     const mensagem = corpo?.erro ?? `Erro ${resposta.status}`;
-    throw new ApiError(resposta.status, mensagem, corpo?.detalhes);
+    throw new ApiError(resposta.status, mensagem, corpo?.detalhes, corpo);
   }
 
   return corpo as T;
@@ -201,6 +204,15 @@ export function enviarArquivo(arquivo: File): Promise<ArquivoEnviado> {
 
 export function enviarImagemNoticia(arquivo: File): Promise<{ chave: string }> {
   return apiFetch<{ chave: string }>("/admin-noticias/imagens", {
+    method: "POST",
+    headers: { "Content-Type": "application/octet-stream" },
+    body: arquivo,
+  });
+}
+
+/** Envia a planilha .xlsx crua da selecao de turma. */
+export function enviarPlanilhaTurma<T>(etapa: "candidatos" | "reuniao", arquivo: File): Promise<T> {
+  return apiFetch<T>(`/admin-turma/${etapa}`, {
     method: "POST",
     headers: { "Content-Type": "application/octet-stream" },
     body: arquivo,
