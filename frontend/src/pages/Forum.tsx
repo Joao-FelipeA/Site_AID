@@ -9,6 +9,7 @@ import { BOTAO_CIANO, BOTAO_NEUTRO, CAMPO, ConviteEscrever, Contador, NomeAutor,
 import { api, ApiError } from "../lib/api";
 import { useAuth } from "../lib/auth";
 import { errosPorCampo } from "../lib/erros";
+import { useMetadados } from "../lib/useMetadados";
 import {
   aceitarRegras,
   atividadeRelativa,
@@ -22,6 +23,7 @@ import {
 import type { ForumListaTopicos } from "../lib/types";
 
 export function Forum() {
+  useMetadados("Fórum | Projeto AID", "Fórum do Projeto AID (Apoio à Inclusão Digital): conversas abertas para leitura.");
   return (
     <Layout publica largura="max-w-3xl">
       <CabecalhoPagina titulo="Fórum" descricao="Conversas sobre o Projeto AID. Qualquer pessoa pode ler." />

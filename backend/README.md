@@ -405,7 +405,19 @@ caracteres vira "Visitante") e pode ser trocado em `PUT /visitante/me`.
   a conta. As denuncias que o visitante fez continuam na fila (so guardam um id sem dados).
 
 No frontend, o botao usa `VITE_GOOGLE_CLIENT_ID` com o mesmo valor de `GOOGLE_CLIENT_ID`;
-as origens do site precisam estar autorizadas no cliente OAuth do Google.
+as origens do site precisam estar autorizadas no cliente OAuth do Google (passo a passo em
+[../docs/roteiro-google-oauth.md](../docs/roteiro-google-oauth.md)).
+
+- **Limites** (em memoria, por processo; os por IP dependem de `TRUST_PROXY`): leitura
+  publica 120/min e miniaturas 600/min por IP; login Google 20/hora por IP; escrita do
+  visitante 4 a cada 5 minutos e 20 por dia por conta.
+- **Retencao e moderacao**: nao ha apagamento automatico de contas nem de mensagens de
+  visitante (prazo a definir pela instituicao); a moderacao e manual, na aba Forum do
+  admin, e nada avisa sobre denuncias novas.
+- **Sitemap**: o site expoe `/sitemap.xml` repassando para `/forum/sitemap.xml` (regra no
+  `frontend/vercel.json`); os enderecos usam `FRONTEND_URL`, que precisa ser o do site
+  publicado. Como o frontend e um SPA, a indexacao depende de o buscador executar o
+  JavaScript.
 
 ## Scripts
 

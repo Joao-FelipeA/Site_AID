@@ -28,6 +28,7 @@ import {
   mensagemDoErro,
   regrasAceitas,
 } from "../lib/forum";
+import { useMetadados } from "../lib/useMetadados";
 import type { ForumMensagem, ForumTopicoDetalhe } from "../lib/types";
 
 export function ForumTopico() {
@@ -85,6 +86,12 @@ function Topico({ uuid }: { uuid: string }) {
 
   const alemDoFim = dados !== null && dados.mensagens.length === 0 && dados.totalPaginas >= 1 && pagina > dados.totalPaginas;
   const fechado = dados?.topico.status === "FECHADO";
+  // So o titulo do topico, que ja e publico: nada de autor nem de mensagens.
+  const titulo = dados?.topico.titulo;
+  useMetadados(
+    titulo ? `${titulo} | Fórum | Projeto AID` : "Tópico | Fórum | Projeto AID",
+    titulo ? `Conversa no fórum do Projeto AID: ${titulo}` : "Conversa no fórum do Projeto AID.",
+  );
 
   const depoisDeApagar = useCallback(
     (eraUnica: boolean) => {

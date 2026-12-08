@@ -244,6 +244,19 @@ Espaco de conversa entre quem participa do projeto: `/forum` (lista de topicos) 
   mostrado antes da primeira mensagem de cada pessoa) e o **prazo de guarda das
   mensagens** (ainda nao definido; hoje ficam ate serem apagadas).
 
+## Indexacao no Google
+
+- `frontend/public/robots.txt` libera `/forum`, pede para nao percorrer as paginas de
+  conta e de administracao e aponta o sitemap.
+- `https://site-aid.vercel.app/sitemap.xml` e repassado pelo `frontend/vercel.json` para
+  `https://site-aid.onrender.com/forum/sitemap.xml` (a regra precisa ficar **antes** da
+  regra geral do SPA). Os enderecos dentro dele usam `FRONTEND_URL` do backend. Se o
+  dominio do site ou da API mudar, ajuste `vercel.json`, `robots.txt` e `FRONTEND_URL`.
+- Titulo e descricao de `/forum` e de cada topico sao definidos no navegador.
+- **Ressalva:** o site e um SPA, sem renderizacao no servidor. O Google costuma executar o
+  JavaScript, mas a indexacao pode demorar ou ficar incompleta (API lenta ou fora do ar,
+  limite de leituras), e previas de links em outros servicos nao veem titulo por topico.
+
 ## Conta de visitante (Google)
 
 Quem e de fora do projeto pode entrar com o Google no forum e ganha uma conta de
@@ -252,7 +265,16 @@ Quem e de fora do projeto pode entrar com o Google no forum e ganha uma conta de
 `/privacidade` (texto **provisorio**, a confirmar pela instituicao, inclusive o prazo
 de guarda e o caso de menores). Para ligar, use o mesmo ID de cliente OAuth em
 `GOOGLE_CLIENT_ID` (backend) e `VITE_GOOGLE_CLIENT_ID` (frontend); sem eles o botao
-nao aparece.
+nao aparece. Passo a passo no Google Cloud, Render e Vercel:
+[docs/roteiro-google-oauth.md](docs/roteiro-google-oauth.md).
+
+- **Fluxo:** quem nao tem sessao le o forum; ao tentar escrever, o convite oferece o
+  botao do Google; no primeiro acesso aceita as regras e confere o apelido. A sessao vale
+  8 horas e so serve para o forum e `/minha-conta`.
+- **Limites:** 20 logins por hora por IP; 4 criacoes a cada 5 minutos e 20 por dia.
+- **Moderacao e retencao:** com o forum aberto, as denuncias precisam ser vistas com mais
+  frequencia (nada avisa sozinho). Os dados do visitante ficam ate ele apagar a conta ou
+  um admin exclui-la; o prazo de guarda e a idade minima ainda dependem da instituicao.
 
 ## Seguranca
 
@@ -303,6 +325,16 @@ nao aparece.
 9. Ordem de publicacao: faca o merge num horario tranquilo. O Vercel costuma
    terminar antes do Render; durante alguns minutos o novo formulario de Doacao
    pode receber 400 do backend antigo. Repita o envio depois.
+
+10. Forum publico: a leitura fica aberta a qualquer pessoa assim que publicar. Antes,
+    aprove a politica de privacidade e de idade e defina quem modera. A migracao
+    `20261209000000_forum_publico` e so aditiva (tabela `visitante`, colunas novas e
+    `forum_mensagem.autor_rgm` passa a aceitar nulo) e vem no mesmo `migrate deploy`.
+11. `TRUST_PROXY` tambem define os limites da leitura publica (120 por minuto por IP; 600
+    para miniaturas) e do login Google: errado, todos os leitores dividem o mesmo limite.
+12. Login de visitantes: `GOOGLE_CLIENT_ID` (Render) e `VITE_GOOGLE_CLIENT_ID` (Vercel),
+    conforme [docs/roteiro-google-oauth.md](docs/roteiro-google-oauth.md). Sem elas fica
+    desligado.
 
 ## Testes do backend
 
