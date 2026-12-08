@@ -14,7 +14,10 @@ a equipe decidir entregar.
 - O aluno encontra os materiais agrupados por módulo, quando quiser.
 
 **Fora desta etapa:** links (vídeos, sites), aviso de material novo, escolha por
-turma ou por dia, perfil de coordenador (quem publica precisa ser administrador).
+turma ou por dia.
+
+**Perfis:** coordenador e administrador têm a mesma função. Os coordenadores usam
+conta de administrador; não há perfil novo.
 
 **Seria uma falha:** o aluno ver ou baixar algo que não foi liberado, ou qualquer
 outro dado do planejamento (objetivos, roteiro, observações, etiquetas).
