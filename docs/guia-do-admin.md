@@ -19,7 +19,7 @@ Em **Usuários** dá para criar, editar, remover, arquivar e reativar contas. A
 tela filtra Ativos, Arquivados e Todos.
 
 - **Esqueceu a senha:** a pessoa usa "Esqueci minha senha" na tela de login; o
-  pedido aparece na lista de usuários e o admin clica em **Resetar Senha**. A
+  pedido aparece na lista de usuários e o admin abre **Ações** na linha da pessoa e clica em **Resetar senha**. A
   senha temporária aparece uma única vez.
 - **Tenha pelo menos dois administradores ativos.** Se o único perder o acesso,
   ninguém consegue redefinir a senha dele pelo site (a tela avisa).
