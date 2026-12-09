@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from "react";
-import { useNavigate, useSearchParams } from "react-router-dom";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { Layout } from "../components/Layout";
 import { HudContainer } from "../components/HudContainer";
 import { Banner } from "../components/Banner";
@@ -73,9 +73,11 @@ export function Login() {
     }
   }
 
+  const paraPresenca = (params.get("redirect") ?? "").startsWith("/presenca-confirmar");
+
   return (
     <Layout>
-      {(params.get("redirect") ?? "").startsWith("/presenca-confirmar") && (
+      {paraPresenca && (
         <p role="note" className="text-sm text-gray-300 text-center">
           Entre na sua conta. Depois de entrar, escaneie de novo o QR da tela da sala: o código muda a cada poucos segundos.
         </p>
@@ -84,11 +86,13 @@ export function Login() {
       <HudContainer>
         <div className="flex flex-col items-center mb-4">
           <div aria-hidden="true" className="mb-1.5 text-neon ">
-            <span aria-hidden="true" className="material-symbols-outlined text-[36px]">assignment</span>
+            <span aria-hidden="true" className="material-symbols-outlined text-[36px]">{paraPresenca ? "assignment" : "login"}</span>
           </div>
-          <h2 className="font-headline text-xl font-semibold text-white mb-1">Confirme sua presença</h2>
-          <p className="font-body text-[0.8rem] text-gray-400 max-w-[85%] leading-relaxed font-light text-center">
-            Entre com seu RGM e senha para registrar presença e acompanhar seu histórico de frequência.
+          <h1 className="font-headline text-2xl font-semibold text-white mb-1">{paraPresenca ? "Confirme sua presença" : "Entrar"}</h1>
+          <p className="font-body text-sm text-gray-400 max-w-[85%] leading-relaxed text-center">
+            {paraPresenca
+              ? "Entre com seu RGM e senha para registrar a presença."
+              : "Área dos alunos e da equipe do AID. Use seu RGM e senha."}
           </p>
         </div>
 
@@ -149,6 +153,17 @@ export function Login() {
           </div>
         </form>
 
+        <button
+          type="submit"
+          form="entrar"
+          disabled={carregando}
+          className="w-full mt-4 btn-neon-fill rounded-md py-[8px] flex justify-center items-center"
+        >
+          <span className="font-headline font-bold text-[0.95rem] text-white">
+            Entrar
+          </span>
+        </button>
+
         <details className="mt-4 w-full bg-sunken/50 border border-cyan/20 rounded-sm group overflow-hidden [&_summary::-webkit-details-marker]:hidden">
           <summary className="flex items-center gap-2 p-2.5 cursor-pointer select-none list-none relative hover:bg-cyan/5 transition-colors">
             <span aria-hidden="true" className="material-symbols-outlined text-gray-400 text-[18px] transition-transform duration-200 group-open:rotate-90">
@@ -191,19 +206,16 @@ export function Login() {
           </div>
         </details>
 
-        <button
-          type="submit"
-          form="entrar"
-          disabled={carregando}
-          className="w-full mt-4 btn-neon-fill rounded-md py-[8px] flex justify-center items-center"
-        >
-          <span className="font-headline font-bold text-[0.95rem] text-white">
-            Entrar
-          </span>
-        </button>
       </HudContainer>
 
       <Banner texto={mensagem?.texto ?? null} tipo={mensagem?.tipo} />
+
+      <p className="text-center text-sm text-gray-400">
+        Ainda não participa?{" "}
+        <Link to="/quero-participar" className="font-semibold text-neon underline">
+          Peça sua vaga
+        </Link>
+      </p>
     </Layout>
   );
 }

@@ -62,7 +62,7 @@ const MENU_SITE: Grupo = {
     ["Início", "home", "/"],
     ["Fórum", "forum", "/forum"],
     ["Registrar doação", "recycling", "/doacao"],
-    ["Quem nós somos", "diversity_3", "/quem-somos"],
+    ["Quem somos", "diversity_3", "/quem-somos"],
     ["Fale conosco", "chat", "/fale-conosco"],
   ],
 };

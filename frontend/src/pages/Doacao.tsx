@@ -8,6 +8,8 @@ import { acentuar, errosPorCampo, type ErrosPorCampo } from "../lib/erros";
 
 const CAMPO = "w-full rounded-[10px] border border-cyan/30 bg-black/35 px-3.5 py-2.5 text-ice placeholder:text-gray-600 focus:border-cyan focus:outline-none";
 
+const ACEITOS = ["Computadores", "Notebooks", "Monitores", "Teclados", "Mouses", "Peças e outros eletrônicos"];
+
 export function Doacao() {
   const [nome, setNome] = useState("");
   const [telefone, setTelefone] = useState("");
@@ -44,7 +46,7 @@ export function Doacao() {
         ...(email.trim() ? { email: email.trim() } : {}),
         materiais: materiaisPreenchidos,
       });
-      setMensagem({ texto: "Doação registrada com sucesso! Obrigado.", tipo: "sucesso" });
+      setMensagem({ texto: "Doação registrada. A equipe vai usar seu telefone para combinar a entrega. Obrigado!", tipo: "sucesso" });
       setNome("");
       setTelefone("");
       setEmail("");
@@ -64,19 +66,40 @@ export function Doacao() {
   }
 
   return (
-    <Layout publica largura="max-w-3xl">
+    <Layout publica largura="max-w-5xl">
       <CabecalhoPagina
-        titulo="Registrar doação"
+        titulo="Doar um equipamento"
         descricao={
           <>
-            Aceitamos computadores, notebooks, monitores, teclados, mouses e outros eletrônicos em{" "}
-            <strong className="text-ice">qualquer estado de conservação</strong>.
+            Aceitamos eletrônicos em <strong className="text-ice">qualquer estado de conservação</strong>, funcionando
+            ou não.
           </>
         }
       />
+
+      <div className="grid grid-cols-1 items-start gap-6 mb-10 lg:grid-cols-[1fr_1.6fr]">
+      <aside className="flex flex-col gap-5">
+        <section aria-labelledby="titulo-aceitamos">
+          <h2 id="titulo-aceitamos" className="mb-2 font-sub text-lg text-ice">O que aceitamos</h2>
+          <ul className="flex flex-wrap gap-2 text-sm text-gray-300">
+            {ACEITOS.map((item) => (
+              <li key={item} className="rounded-full border border-cyan/30 px-3 py-1">{item}</li>
+            ))}
+          </ul>
+        </section>
+        <section aria-labelledby="titulo-depois">
+          <h2 id="titulo-depois" className="mb-2 font-sub text-lg text-ice">Depois de registrar</h2>
+          <p className="text-sm leading-relaxed text-gray-400">
+            A equipe usa o seu telefone para combinar a entrega. O atendimento é de segunda a sexta, das 14h às 18h, no
+            UNIPÊ.
+          </p>
+        </section>
+      </aside>
+
+      <div className="flex min-w-0 flex-col gap-4">
       <Banner texto={mensagem?.texto ?? null} tipo={mensagem?.tipo} />
 
-      <form onSubmit={registrar} className="cartao p-6 flex flex-col gap-5 mb-10">
+      <form onSubmit={registrar} className="cartao p-5 md:p-6 flex flex-col gap-5">
         <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
           <label className="flex flex-col gap-1.5">
             <span className="text-sm font-semibold text-gray-300">Nome completo *</span>
@@ -129,6 +152,8 @@ export function Doacao() {
           <span>{carregando ? "Registrando…" : "Registrar doação"}</span>
         </button>
       </form>
+      </div>
+      </div>
     </Layout>
   );
 }

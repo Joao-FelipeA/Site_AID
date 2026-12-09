@@ -149,25 +149,13 @@ export function QueroParticipar() {
 
       {situacao === "aberta" && (
         <>
-          <section className="cartao p-5 text-sm leading-relaxed text-gray-300" aria-labelledby="uso-dados">
-            <h2 id="uso-dados" className="font-sub text-base text-ice mb-1">
-              O que fazemos com seus dados
-            </h2>
-            <p>
-              Usamos as informações deste formulário só para analisar o seu pedido, criar o seu acesso ao site e
-              entrar em contato com você, inclusive por WhatsApp. Elas são vistas apenas pelos administradores do
-              projeto e não são divulgadas. Pedidos já respondidos são apagados depois de 90 dias; pedidos ainda sem
-              resposta ficam guardados até serem respondidos. Os dados da conta criada ficam enquanto você
-              participar do projeto.
-            </p>
-          </section>
-
           {falhaStatus && (
             <Banner texto="Não foi possível conferir se as inscrições estão abertas, mas você pode tentar enviar." />
           )}
           <Banner texto={erroGeral} />
 
           <form onSubmit={enviar} className="cartao p-5 md:p-6 flex flex-col gap-5 mb-10">
+            <h2 className="font-sub text-lg text-ice">Seus dados</h2>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
               <Campo id="nome" rotulo="Nome completo *" erro={erroDe("nome")}>
                 <input id="nome" type="text" required maxLength={120} autoComplete="name" value={nome}
@@ -193,6 +181,10 @@ export function QueroParticipar() {
                 <input id="periodo" type="text" maxLength={30} value={periodo}
                   onChange={(e) => setPeriodo(e.target.value)} className={CAMPO} {...ligar("periodo")} />
               </Campo>
+            </div>
+
+            <h2 className="border-t border-cyan/15 pt-4 font-sub text-lg text-ice">Dias de aula</h2>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
               <Campo id="diaPedido1" rotulo="1ª opção de dia da aula *" erro={erroDe("diaPedido1")}>
                 <SelectDiaSemana id="diaPedido1" required value={dia1} onChange={setDia1}
                   placeholder="Escolha um dia" className={SELECT} />
@@ -228,6 +220,19 @@ export function QueroParticipar() {
                   onChange={(e) => setSite(e.target.value)} />
               </label>
             </div>
+
+            <section className="border-t border-cyan/15 pt-4 text-sm leading-relaxed text-gray-400" aria-labelledby="uso-dados">
+              <h2 id="uso-dados" className="font-sub text-base text-ice mb-1">
+                O que fazemos com seus dados
+              </h2>
+              <p>
+                Usamos as informações deste formulário só para analisar o seu pedido, criar o seu acesso ao site e
+                entrar em contato com você, inclusive por WhatsApp. Elas são vistas apenas pelos administradores do
+                projeto e não são divulgadas. Pedidos já respondidos são apagados depois de 90 dias; pedidos ainda sem
+                resposta ficam guardados até serem respondidos. Os dados da conta criada ficam enquanto você
+                participar do projeto.
+              </p>
+            </section>
 
             <p className="text-sm text-gray-400">
               Pedir a vaga não garante a aprovação: o dia final depende das vagas disponíveis.
