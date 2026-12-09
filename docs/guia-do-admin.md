@@ -147,7 +147,7 @@ precisa de uma conta de serviço do Google. Detalhes no
 2. O QR muda a cada 20 segundos, e cada código vale de 20 a 40 segundos. Um link
    repassado a quem está fora já chega vencido.
 3. O aluno escaneia, entra se precisar, e a presença é confirmada sozinha.
-4. Encerre pelo telão ou por **Encerrar chamada**. Finalizar a aula também
+4. Encerre pelo telão ou por **Ações → Encerrar chamada**. Finalizar a aula também
    encerra, calcula quem veio e quem faltou e soma a frequência.
 
 **Limite conhecido:** quem está na sala pode mandar uma foto da tela a um colega

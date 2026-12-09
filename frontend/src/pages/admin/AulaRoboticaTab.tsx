@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState, type FormEvent } from "react";
+import { MenuAcoes } from "../../components/MenuAcoes";
 import { Modal } from "../../components/Modal";
 import { SelectHorarioRobotica } from "../../components/SelectHorarioRobotica";
 import { abrirChamada, api, ApiError, fecharChamada } from "../../lib/api";
@@ -110,10 +111,10 @@ export function AulaRoboticaTab({ usuarios, mostrarMensagem }: Props) {
           <thead className="bg-black/25 text-purple-300 text-xs ">
             <tr>
               <th className="px-4 py-3">Data</th>
-              <th className="px-4 py-3">Horário</th>
-              <th className="px-4 py-3">Matriculados</th>
-              <th className="px-4 py-3">Presenças</th>
-              <th className="px-4 py-3">Status</th>
+              <th className="px-4 py-3 hidden xl:table-cell">Horário</th>
+              <th className="px-4 py-3 hidden xl:table-cell">Matriculados</th>
+              <th className="px-4 py-3 hidden xl:table-cell">Presenças</th>
+              <th className="px-4 py-3 hidden xl:table-cell">Status</th>
               <th className="px-4 py-3 text-right">Ações</th>
             </tr>
           </thead>
@@ -127,11 +128,15 @@ export function AulaRoboticaTab({ usuarios, mostrarMensagem }: Props) {
             ) : (
               aulas.map((aula) => (
                 <tr key={aula.uuid} className="hover:bg-cyan/25 transition-colors">
-                  <td className="px-4 py-3 font-mono font-bold">{formatarData(aula.dataAula)}</td>
-                  <td className="px-4 py-2">{labelHorarioRobotica(aula.horario)}</td>
-                  <td className="px-4 py-2">{aula.qtdAluno}</td>
-                  <td className="px-4 py-2">{aula.qtdPresenca}</td>
-                  <td className="px-4 py-2">
+                  <td className="px-4 py-3 font-mono font-bold">{formatarData(aula.dataAula)}
+                    <div className="mt-1 text-xs font-sans font-normal text-gray-400 xl:hidden">
+                      {labelHorarioRobotica(aula.horario) + " · " + aula.qtdAluno + " matriculados · " + aula.qtdPresenca + " presenças · " + (aula.finalizada ? "Finalizada" : aula.chamadaAberta ? "Chamada aberta" : "Chamada fechada")}
+                    </div>
+                  </td>
+                  <td className="px-4 py-2 hidden xl:table-cell">{labelHorarioRobotica(aula.horario)}</td>
+                  <td className="px-4 py-2 hidden xl:table-cell">{aula.qtdAluno}</td>
+                  <td className="px-4 py-2 hidden xl:table-cell">{aula.qtdPresenca}</td>
+                  <td className="px-4 py-2 hidden xl:table-cell">
                     {aula.finalizada ? (
                       <span className="text-xs px-2 py-0.5 rounded-full bg-gray-500/20 text-gray-400 border border-gray-500/50">
                         Finalizada
@@ -142,57 +147,41 @@ export function AulaRoboticaTab({ usuarios, mostrarMensagem }: Props) {
                       </span>
                     ) : (
                       <span className="text-xs px-2 py-0.5 rounded-full bg-green-500/20 text-green-400 border border-green-500/50">
-                        Aberta
+                        Chamada fechada
                       </span>
                     )}
                   </td>
-                  <td className="px-4 py-2 text-right whitespace-nowrap">
+                  <td className="px-4 py-2">
+                    <div className="flex flex-wrap justify-end gap-1.5">
                     {!aula.finalizada && !aula.chamadaAberta && (
-                      <button
-                        onClick={() => abrirChamadaDe(aula)}
-                        className="bg-cyan/20 text-cyan text-xs px-2 py-1.5 border border-cyan hover:bg-cyan hover:text-black transition-colors rounded"
-                      >
+                      <button onClick={() => abrirChamadaDe(aula)} className="bg-cyan/20 text-cyan text-xs px-3 py-1.5 border border-cyan hover:bg-cyan hover:text-black transition-colors rounded">
                         Abrir chamada
                       </button>
                     )}
                     {!aula.finalizada && aula.chamadaAberta && (
-                      <>
-                        <a
-                          href={`/chamada/robotica/${aula.uuid}`}
-                          target="_blank"
-                          rel="noreferrer"
-                          className="inline-block bg-cyan/20 text-cyan text-xs px-2 py-1.5 border border-cyan hover:bg-cyan hover:text-black transition-colors rounded"
-                        >
-                          Abrir telão
-                        </a>{" "}
-                        <button
-                          onClick={() => encerrarChamadaDe(aula)}
-                          className="bg-yellow-500/10 text-yellow-300 text-xs px-2 py-1.5 border border-yellow-500/60 hover:bg-yellow-400 hover:text-black transition-colors rounded"
-                        >
-                          Encerrar chamada
-                        </button>
-                      </>
-                    )}{" "}
-                    <button
-                      onClick={() => setModal({ tipo: "presencas", aula })}
-                      className="bg-cyan/10 text-ice text-xs px-2 py-1.5 border border-cyan/40 hover:bg-cyan hover:text-black transition-colors rounded"
-                    >
-                      Presenças
-                    </button>{" "}
-                    {!aula.finalizada && (
-                      <button
-                        onClick={() => finalizarAula(aula)}
-                        className="bg-neon/10 text-neon text-xs px-2 py-1.5 border border-neon/60 hover:bg-neon hover:text-black transition-colors rounded"
+                      <a
+                        href={`/chamada/robotica/${aula.uuid}`}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="inline-block bg-cyan/20 text-cyan text-xs px-3 py-1.5 border border-cyan hover:bg-cyan hover:text-black transition-colors rounded"
                       >
-                        Finalizar
-                      </button>
-                    )}{" "}
-                    <button
-                      onClick={() => removerAula(aula)}
-                      className="bg-red-900/30 text-red-400 text-xs px-2 py-1.5 border border-red-700 hover:bg-red-700 hover:text-white transition-colors rounded"
-                    >
-                      Remover
+                        Abrir telão
+                      </a>
+                    )}
+                    <button onClick={() => setModal({ tipo: "presencas", aula })} className="bg-cyan/10 text-ice text-xs px-3 py-1.5 border border-cyan/40 hover:bg-cyan hover:text-black transition-colors rounded">
+                      Presenças
                     </button>
+                    <MenuAcoes
+                      nome={formatarData(aula.dataAula)}
+                      itens={[
+                        ...(!aula.finalizada && aula.chamadaAberta
+                          ? [{ rotulo: "Encerrar chamada", ao: () => encerrarChamadaDe(aula), aviso: true }]
+                          : []),
+                        ...(!aula.finalizada ? [{ rotulo: "Finalizar aula", ao: () => finalizarAula(aula) }] : []),
+                        { rotulo: "Remover aula", ao: () => removerAula(aula), perigo: true },
+                      ]}
+                    />
+                    </div>
                   </td>
                 </tr>
               ))
