@@ -3,7 +3,8 @@ import { useAuth } from "../../lib/auth";
 import { esquecerFotoDoAutor, fotoDeUsuarioEmCache } from "../../lib/fotos";
 import { SeloFaltas, ordem } from "../../components/AvisoFaltas";
 import type { NivelFaltas } from "../../lib/types";
-import { Icone } from "../../components/Icone";
+import { CampoBusca } from "../../components/CampoBusca";
+import { combinaBusca } from "../../lib/busca";
 import { MenuAcoes } from "../../components/MenuAcoes";
 import { Modal } from "../../components/Modal";
 import { SelectDiaSemana } from "../../components/SelectDiaSemana";
@@ -122,8 +123,6 @@ function RemoverFotoModal({ usuario, onFechar, onRemovida }: { usuario: Usuario;
   );
 }
 
-const semAcento = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
-
 export function UsuariosTab({ usuarios, recarregar, mostrarMensagem }: Props) {
   const { usuario: eu, atualizarUsuario } = useAuth();
   const [modal, setModal] = useState<EstadoModal>({ tipo: "fechado" });
@@ -144,13 +143,8 @@ export function UsuariosTab({ usuarios, recarregar, mostrarMensagem }: Props) {
 
   const usuariosOrdenados = useMemo(() => {
     // "ok" = sem filtro; os outros mostram quem esta naquela situacao ou pior.
-    // A busca exige que todas as palavras digitadas apareçam (nome, RGM, contato, curso), sem acento nem maiúsculas.
-    const termos = semAcento(busca).split(" ").filter(Boolean);
     const copia = usuarios.filter((u) => {
-      if (termos.length > 0) {
-        const texto = semAcento([u.nome, u.rgm, u.email, u.telefone, u.curso, u.periodo].filter(Boolean).join(" "));
-        if (!termos.every((t) => texto.includes(t))) return false;
-      }
+      if (!combinaBusca(busca, u.nome, u.rgm, u.email, u.telefone, u.curso, u.periodo)) return false;
       if (filtroSituacao === "ativos" && u.arquivado) return false;
       if (filtroSituacao === "arquivados" && !u.arquivado) return false;
       if (filtroFaltas === "ok") return true;
@@ -279,21 +273,14 @@ export function UsuariosTab({ usuarios, recarregar, mostrarMensagem }: Props) {
         </div>
       </div>
 
-      <div className="relative mb-3">
-        <Icone nome="search" className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[20px] text-gray-400" />
-        <input
-          type="search"
-          value={busca}
-          onChange={(e) => setBusca(e.target.value)}
+      <div className="mb-3">
+        <CampoBusca
+          valor={busca}
+          onChange={setBusca}
           placeholder="Buscar por nome, RGM, e-mail ou telefone"
-          aria-label="Buscar usuário"
-          className="w-full rounded-[9px] border border-cyan/30 bg-black/35 py-2.5 pl-10 pr-24 text-sm text-ice placeholder:text-gray-500 focus:border-cyan focus:outline-none"
+          rotulo="Buscar usuário"
+          resultados={usuariosOrdenados.length}
         />
-        {busca && (
-          <span className="absolute right-3 top-1/2 -translate-y-1/2 text-xs text-gray-400" aria-live="polite">
-            {usuariosOrdenados.length} {usuariosOrdenados.length === 1 ? "resultado" : "resultados"}
-          </span>
-        )}
       </div>
 
       <div className="overflow-x-auto cartao">

@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
+import { CampoBusca } from "../../components/CampoBusca";
+import { combinaBusca } from "../../lib/busca";
 import { Link } from "react-router-dom";
 import { Banner } from "../../components/Banner";
 import { Modal } from "../../components/Modal";
@@ -24,6 +26,9 @@ export function ForumTab({ mostrarMensagem }: { mostrarMensagem: MostrarMensagem
   const [denuncias, setDenuncias] = useState<ForumDenuncia[] | null>(null);
   const [topicos, setTopicos] = useState<ForumTopicoResumo[] | null>(null);
   const [paginaTopicos, setPaginaTopicos] = useState(1);
+  const [buscaTopicos, setBuscaTopicos] = useState("");
+  const [buscaTopicosAplicada, setBuscaTopicosAplicada] = useState("");
+  const [buscaVisitantes, setBuscaVisitantes] = useState("");
   const [totalPaginas, setTotalPaginas] = useState(1);
   const [bloqueios, setBloqueios] = useState<ForumBloqueio[] | null>(null);
   const [visitantes, setVisitantes] = useState<ForumVisitante[] | null>(null);
@@ -81,11 +86,11 @@ export function ForumTab({ mostrarMensagem }: { mostrarMensagem: MostrarMensagem
     }
   }, []);
 
-  const carregarTopicos = useCallback(async (pagina: number) => {
+  const carregarTopicos = useCallback(async (pagina: number, busca: string) => {
     const id = ++pedidoTopicos.current;
     setCarregandoTopicos(true);
     try {
-      const t = await api.get<ForumListaTopicos>(`/forum/topicos?pagina=${pagina}`);
+      const t = await api.get<ForumListaTopicos>(`/forum/topicos?pagina=${pagina}${busca ? `&busca=${encodeURIComponent(busca)}` : ""}`);
       if (id !== pedidoTopicos.current) return;
       setTopicos(t.itens);
       setTotalPaginas(t.totalPaginas);
@@ -107,8 +112,20 @@ export function ForumTab({ mostrarMensagem }: { mostrarMensagem: MostrarMensagem
   }, [carregarDenuncias, carregarBloqueios, carregarVisitantes]);
 
   useEffect(() => {
-    void carregarTopicos(paginaTopicos);
-  }, [carregarTopicos, paginaTopicos]);
+    void carregarTopicos(paginaTopicos, buscaTopicosAplicada);
+  }, [carregarTopicos, paginaTopicos, buscaTopicosAplicada]);
+
+  // A busca de tópicos é feita no servidor (a lista é paginada); espera a pessoa parar de digitar.
+  useEffect(() => {
+    const espera = setTimeout(() => {
+      setBuscaTopicosAplicada((atual) => {
+        const nova = buscaTopicos.trim();
+        if (nova !== atual) setPaginaTopicos(1);
+        return nova;
+      });
+    }, 350);
+    return () => clearTimeout(espera);
+  }, [buscaTopicos]);
 
   function pedir(c: Confirmacao) {
     setErroModal(null);
@@ -123,7 +140,7 @@ export function ForumTab({ mostrarMensagem }: { mostrarMensagem: MostrarMensagem
       await acao();
       setConfirmacao(null);
       mostrarMensagem(sucesso, "sucesso");
-      await Promise.all([carregarDenuncias(), carregarTopicos(paginaTopicos), carregarBloqueios(), carregarVisitantes()]);
+      await Promise.all([carregarDenuncias(), carregarTopicos(paginaTopicos, buscaTopicosAplicada), carregarBloqueios(), carregarVisitantes()]);
     } catch (e) {
       setErroModal(mensagemDoErro(e, "Não foi possível concluir a ação."));
     } finally {
@@ -187,7 +204,7 @@ export function ForumTab({ mostrarMensagem }: { mostrarMensagem: MostrarMensagem
     try {
       await api.post(`/forum/admin/topicos/${encodeURIComponent(t.uuid)}/abrir`);
       mostrarMensagem("Tópico aberto.", "sucesso");
-      await carregarTopicos(paginaTopicos);
+      await carregarTopicos(paginaTopicos, buscaTopicosAplicada);
     } catch (e) {
       mostrarMensagem(mensagemDoErro(e, "Não foi possível abrir o tópico."));
     } finally {
@@ -202,7 +219,7 @@ export function ForumTab({ mostrarMensagem }: { mostrarMensagem: MostrarMensagem
     try {
       await acao();
       mostrarMensagem(sucesso, "sucesso");
-      await carregarTopicos(paginaTopicos);
+      await carregarTopicos(paginaTopicos, buscaTopicosAplicada);
     } catch (e) {
       mostrarMensagem(mensagemDoErro(e, "Não foi possível concluir a ação."));
     } finally {
@@ -233,6 +250,8 @@ export function ForumTab({ mostrarMensagem }: { mostrarMensagem: MostrarMensagem
       setBloqueando(false);
     }
   }
+
+  const visitantesVisiveis = visitantes?.filter((v) => combinaBusca(buscaVisitantes, v.nome, v.email));
 
   const titulos: Record<string, string> = {
     ocultar: "Ocultar mensagem",
@@ -302,7 +321,10 @@ export function ForumTab({ mostrarMensagem }: { mostrarMensagem: MostrarMensagem
         </h2>
         <Banner texto={erroTopicos} />
         {topicos === null && !erroTopicos && <p className="text-gray-400" role="status">Carregando...</p>}
-        {topicos?.length === 0 && <p className="cartao p-4 text-gray-400">Nenhum tópico ainda.</p>}
+        <CampoBusca valor={buscaTopicos} onChange={setBuscaTopicos} placeholder="Buscar tópico pelo título" rotulo="Buscar tópico" />
+        {topicos?.length === 0 && (
+          <p className="cartao p-4 text-gray-400">{buscaTopicosAplicada ? "Nenhum tópico encontrado." : "Nenhum tópico ainda."}</p>
+        )}
         <ul className="flex flex-col gap-3">
           {topicos?.map((t) => (
             <li key={t.uuid} className="cartao p-4 flex flex-col gap-2 min-w-0">
@@ -408,9 +430,21 @@ export function ForumTab({ mostrarMensagem }: { mostrarMensagem: MostrarMensagem
         </p>
         <Banner texto={erroVisitantes} />
         {visitantes === null && !erroVisitantes && <p className="text-gray-400" role="status">Carregando...</p>}
+        {visitantes && visitantes.length > 0 && (
+          <CampoBusca
+            valor={buscaVisitantes}
+            onChange={setBuscaVisitantes}
+            placeholder="Buscar visitante por nome ou e-mail"
+            rotulo="Buscar visitante"
+            resultados={visitantesVisiveis?.length}
+          />
+        )}
         {visitantes?.length === 0 && <p className="cartao p-4 text-gray-400">Nenhum visitante ainda.</p>}
+        {visitantes && visitantes.length > 0 && visitantesVisiveis?.length === 0 && (
+          <p className="cartao p-4 text-gray-400">Ninguém encontrado. Confira a escrita ou limpe a busca.</p>
+        )}
         <ul className="flex flex-col gap-2">
-          {visitantes?.map((v) => (
+          {visitantesVisiveis?.map((v) => (
             <li key={v.uuid} className="cartao p-3 flex flex-col gap-2 min-w-0">
               <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
                 <span className="text-ice break-words min-w-0">{v.nome}</span>
