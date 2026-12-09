@@ -22,6 +22,7 @@ import {
   aceitarRegras,
   AVISO_ARQUIVADA,
   AVISO_SENHA_PADRAO,
+  CATEGORIAS,
   dataHora,
   LIMITE_TEXTO,
   mensagemDeLeitura,
@@ -119,7 +120,11 @@ function Topico({ uuid }: { uuid: string }) {
             Voltar para o fórum
           </Link>
         }
-        descricao={fechado ? "Tópico fechado: não aceita novas respostas." : undefined}
+        descricao={
+          dados
+            ? `${CATEGORIAS[dados.topico.categoria]}${fechado ? ". Tópico fechado: não aceita novas respostas." : ""}`
+            : undefined
+        }
       />
       <Banner texto={erro} />
       <Banner texto={aviso} tipo="sucesso" />

@@ -3,7 +3,7 @@ import { StatusTopico, TipoAutor } from "@prisma/client";
 import { AppError } from "../../lib/appError";
 import * as svc from "./forum.service";
 import type { Quem } from "./autor";
-import { bloqueioSchema, editarMensagemSchema, novaMensagemSchema, novoTopicoSchema, paginaDe } from "./forum.schema";
+import { bloqueioSchema, buscaDe, categoriaDe, categoriaSchema, editarMensagemSchema, novaMensagemSchema, novoTopicoSchema, paginaDe } from "./forum.schema";
 
 function topicoUuidDe(req: Request): string {
   const uuid = String(req.params.uuid);
@@ -39,7 +39,8 @@ function cabecalhosDeLeitura(req: Request, res: Response): void {
 
 // Cabecalhos de cache so depois de o servico responder: 404 ou 500 nunca saem como publicos.
 export async function listar(req: Request, res: Response) {
-  const corpo = await svc.listarTopicos(paginaDe(req.query.pagina), leitorDe(req));
+  const filtro = { categoria: categoriaDe(req.query.categoria), busca: buscaDe(req.query.busca) };
+  const corpo = await svc.listarTopicos(paginaDe(req.query.pagina), leitorDe(req), filtro);
   cabecalhosDeLeitura(req, res);
   res.json(corpo);
 }
@@ -63,7 +64,7 @@ export async function criarTopico(req: Request, res: Response) {
   const dados = novoTopicoSchema.parse(req.body);
   // Sem await entre verificar e consumir: requisicoes em paralelo nao furam o limite.
   svc.consumirCriacao(autor);
-  res.status(201).json({ uuid: await svc.criarTopico(autor, dados.titulo, dados.texto) });
+  res.status(201).json({ uuid: await svc.criarTopico(autor, dados.titulo, dados.texto, dados.categoria) });
 }
 
 export async function responder(req: Request, res: Response) {
@@ -137,6 +138,22 @@ export async function fecharTopico(req: Request, res: Response) {
 
 export async function abrirTopico(req: Request, res: Response) {
   await svc.definirStatusTopico(topicoUuidDe(req), StatusTopico.ABERTO);
+  res.status(204).send();
+}
+
+export async function fixarTopico(req: Request, res: Response) {
+  await svc.organizarTopico(topicoUuidDe(req), { fixado: true });
+  res.status(204).send();
+}
+
+export async function desafixarTopico(req: Request, res: Response) {
+  await svc.organizarTopico(topicoUuidDe(req), { fixado: false });
+  res.status(204).send();
+}
+
+export async function moverTopico(req: Request, res: Response) {
+  const { categoria } = categoriaSchema.parse(req.body);
+  await svc.organizarTopico(topicoUuidDe(req), { categoria });
   res.status(204).send();
 }
 

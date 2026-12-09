@@ -1,3 +1,4 @@
+import { CategoriaForum } from "@prisma/client";
 import { z } from "zod";
 
 /** O PostgreSQL nao guarda o caractere nulo em texto: sem isso o erro virava 500. */
@@ -17,7 +18,27 @@ export const LIMITE_MENSAGEM = 5000;
 export const novoTopicoSchema = z.object({
   titulo: texto(LIMITE_TITULO, "Titulo"),
   texto: texto(LIMITE_MENSAGEM, "Mensagem"),
+  categoria: z.nativeEnum(CategoriaForum, { errorMap: () => ({ message: "Categoria invalida." }) }).default(CategoriaForum.GERAL),
 });
+
+export const categoriaSchema = z.object({
+  categoria: z.nativeEnum(CategoriaForum, { errorMap: () => ({ message: "Categoria invalida." }) }),
+});
+
+/** Filtro da lista: categoria desconhecida e ignorada. */
+export function categoriaDe(valor: unknown): CategoriaForum | undefined {
+  return Object.values(CategoriaForum).find((c) => c === valor);
+}
+
+export const MINIMO_BUSCA = 2;
+export const LIMITE_BUSCA = 80;
+
+/** Termo curto demais nao filtra nada; longo demais e cortado. */
+export function buscaDe(valor: unknown): string | undefined {
+  if (typeof valor !== "string" || !semNulo(valor)) return undefined;
+  const termo = valor.trim().slice(0, LIMITE_BUSCA);
+  return termo.length >= MINIMO_BUSCA ? termo : undefined;
+}
 
 export const novaMensagemSchema = z.object({
   texto: texto(LIMITE_MENSAGEM, "Mensagem"),

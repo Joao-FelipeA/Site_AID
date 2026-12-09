@@ -1,4 +1,4 @@
-import { EstadoMensagem, Prisma, StatusTopico, TipoAutor } from "@prisma/client";
+import { CategoriaForum, EstadoMensagem, Prisma, StatusTopico, TipoAutor } from "@prisma/client";
 import { prisma } from "../../lib/prisma";
 import { AppError } from "../../lib/appError";
 import { criarLimitador } from "../../lib/limitador";
@@ -141,14 +141,36 @@ function totalPaginas(total: number, porPagina: number): number {
   return Math.max(1, Math.ceil(total / porPagina));
 }
 
-export async function listarTopicos(pagina: number, leitor: Leitor) {
+export interface FiltroDeTopicos {
+  categoria?: CategoriaForum;
+  busca?: string;
+}
+
+/** O Prisma repassa % e _ ao ILIKE como curinga: com a barra na frente viram texto comum. */
+const BARRA = String.fromCharCode(92);
+const semCuringa = (termo: string) =>
+  Array.from(termo, (c) => (c === "%" || c === "_" || c === BARRA ? BARRA + c : c)).join("");
+
+function ondeFiltrar({ categoria, busca }: FiltroDeTopicos): Prisma.ForumTopicoWhereInput {
+  const onde: Prisma.ForumTopicoWhereInput = categoria ? { categoria } : {};
+  if (busca) {
+    const contem = { contains: semCuringa(busca), mode: "insensitive" as const };
+    // So mensagens visiveis: o que a moderacao escondeu nao pode ser achado pela busca.
+    onde.OR = [{ titulo: contem }, { mensagens: { some: { estado: EstadoMensagem.VISIVEL, texto: contem } } }];
+  }
+  return onde;
+}
+
+export async function listarTopicos(pagina: number, leitor: Leitor, filtro: FiltroDeTopicos = {}) {
+  const where = ondeFiltrar(filtro);
   const [topicos, total] = await Promise.all([
     prisma.forumTopico.findMany({
-      orderBy: [{ dtaUltimaAtividade: "desc" }, { uuid: "asc" }],
+      where,
+      orderBy: [{ fixado: "desc" }, { dtaUltimaAtividade: "desc" }, { uuid: "asc" }],
       skip: (pagina - 1) * TOPICOS_POR_PAGINA,
       take: TOPICOS_POR_PAGINA,
     }),
-    prisma.forumTopico.count(),
+    prisma.forumTopico.count({ where }),
   ]);
   const uuids = topicos.map((t) => t.uuid);
   // Duas consultas para a pagina inteira (sem N+1): respostas agrupadas e mensagens iniciais.
@@ -176,6 +198,8 @@ export async function listarTopicos(pagina: number, leitor: Leitor) {
         uuid: t.uuid,
         titulo: t.titulo,
         status: t.status,
+        categoria: t.categoria,
+        fixado: t.fixado,
         autor: { nome: m?.autorNome ?? "", admin: m?.autorAdmin ?? false, tipo: m?.autorTipo ?? TipoAutor.ALUNO },
         autorUuid: m ? idDaFoto(m) : null,
         respostas: contagem.get(t.uuid) ?? 0,
@@ -202,7 +226,14 @@ export async function obterTopico(uuid: string, pagina: number, leitor: Leitor) 
   ]);
   const idDaFoto = await idsDeFoto(mensagens, leitor);
   return {
-    topico: { uuid: topico.uuid, titulo: topico.titulo, status: topico.status, dtaCriacao: topico.dtaCriacao },
+    topico: {
+      uuid: topico.uuid,
+      titulo: topico.titulo,
+      status: topico.status,
+      categoria: topico.categoria,
+      fixado: topico.fixado,
+      dtaCriacao: topico.dtaCriacao,
+    },
     // Montado campo a campo: autor_rgm e outras colunas nunca saem daqui.
     mensagens: mensagens.map((m) => {
       const item: {
@@ -268,12 +299,18 @@ async function travarVisitante(tx: Prisma.TransactionClient, autor: Autor): Prom
   if (linhas.length === 0) throw new AppError(401, "Token de autenticacao invalido ou expirado.");
 }
 
-export async function criarTopico(autor: Autor, titulo: string, texto: string): Promise<string> {
+export async function criarTopico(
+  autor: Autor,
+  titulo: string,
+  texto: string,
+  categoria: CategoriaForum = CategoriaForum.GERAL,
+): Promise<string> {
   return prisma.$transaction(async (tx) => {
     await travarVisitante(tx, autor);
     const topico = await tx.forumTopico.create({
       data: {
         titulo,
+        categoria,
         mensagens: { create: { ...dadosDoAutor(autor), texto, ehPrimeira: true } },
       },
       select: { uuid: true },
@@ -525,6 +562,12 @@ export async function restaurarMensagem(uuid: string): Promise<void> {
 /** Fechar/abrir e idempotente; 404 so se o topico nao existe. */
 export async function definirStatusTopico(uuid: string, status: StatusTopico): Promise<void> {
   const { count } = await prisma.forumTopico.updateMany({ where: { uuid }, data: { status } });
+  if (count === 0) throw new AppError(404, "Topico nao encontrado.");
+}
+
+/** Fixar/desafixar e mover de categoria nao mexem na ultima atividade. */
+export async function organizarTopico(uuid: string, dados: { fixado?: boolean; categoria?: CategoriaForum }): Promise<void> {
+  const { count } = await prisma.forumTopico.updateMany({ where: { uuid }, data: dados });
   if (count === 0) throw new AppError(404, "Topico nao encontrado.");
 }
 

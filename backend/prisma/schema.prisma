@@ -473,10 +473,20 @@ enum EstadoMensagem {
   REMOVIDA
 }
 
+enum CategoriaForum {
+  HARDWARE
+  PROGRAMAS
+  ROBOTICA
+  AVISOS
+  GERAL
+}
+
 model ForumTopico {
   uuid               String       @id @default(uuid())
   titulo             String
   status             StatusTopico @default(ABERTO)
+  categoria          CategoriaForum @default(GERAL)
+  fixado             Boolean      @default(false)
   dtaCriacao         DateTime     @default(now()) @map("dta_criacao")
   dtaUltimaAtividade DateTime     @default(now()) @map("dta_ultima_atividade")
 

@@ -378,7 +378,11 @@ export interface ForumVisitante {
   mensagens: number;
 }
 
+export type CategoriaForum = "HARDWARE" | "PROGRAMAS" | "ROBOTICA" | "AVISOS" | "GERAL";
+
 export interface ForumTopicoResumo {
+  categoria: CategoriaForum;
+  fixado: boolean;
   uuid: string;
   titulo: string;
   status: "ABERTO" | "FECHADO";
@@ -410,7 +414,14 @@ export interface ForumMensagem {
 }
 
 export interface ForumTopicoDetalhe {
-  topico: { uuid: string; titulo: string; status: "ABERTO" | "FECHADO"; dtaCriacao: string };
+  topico: {
+    uuid: string;
+    titulo: string;
+    status: "ABERTO" | "FECHADO";
+    categoria: CategoriaForum;
+    fixado: boolean;
+    dtaCriacao: string;
+  };
   mensagens: ForumMensagem[];
   pagina: number;
   totalPaginas: number;
