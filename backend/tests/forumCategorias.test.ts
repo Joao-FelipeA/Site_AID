@@ -2,7 +2,7 @@ import { describe, it, before, beforeEach } from "node:test";
 import assert from "node:assert/strict";
 import { chamar, criarConta, usarServidor } from "./helpers";
 import { prisma } from "../src/lib/prisma";
-import { reiniciarLimitadorForum } from "../src/modules/forum/forum.service";
+import { LETRAS_COM_ACENTO, LETRAS_SEM_ACENTO, reiniciarLimitadorForum } from "../src/modules/forum/forum.service";
 
 usarServidor();
 
@@ -83,6 +83,23 @@ describe("forum: busca", () => {
     assert.deepEqual(await titulos("?busca=PLACA"), ["Placa de video queimada"]);
     assert.deepEqual(await titulos("?busca=memoria"), ["Outro assunto"]);
     assert.deepEqual(await titulos("?busca=inexistente"), []);
+  });
+
+  it("ignora acento e maiuscula, no titulo e na resposta, nos dois sentidos", async () => {
+    await novo("Aviso: aula de ROBÓTICA");
+    const uuid = await novo("Outro assunto");
+    await chamar("POST", `${T}/${uuid}/mensagens`, { token: maria.token, corpo: { texto: "A memória ficou ÚTIL" } });
+    for (const termo of ["robotica", "ROBOTICA", "robótica", "ROBÓTICA", "Robótica"]) {
+      assert.deepEqual(await titulos(`?busca=${encodeURIComponent(termo)}`), ["Aviso: aula de ROBÓTICA"], termo);
+    }
+    for (const termo of ["memoria", "MEMÓRIA", "util", "útil"]) {
+      assert.deepEqual(await titulos(`?busca=${encodeURIComponent(termo)}`), ["Outro assunto"], termo);
+    }
+    assert.deepEqual(await titulos("?busca=aviso%20aula"), []);
+  });
+
+  it("a lista de letras com acento e a de letras simples tem o mesmo tamanho", () => {
+    assert.equal(Array.from(LETRAS_COM_ACENTO).length, Array.from(LETRAS_SEM_ACENTO).length);
   });
 
   it("mensagem ocultada nao aparece na busca; % e _ sao texto comum", async () => {

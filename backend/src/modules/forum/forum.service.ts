@@ -146,23 +146,43 @@ export interface FiltroDeTopicos {
   busca?: string;
 }
 
-/** O Prisma repassa % e _ ao ILIKE como curinga: com a barra na frente viram texto comum. */
+/**
+ * A busca ignora maiusculas e acentos ("robotica" acha "Robótica"). O ILIKE do Prisma nao faz isso,
+ * entao a comparacao e feita em SQL: o texto do banco passa por translate() (que troca as letras
+ * acentuadas, maiusculas ou nao, pelas simples) e lower(); o termo recebe o mesmo tratamento aqui.
+ */
+export const LETRAS_COM_ACENTO = "áàâãäéèêëíìîïóòôõöúùûüçñÁÀÂÃÄÉÈÊËÍÌÎÏÓÒÔÕÖÚÙÛÜÇÑ";
+export const LETRAS_SEM_ACENTO = "aaaaaeeeeiiiiooooouuuucn".repeat(2);
+
+const semAcento = (termo: string) => termo.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
 const BARRA = String.fromCharCode(92);
-const semCuringa = (termo: string) =>
+/** Com a barra na frente, %, _ e a propria barra viram texto comum no LIKE. */
+const comoTexto = (termo: string) =>
   Array.from(termo, (c) => (c === "%" || c === "_" || c === BARRA ? BARRA + c : c)).join("");
 
-function ondeFiltrar({ categoria, busca }: FiltroDeTopicos): Prisma.ForumTopicoWhereInput {
+const dobrar = (coluna: Prisma.Sql) => Prisma.sql`lower(translate(${coluna}, ${LETRAS_COM_ACENTO}, ${LETRAS_SEM_ACENTO}))`;
+
+async function topicosDaBusca(busca: string): Promise<string[]> {
+  const padrao = `%${comoTexto(semAcento(busca))}%`;
+  // So mensagens visiveis: o que a moderacao escondeu nao pode ser achado pela busca.
+  const linhas = await prisma.$queryRaw<{ uuid: string }[]>(Prisma.sql`
+    SELECT t.uuid FROM forum_topico t
+    WHERE ${dobrar(Prisma.sql`t.titulo`)} LIKE ${padrao}
+       OR EXISTS (
+         SELECT 1 FROM forum_mensagem m
+         WHERE m.topico_uuid = t.uuid AND m.estado = 'VISIVEL'::"EstadoMensagem" AND ${dobrar(Prisma.sql`m.texto`)} LIKE ${padrao}
+       )`);
+  return linhas.map((l) => l.uuid);
+}
+
+async function ondeFiltrar({ categoria, busca }: FiltroDeTopicos): Promise<Prisma.ForumTopicoWhereInput> {
   const onde: Prisma.ForumTopicoWhereInput = categoria ? { categoria } : {};
-  if (busca) {
-    const contem = { contains: semCuringa(busca), mode: "insensitive" as const };
-    // So mensagens visiveis: o que a moderacao escondeu nao pode ser achado pela busca.
-    onde.OR = [{ titulo: contem }, { mensagens: { some: { estado: EstadoMensagem.VISIVEL, texto: contem } } }];
-  }
+  if (busca) onde.uuid = { in: await topicosDaBusca(busca) };
   return onde;
 }
 
 export async function listarTopicos(pagina: number, leitor: Leitor, filtro: FiltroDeTopicos = {}) {
-  const where = ondeFiltrar(filtro);
+  const where = await ondeFiltrar(filtro);
   const [topicos, total] = await Promise.all([
     prisma.forumTopico.findMany({
       where,
