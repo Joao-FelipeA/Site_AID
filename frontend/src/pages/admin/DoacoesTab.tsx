@@ -1,4 +1,6 @@
 import { useEffect, useState } from "react";
+import { CampoBusca } from "../../components/CampoBusca";
+import { combinaBusca } from "../../lib/busca";
 import { Link } from "react-router-dom";
 import { api, ApiError } from "../../lib/api";
 import { acentuar } from "../../lib/erros";
@@ -12,6 +14,10 @@ interface Props {
 
 export function DoacoesTab({ mostrarMensagem }: Props) {
   const [doacoes, setDoacoes] = useState<Doacao[]>([]);
+  const [busca, setBusca] = useState("");
+  const visiveis = doacoes.filter((d) =>
+    combinaBusca(busca, d.nome, d.telefone, d.contato, d.email, ...d.materiais.map((m) => m.materialDoado)),
+  );
 
   async function recarregar() {
     const dados = await api.get<Doacao[]>("/doacoes");
@@ -67,13 +73,23 @@ export function DoacoesTab({ mostrarMensagem }: Props) {
         </Link>
       </div>
 
+      <div className="mb-4">
+        <CampoBusca
+          valor={busca}
+          onChange={setBusca}
+          placeholder="Buscar por nome ou material"
+          rotulo="Buscar doação"
+          resultados={visiveis.length}
+        />
+      </div>
+
       <div className="flex flex-col gap-4">
-        {doacoes.length === 0 ? (
+        {visiveis.length === 0 ? (
           <div className="p-6 text-center text-gray-500 border border-cyan/10 bg-panel/30 rounded-md">
-            Nenhuma doação cadastrada.
+            {doacoes.length === 0 ? "Nenhuma doação cadastrada." : "Ninguém encontrado. Confira a escrita ou limpe a busca."}
           </div>
         ) : (
-          doacoes.map((doacao) => (
+          visiveis.map((doacao) => (
             <div key={doacao.uuid} className="p-4 border border-cyan/20 bg-panel/50 rounded-md flex flex-col gap-3">
               <div className="flex justify-between items-start gap-4 flex-wrap">
                 <div>

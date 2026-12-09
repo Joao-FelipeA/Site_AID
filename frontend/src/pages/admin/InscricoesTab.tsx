@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { CampoBusca } from "../../components/CampoBusca";
+import { combinaBusca } from "../../lib/busca";
 import { Modal } from "../../components/Modal";
 import { useSegurarVoltar } from "../../lib/useSegurarVoltar";
 import { Banner } from "../../components/Banner";
@@ -45,6 +47,7 @@ export function InscricoesTab({ mostrarMensagem }: Props) {
   const [filtro, setFiltro] = useState<StatusInscricao>("PENDENTE");
   const [lista, setLista] = useState<Inscricao[] | null>(null);
   const [selecionadas, setSelecionadas] = useState<Set<string>>(new Set());
+  const [busca, setBusca] = useState("");
   const [ocupado, setOcupado] = useState(false);
   const ocupadoRef = useRef(false);
   const [confirmacao, setConfirmacao] = useState<Confirmacao>(null);
@@ -146,13 +149,21 @@ export function InscricoesTab({ mostrarMensagem }: Props) {
   }
 
   const pendentes = filtro === "PENDENTE";
-  const todas = lista !== null && lista.length > 0 && selecionadas.size === Math.min(lista.length, LIMITE_LOTE);
+  const visiveis = lista?.filter((i) => combinaBusca(busca, i.nome, i.rgm, i.telefone, i.email, i.curso, i.periodo)) ?? null;
+  const todas = visiveis !== null && visiveis.length > 0 && selecionadas.size === Math.min(visiveis.length, LIMITE_LOTE);
+
+  function alterarBusca(valor: string) {
+    setBusca(valor);
+    // Quem está escondido pela busca não pode ficar marcado: a aprovação em lote vale para o que se vê.
+    setSelecionadas(new Set());
+    setAvisoLimite(false);
+  }
 
   function alternarTodas() {
-    if (!lista) return;
-    setAvisoLimite(!todas && lista.length > LIMITE_LOTE);
+    if (!visiveis) return;
+    setAvisoLimite(!todas && visiveis.length > LIMITE_LOTE);
     // A lista vem na ordem de chegada: as mais antigas primeiro.
-    setSelecionadas(todas ? new Set() : new Set(lista.slice(0, LIMITE_LOTE).map((i) => i.uuid)));
+    setSelecionadas(todas ? new Set() : new Set(visiveis.slice(0, LIMITE_LOTE).map((i) => i.uuid)));
   }
 
   function pedirConfirmacao(c: NonNullable<Confirmacao>) {
@@ -300,6 +311,14 @@ export function InscricoesTab({ mostrarMensagem }: Props) {
         </p>
       )}
 
+      <CampoBusca
+        valor={busca}
+        onChange={alterarBusca}
+        placeholder="Buscar por nome, RGM, e-mail ou telefone"
+        rotulo="Buscar inscrição"
+        resultados={visiveis?.length}
+      />
+
       <div className="overflow-x-auto cartao">
         <table className="w-full text-left text-sm text-gray-300">
           <thead className="bg-black/25 text-cyan text-xs">
@@ -307,7 +326,7 @@ export function InscricoesTab({ mostrarMensagem }: Props) {
               {pendentes && (
                 <th className="px-4 py-3 w-10">
                   <input type="checkbox" aria-label="Selecionar todas as inscrições" checked={todas}
-                    onChange={alternarTodas} disabled={!lista || lista.length === 0} className="h-4 w-4 accent-cyan" />
+                    onChange={alternarTodas} disabled={!visiveis || visiveis.length === 0} className="h-4 w-4 accent-cyan" />
                 </th>
               )}
               <th className="px-4 py-3">Nome</th>
@@ -323,10 +342,10 @@ export function InscricoesTab({ mostrarMensagem }: Props) {
           <tbody className="divide-y divide-cyan/10">
             {lista === null ? (
               <tr><td colSpan={9} className="px-4 py-6 text-center text-gray-500">Carregando…</td></tr>
-            ) : lista.length === 0 ? (
-              <tr><td colSpan={9} className="px-4 py-6 text-center text-gray-500">Nenhuma inscrição nesta lista.</td></tr>
+            ) : visiveis !== null && visiveis.length === 0 ? (
+              <tr><td colSpan={9} className="px-4 py-6 text-center text-gray-500">{lista.length === 0 ? "Nenhuma inscrição nesta lista." : "Ninguém encontrado. Confira a escrita ou limpe a busca."}</td></tr>
             ) : (
-              lista.map((i) => (
+              visiveis?.map((i) => (
                 <tr key={i.uuid} className="align-top hover:bg-cyan/5 transition-colors">
                   {pendentes && (
                     <td className="px-4 py-3">
