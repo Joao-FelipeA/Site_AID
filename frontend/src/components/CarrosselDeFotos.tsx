@@ -60,12 +60,12 @@ export function CarrosselDeFotos() {
             <img
               src={`/assets/galeria/${foto.nome}-1600.webp`}
               srcSet={`/assets/galeria/${foto.nome}-800.webp 800w, /assets/galeria/${foto.nome}-1600.webp 1600w`}
-              sizes="(min-width: 960px) 896px, 100vw"
+              sizes="(min-width: 1080px) 1024px, 100vw"
               width={1600}
               height={900}
               alt={foto.alt}
               loading={i === 0 ? "eager" : "lazy"}
-              className="aspect-video h-auto w-full object-cover"
+              className="aspect-video h-auto w-full object-cover md:aspect-[5/2]"
             />
             <figcaption className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/85 to-transparent px-4 pb-3 pt-10 text-sm font-semibold text-white">
               <span className="block max-w-[calc(100%-7rem)]">{foto.legenda}</span>
