@@ -4,6 +4,7 @@ import { Layout } from "../components/Layout";
 import { HudContainer } from "../components/HudContainer";
 import { Banner } from "../components/Banner";
 import { api, ApiError } from "../lib/api";
+import { acentuar } from "../lib/erros";
 import { useAuth } from "../lib/auth";
 import { AvisoFaltas } from "../components/AvisoFaltas";
 import type { Usuario } from "../lib/types";
@@ -23,6 +24,7 @@ function mensagemDeErro(e: unknown): string {
   if (!(e instanceof ApiError)) return "Sem conexão. Escaneie o QR da tela de novo.";
   const texto = e.message.toLowerCase();
   if (texto.includes("vencido")) return "QR vencido. Escaneie o QR da tela de novo.";
+  if (e.status === 404) return "QR inválido para esta aula. Escaneie o QR da tela da sala.";
   if (e.status === 429) return "Muitas tentativas seguidas. Aguarde um minuto e escaneie o QR da tela de novo.";
   if (e.status === 409 && texto.includes("chamada")) return "A chamada não está aberta. Fale com o professor.";
   if (texto.includes("invalido")) return "QR inválido para esta aula. Escaneie o QR da tela da sala.";
@@ -33,7 +35,7 @@ function mensagemDeErro(e: unknown): string {
   }
   if (texto.includes("ja foi finalizada")) return "Esta aula já foi finalizada.";
   if (texto.includes("conta arquivada")) return "Sua conta está arquivada e não participa das aulas.";
-  return e.message;
+  return acentuar(e.message);
 }
 
 export function PresencaConfirmar({ caminhoBase = "/aulas" }: Props) {
@@ -92,7 +94,7 @@ export function PresencaConfirmar({ caminhoBase = "/aulas" }: Props) {
           <div className="mb-2 text-cyan ">
             <span className="material-symbols-outlined text-[54px]">qr_code_scanner</span>
           </div>
-          <h2 className="font-headline text-2xl font-semibold text-white mb-1 text-center">Validar Presença</h2>
+          <h1 className="font-headline text-2xl font-semibold text-white mb-1 text-center">Presença na aula</h1>
           <p className="font-body text-[0.8rem] text-gray-400 mt-1 mb-5 text-center px-4 leading-relaxed">
             Olá, <strong className="text-white">{usuario?.nome}</strong>!
           </p>
@@ -106,8 +108,8 @@ export function PresencaConfirmar({ caminhoBase = "/aulas" }: Props) {
             {estado.tipo === "confirmada" && (
               <div role="status" className="anim-entrar bg-green-500/10 border border-green-500/30 w-full p-4 rounded-md flex flex-col items-center">
                 <span className="anim-marcar material-symbols-outlined text-green-400 text-[32px] mb-2">check_circle</span>
-                <p className="text-green-400 text-sm font-medium ">Presença confirmada</p>
-                <p className="text-gray-400 text-xs mt-1">Sua presença foi registrada com sucesso.</p>
+                <p className="text-green-400 text-xl font-semibold">Presença confirmada</p>
+                <p className="text-gray-300 text-sm mt-1">Pronto, pode fechar esta tela.</p>
               </div>
             )}
             {estado.tipo === "jaRegistrada" && (
@@ -125,9 +127,9 @@ export function PresencaConfirmar({ caminhoBase = "/aulas" }: Props) {
             {estado.tipo !== "confirmando" && (
               <Link
                 to="/dashboard"
-                className="w-full mt-3 border border-cyan/50 text-cyan hover:bg-cyan/10 transition-colors rounded py-2.5 text-xs font-bold block text-center"
+                className="w-full mt-3 border border-cyan/50 text-cyan hover:bg-cyan/10 transition-colors rounded py-3 text-sm font-bold block text-center"
               >
-                Ir para Dashboard
+                Ir para meu painel
               </Link>
             )}
           </div>

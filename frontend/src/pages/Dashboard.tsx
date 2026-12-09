@@ -1,6 +1,7 @@
 import { CabecalhoPagina } from "../components/CabecalhoPagina";
 import { Icone } from "../components/Icone";
 import { useEffect, useState } from "react";
+import { Link } from "react-router-dom";
 import { Layout } from "../components/Layout";
 import { Banner } from "../components/Banner";
 import { AvisoFaltas } from "../components/AvisoFaltas";
@@ -8,6 +9,21 @@ import { api, ApiError } from "../lib/api";
 import { labelDiaSemana, labelOrigemDiaAula } from "../lib/diasSemana";
 import { labelHorarioRobotica, labelOrigemRobotica } from "../lib/horarioRobotica";
 import type { Usuario } from "../lib/types";
+
+const ATALHOS = [
+  { para: "/materiais", icone: "folder", titulo: "Materiais", texto: "Arquivos das aulas" },
+  { para: "/forum", icone: "forum", titulo: "Fórum", texto: "Perguntas e respostas" },
+  { para: "/perfil", icone: "account_circle", titulo: "Meu perfil", texto: "Foto e contato" },
+];
+
+function Numero({ rotulo, valor }: { rotulo: string; valor?: number }) {
+  return (
+    <div className="flex min-w-24 flex-col-reverse rounded-xl border border-cyan/20 bg-black/30 px-4 py-4 text-center">
+      <dt className="mt-1 text-sm text-gray-400">{rotulo}</dt>
+      <dd className="font-headline text-4xl font-bold">{valor ?? "…"}</dd>
+    </div>
+  );
+}
 
 export function Dashboard() {
   const [perfil, setPerfil] = useState<Usuario | null>(null);
@@ -24,7 +40,7 @@ export function Dashboard() {
     <Layout largura="max-w-3xl">
       <CabecalhoPagina
         titulo={perfil ? `Olá, ${perfil.nome.split(" ")[0]}` : "Meu painel"}
-        descricao="Seu dia de aula e sua frequência no projeto."
+        descricao="Seu dia de aula, sua frequência e os atalhos do projeto."
       />
       <Banner texto={erro} tipo="erro" />
       <AvisoFaltas faltas={perfil?.faltas} />
@@ -44,10 +60,15 @@ export function Dashboard() {
             </p>
           )}
         </div>
-        <div className="rounded-xl border border-cyan/20 bg-black/30 px-6 py-4 text-center">
-          <p className="font-headline text-4xl font-bold">{perfil?.frequencia ?? 0}</p>
-          <p className="mt-1 text-sm text-gray-400">aulas com presença</p>
-        </div>
+        <dl className="flex gap-3">
+          <Numero rotulo={perfil?.frequencia === 1 ? "presença" : "presenças"} valor={perfil?.frequencia} />
+          {perfil?.faltas && (
+            <Numero
+              rotulo={`${perfil.faltas.aulas === 1 ? "falta" : "faltas"} (limite ${perfil.faltas.limite})`}
+              valor={perfil.faltas.aulas}
+            />
+          )}
+        </dl>
       </section>
 
       {perfil?.interesseRobotica && (
@@ -68,6 +89,18 @@ export function Dashboard() {
           </div>
         </div>
       )}
+
+      <nav aria-label="Atalhos" className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+        {ATALHOS.map((atalho) => (
+          <Link key={atalho.para} to={atalho.para} className="cartao flex items-center gap-3 p-4 hover:!border-cyan">
+            <Icone nome={atalho.icone} className="text-[28px] text-neon" />
+            <span className="min-w-0">
+              <span className="block font-headline font-semibold text-ice">{atalho.titulo}</span>
+              <span className="block text-sm text-gray-400">{atalho.texto}</span>
+            </span>
+          </Link>
+        ))}
+      </nav>
 
       <p className="flex items-center gap-3 rounded-xl border border-dashed border-cyan/25 p-4 text-sm text-gray-400">
         <Icone nome="qr_code_scanner" className="text-[24px] text-cyan" />
