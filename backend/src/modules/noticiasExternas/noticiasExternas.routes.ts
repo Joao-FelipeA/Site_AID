@@ -5,6 +5,7 @@ import { asyncHandler } from "../../lib/asyncHandler";
 import { prisma } from "../../lib/prisma";
 import { autenticar, exigirAdmin } from "../../middlewares/auth";
 import { coletar } from "./coleta";
+import { assuntoAceito, conteudoAceito } from "./filtro";
 
 const INTERVALO_MS = 30 * 60 * 1000;
 const NA_PAGINA_INICIAL = 12;
@@ -42,12 +43,14 @@ noticiasExternasRouter.get(
   "/",
   asyncHandler(async (_req, res) => {
     await coletarSeNecessario();
-    const itens = await prisma.noticiaExterna.findMany({
+    const guardadas = await prisma.noticiaExterna.findMany({
       where: { oculta: false },
       orderBy: [{ publicadaEm: "desc" }, { id: "desc" }],
-      take: NA_PAGINA_INICIAL,
+      // Sobra para o filtro: o que foi guardado antes de uma regra nova nao aparece.
+      take: NA_PAGINA_INICIAL * 5,
       select: { id: true, fonte: true, titulo: true, link: true, publicadaEm: true },
     });
+    const itens = guardadas.filter((n) => conteudoAceito(n.titulo) && assuntoAceito(n.link)).slice(0, NA_PAGINA_INICIAL);
     res.set("Cache-Control", "public, max-age=300");
     res.json({ itens });
   }),

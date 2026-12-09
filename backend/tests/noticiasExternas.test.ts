@@ -102,6 +102,18 @@ describe("filtro de assunto e de caminho", () => {
     }
   });
 
+  it("recusa resultado de loteria e manchete sobre bomba ou explosivo", () => {
+    for (const ruim of [
+      "Resultado da Quina de hoje: veja números e ganhadores",
+      "Resultado da Lotofácil de hoje: concurso 3849",
+      "Resultado da Mega-Sena de hoje",
+      "BBC consegue instruções para fabricar bomba usando IA",
+    ]) {
+      assert.equal(tituloAceito(ruim), false, ruim);
+    }
+    assert.equal(assuntoAceito("https://exemplo.com.br/loterias/concurso-1"), false);
+  });
+
   it("titulo de jogos em oferta e barrado", () => {
     assert.equal(tituloAceito("Jogos da Steam com até 95% OFF na Nuuvem; confira"), false);
     assert.equal(tituloAceito("Memória RAM DDR5 fica mais barata no mercado"), true);
@@ -195,6 +207,18 @@ describe("rotas", () => {
     assert.deepEqual(Object.keys(r.corpo.itens[0]).sort(), ["fonte", "id", "link", "publicadaEm", "titulo"]);
     assert.equal(r.corpo.itens[0].titulo, "Noticia 14");
     assert.equal(r.corpo.itens.some((i: any) => i.titulo === "Noticia 15"), false);
+  });
+
+  it("publico: o que ja estava guardado e o filtro hoje recusa nao aparece", async () => {
+    await prisma.noticiaExterna.deleteMany();
+    await prisma.noticiaExterna.createMany({
+      data: [
+        { fonte: "Exemplo", titulo: "Resultado da Quina de hoje", link: "https://exemplo.com.br/a", publicadaEm: new Date() },
+        { fonte: "Exemplo", titulo: "Nova placa de video no mercado", link: "https://exemplo.com.br/b", publicadaEm: new Date() },
+      ],
+    });
+    const r = await chamar("GET", "/noticias-externas");
+    assert.deepEqual(r.corpo.itens.map((n: { titulo: string }) => n.titulo), ["Nova placa de video no mercado"]);
   });
 
   it("publico: sem nenhuma noticia responde lista vazia, nao erro", async () => {

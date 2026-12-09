@@ -20,11 +20,18 @@ const PROPAGANDA =
 const SENSIVEL =
   /\b(suicidio|assassin\w*|estupr\w*|porn\w*|sexo|sexual|nude|nudes|morte|mortes|morto|morta|mortos|mortas|morre|morrem|matou|matam|tiroteio|terroris\w*|pedofil\w*|abuso)\b/;
 
+const LOTERIA = /\b(loteria|loterias|lotofacil|lotomania|mega-?sena|quina|timemania|dupla sena)\b/;
+const VIOLENCIA = /\b(bomba|bombas|explosivo|explosivos)\b/;
+
+/** So o conteudo; vale tambem para o que ja esta guardado no banco. */
+export function conteudoAceito(titulo: string): boolean {
+  const t = semAcento(titulo);
+  return ![PROPAGANDA, SENSIVEL, LOTERIA, VIOLENCIA].some((regra) => regra.test(t));
+}
+
 /** Falso se o titulo parece propaganda ou toca em assunto sensivel. Nao ha filtro perfeito: o admin pode ocultar. */
 export function tituloAceito(titulo: string): boolean {
-  const t = semAcento(titulo);
-  if (t.length < 10) return false;
-  return !PROPAGANDA.test(t) && !SENSIVEL.test(t);
+  return titulo.length >= 10 && conteudoAceito(titulo);
 }
 
 export interface FonteComDominio {
@@ -35,7 +42,7 @@ export interface FonteComDominio {
 
 // O pedido e tecnologia e hardware: secoes de entretenimento ficam de fora pelo endereco.
 const SECOES_FORA = new Set([
-  "games", "jogos", "voxel", "entretenimento", "cinema", "series", "filmes", "musica", "esporte", "esportes", "celebridades", "apostas",
+  "games", "jogos", "voxel", "entretenimento", "cinema", "series", "filmes", "musica", "esporte", "esportes", "celebridades", "apostas", "loteria", "loterias",
 ]);
 
 /** Falso se o endereco da materia esta numa secao de jogos, cinema, esportes etc. */

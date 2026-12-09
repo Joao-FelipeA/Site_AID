@@ -3,6 +3,9 @@ import { Icone } from "./Icone";
 import { api } from "../lib/api";
 import type { NoticiaExterna } from "../lib/types";
 
+// A lista é curta para não competir com as notícias do AID.
+const NA_LISTA = 6;
+
 const data = (iso: string) => new Date(iso).toLocaleDateString("pt-BR");
 
 /**
@@ -29,37 +32,33 @@ export function NoticiasDeFora() {
     <section aria-labelledby="titulo-fora" className="flex flex-col gap-3 mb-10">
       <div>
         <h2 id="titulo-fora" className="font-sub text-xl text-ice">
-          Tecnologia e hardware pelo mundo
+          Tecnologia pelo mundo
         </h2>
         <p className="mt-1 text-sm text-gray-500">Manchetes de outros sites, sem relação com o AID. Ao abrir, você sai deste site.</p>
       </div>
 
       {itens === null ? (
-        <div role="status" className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <div role="status">
           <span className="sr-only">Carregando manchetes…</span>
-          {[0, 1, 2, 3].map((i) => (
-            <div key={i} className="esqueleto h-20" />
-          ))}
+          <div className="esqueleto h-40" />
         </div>
       ) : (
-        <ul className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          {itens.map((noticia) => (
-            <li key={noticia.id} className="min-w-0">
+        <ul className="cartao divide-y divide-cyan/15">
+          {itens.slice(0, NA_LISTA).map((noticia) => (
+            <li key={noticia.id}>
               <a
                 href={noticia.link}
                 target="_blank"
                 rel="noopener noreferrer nofollow"
-                className="cartao group flex h-full flex-col gap-2 p-4 transition-[transform,border-color] duration-200 hover:-translate-y-0.5 hover:!border-cyan [overflow-wrap:anywhere]"
+                className="group flex items-center gap-3 px-4 py-3 transition-colors hover:bg-cyan/10 [overflow-wrap:anywhere]"
               >
-                <span className="flex items-center justify-between gap-2 text-xs text-gray-500">
-                  <span className="rounded-full border border-cyan/30 px-2 py-0.5 text-gray-300">{noticia.fonte}</span>
-                  <time dateTime={noticia.publicadaEm}>{data(noticia.publicadaEm)}</time>
+                <span className="min-w-0 flex-1">
+                  <span className="block font-semibold leading-snug text-ice">{noticia.titulo}</span>
+                  <span className="text-xs text-gray-500">
+                    {noticia.fonte}, <time dateTime={noticia.publicadaEm}>{data(noticia.publicadaEm)}</time>
+                  </span>
                 </span>
-                <span className="font-headline font-semibold leading-snug text-ice">{noticia.titulo}</span>
-                <span className="mt-auto flex items-center gap-1 text-sm text-cyan">
-                  Ler no site
-                  <Icone nome="open_in_new" className="text-[16px] transition-transform group-hover:translate-x-0.5" />
-                </span>
+                <Icone nome="open_in_new" className="shrink-0 text-[18px] text-cyan" />
               </a>
             </li>
           ))}
