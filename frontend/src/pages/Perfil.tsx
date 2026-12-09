@@ -192,7 +192,8 @@ export function Perfil() {
     <Layout largura="max-w-2xl">
       <CabecalhoPagina titulo="Meu perfil" descricao="Sua foto e seus dados de contato." />
 
-      <section className="cartao p-5 flex flex-col gap-4">
+      <section aria-labelledby="titulo-foto" className="cartao p-5 flex flex-col gap-4">
+        <h2 id="titulo-foto" className="font-sub text-lg text-ice">Foto</h2>
         <div className="flex flex-wrap items-center gap-5">
           <Avatar tamanho="perfil" />
           <div className="flex flex-col gap-2 min-w-0">
@@ -242,6 +243,8 @@ export function Perfil() {
       </section>
 
       <form onSubmit={salvar} className="cartao p-5 flex flex-col gap-4">
+        <h2 className="font-sub text-lg text-ice">Seus dados</h2>
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         <div>
           <p className="text-xs text-gray-400">Nome</p>
           <p className="text-ice break-words">{usuario.nome}</p>
@@ -250,12 +253,17 @@ export function Perfil() {
           <p className="text-xs text-gray-400">RGM</p>
           <p className="text-ice">{usuario.rgm}</p>
         </div>
+        </div>
+        <p className="text-sm text-gray-400">Nome ou RGM errado? Avise a coordenação.</p>
+
+        <div className="grid grid-cols-1 gap-4 border-t border-cyan/15 pt-4 sm:grid-cols-2">
 
         <Campo id="perfil-telefone" rotulo="Telefone" valor={telefone} onChange={editar(setTelefone)} tipo="tel" />
         <Campo id="perfil-email" rotulo="E-mail" valor={email} onChange={editar(setEmail)} tipo="email" />
         <Campo id="perfil-curso" rotulo="Curso" valor={curso} onChange={editar(setCurso)} />
         <Campo id="perfil-periodo" rotulo="Período" valor={periodo} onChange={editar(setPeriodo)} />
-        <div className="flex flex-col gap-1">
+        </div>
+        <div className="flex flex-col gap-1 border-t border-cyan/15 pt-4">
           <Campo id="perfil-nome-forum" rotulo="Nome no fórum" valor={nomeDigitado} onChange={editar(setNomeForum)} />
           <p className="text-sm text-gray-400">
             De 2 a 40 caracteres; aparece para qualquer pessoa que ler o fórum. Vazio, aparece o primeiro nome e a inicial do
