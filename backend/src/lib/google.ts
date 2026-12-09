@@ -1,11 +1,13 @@
 import { OAuth2Client } from "google-auth-library";
 import { env } from "../config/env";
 import { AppError } from "./appError";
+import { enderecoDeFotoGoogle } from "./fotoGoogle";
 
 export interface IdentidadeGoogle {
   sub: string;
   email: string;
   nome: string;
+  foto?: string | null;
 }
 
 /** O Google nao pode ser consultado agora (rede, DNS, download das chaves): 503, e a tentativa nao conta no limite. */
@@ -57,7 +59,7 @@ export async function verificarComCliente(
   if (!payload || !payload.sub || !payload.email || payload.email_verified !== true) {
     throw new Error("ID token do Google sem sub ou com e-mail nao verificado.");
   }
-  return { sub: payload.sub, email: payload.email, nome: payload.name ?? "" };
+  return { sub: payload.sub, email: payload.email, nome: payload.name ?? "", foto: enderecoDeFotoGoogle(payload.picture) };
 }
 
 let cliente: OAuth2Client | undefined;

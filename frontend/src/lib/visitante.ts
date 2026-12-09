@@ -27,6 +27,10 @@ export function obterConta(): Promise<ContaVisitante> {
   return api.get("/visitante/me");
 }
 
+export function definirFotoVisitante(mostrar: boolean): Promise<ContaVisitante> {
+  return apiFetch("/visitante/me/foto-publica", { method: "PUT", body: JSON.stringify({ mostrar }) });
+}
+
 /** `token`: usado no primeiro acesso, antes de a sessao ser guardada. */
 export function renomearVisitante(nome: string, token?: string): Promise<ContaVisitante> {
   return apiFetch("/visitante/me", {

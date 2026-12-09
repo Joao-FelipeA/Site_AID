@@ -551,6 +551,8 @@ model Visitante {
   nome            String
   aceitouRegrasEm DateTime @map("aceitou_regras_em")
   bloqueado       Boolean  @default(false)
+  fotoGoogle      String?  @map("foto_google")
+  fotoPublica     Boolean  @default(false) @map("foto_publica")
   dtaCriacao      DateTime @default(now()) @map("dta_criacao")
   dtaUltimoAcesso DateTime @default(now()) @map("dta_ultimo_acesso")
 

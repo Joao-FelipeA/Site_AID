@@ -1,6 +1,6 @@
 import { Request, Response } from "express";
 import { AppError } from "../../lib/appError";
-import { atualizarVisitanteSchema, loginGoogleSchema } from "./visitantes.schema";
+import { atualizarVisitanteSchema, fotoVisitanteSchema, loginGoogleSchema } from "./visitantes.schema";
 import * as svc from "./visitantes.service";
 
 export async function loginGoogle(req: Request, res: Response) {
@@ -29,6 +29,12 @@ export async function atualizar(req: Request, res: Response) {
   const { nome } = atualizarVisitanteSchema.parse(req.body);
   res.set("Cache-Control", "no-store");
   res.json(await svc.renomear(uuidDoVisitante(req), nome));
+}
+
+export async function definirFoto(req: Request, res: Response) {
+  const { mostrar } = fotoVisitanteSchema.parse(req.body);
+  res.set("Cache-Control", "no-store");
+  res.json(await svc.definirFotoPublica(uuidDoVisitante(req), mostrar));
 }
 
 export async function apagar(req: Request, res: Response) {

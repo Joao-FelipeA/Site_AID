@@ -46,7 +46,8 @@ export function Privacidade() {
           <ul className="list-disc pl-5">
             <li>o identificador da sua conta Google;</li>
             <li>o seu e-mail;</li>
-            <li>o seu apelido (no começo, o primeiro nome da conta Google; você pode trocar).</li>
+            <li>o seu apelido (no começo, o primeiro nome da conta Google; você pode trocar);</li>
+            <li>o endereço da foto da sua conta Google, se houver. Ela só aparece no fórum se você marcar a opção em Minha conta, e pode ser desmarcada quando quiser.</li>
           </ul>
           <p>
             Também ficam registradas as datas de aceite das regras, de criação da conta e do último acesso, a situação de

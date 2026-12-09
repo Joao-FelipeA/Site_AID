@@ -4,6 +4,7 @@ import { AppError } from "../../lib/appError";
 import { criarLimitador } from "../../lib/limitador";
 import { lerArquivo } from "../planejamento/armazenamento";
 import { chavesDaFoto } from "../usuarios/foto";
+import { miniaturaDaFotoGoogle } from "../../lib/fotoGoogle";
 import { env } from "../../config/env";
 import { exigirPodeEscrever, type Autor } from "./autor";
 
@@ -114,6 +115,28 @@ async function autoresComFoto(uuids: Array<string | null>, leitor: Leitor): Prom
   return new Set(contas.map((c) => c.uuid));
 }
 
+/** Visitante so aparece com foto se marcou isso, tem foto no Google e nao esta bloqueado. */
+const VISITANTE_COM_FOTO = { fotoPublica: true, fotoGoogle: { not: null }, bloqueado: false } as const;
+
+type Autoria = { autorTipo: TipoAutor; autorUuid: string | null; autorVisitanteUuid: string | null };
+
+/** Para cada mensagem, o id que a tela usa para pedir a miniatura; nulo quando nao ha foto visivel. */
+async function idsDeFoto(mensagens: Autoria[], leitor: Leitor): Promise<(m: Autoria) => string | null> {
+  const ehVisitante = (m: Autoria) => m.autorTipo === TipoAutor.VISITANTE;
+  const idsVisitantes = mensagens.flatMap((m) => (ehVisitante(m) && m.autorVisitanteUuid ? [m.autorVisitanteUuid] : []));
+  const [contas, visitantes] = await Promise.all([
+    autoresComFoto(mensagens.filter((m) => !ehVisitante(m)).map((m) => m.autorUuid), leitor),
+    idsVisitantes.length === 0
+      ? []
+      : prisma.visitante.findMany({ where: { uuid: { in: idsVisitantes }, ...VISITANTE_COM_FOTO }, select: { uuid: true } }),
+  ]);
+  const comFoto = new Set([...contas, ...visitantes.map((v) => v.uuid)]);
+  return (m) => {
+    const id = ehVisitante(m) ? m.autorVisitanteUuid : m.autorUuid;
+    return id && comFoto.has(id) ? id : null;
+  };
+}
+
 function totalPaginas(total: number, porPagina: number): number {
   return Math.max(1, Math.ceil(total / porPagina));
 }
@@ -140,15 +163,12 @@ export async function listarTopicos(pagina: number, leitor: Leitor) {
           }),
           prisma.forumMensagem.findMany({
             where: { topicoUuid: { in: uuids }, ehPrimeira: true },
-            select: { topicoUuid: true, autorUuid: true, autorNome: true, autorAdmin: true, autorTipo: true },
+            select: { topicoUuid: true, autorUuid: true, autorVisitanteUuid: true, autorNome: true, autorAdmin: true, autorTipo: true },
           }),
         ]);
   const contagem = new Map(respostas.map((r) => [r.topicoUuid, r._count._all]));
   const inicial = new Map(iniciais.map((m) => [m.topicoUuid, m]));
-  const comFoto = await autoresComFoto(
-    iniciais.filter((m) => m.autorTipo !== TipoAutor.VISITANTE).map((m) => m.autorUuid),
-    leitor,
-  );
+  const idDaFoto = await idsDeFoto(iniciais, leitor);
   return {
     itens: topicos.map((t) => {
       const m = inicial.get(t.uuid);
@@ -157,7 +177,7 @@ export async function listarTopicos(pagina: number, leitor: Leitor) {
         titulo: t.titulo,
         status: t.status,
         autor: { nome: m?.autorNome ?? "", admin: m?.autorAdmin ?? false, tipo: m?.autorTipo ?? TipoAutor.ALUNO },
-        autorUuid: m?.autorUuid && m.autorTipo !== TipoAutor.VISITANTE && comFoto.has(m.autorUuid) ? m.autorUuid : null,
+        autorUuid: m ? idDaFoto(m) : null,
         respostas: contagem.get(t.uuid) ?? 0,
         dtaCriacao: t.dtaCriacao,
         dtaUltimaAtividade: t.dtaUltimaAtividade,
@@ -180,10 +200,7 @@ export async function obterTopico(uuid: string, pagina: number, leitor: Leitor) 
     }),
     prisma.forumMensagem.count({ where: { topicoUuid: uuid } }),
   ]);
-  const comFoto = await autoresComFoto(
-    mensagens.filter((m) => m.autorTipo !== TipoAutor.VISITANTE).map((m) => m.autorUuid),
-    leitor,
-  );
+  const idDaFoto = await idsDeFoto(mensagens, leitor);
   return {
     topico: { uuid: topico.uuid, titulo: topico.titulo, status: topico.status, dtaCriacao: topico.dtaCriacao },
     // Montado campo a campo: autor_rgm e outras colunas nunca saem daqui.
@@ -201,7 +218,7 @@ export async function obterTopico(uuid: string, pagina: number, leitor: Leitor) 
       } = {
         uuid: m.uuid,
         autor: { nome: m.autorNome, admin: m.autorAdmin, tipo: m.autorTipo },
-        autorUuid: m.autorUuid && m.autorTipo !== TipoAutor.VISITANTE && comFoto.has(m.autorUuid) ? m.autorUuid : null,
+        autorUuid: idDaFoto(m),
         texto:
           m.estado === EstadoMensagem.OCULTA
             ? TEXTO_OCULTA
@@ -402,7 +419,18 @@ export async function lerFotoDoAutor(uuid: string, leitor: Leitor): Promise<Buff
     where: { AND: [{ uuid, arquivado: false, fotoChave: { not: null } }, fotoVisivelPara(leitor)] },
     select: { fotoChave: true },
   });
-  if (!conta?.fotoChave) throw naoEncontrada();
+  if (!conta?.fotoChave) {
+    const visitante = await prisma.visitante.findFirst({
+      where: { uuid, ...VISITANTE_COM_FOTO },
+      select: { fotoGoogle: true },
+    });
+    if (!visitante?.fotoGoogle) throw naoEncontrada();
+    try {
+      return await miniaturaDaFotoGoogle(visitante.fotoGoogle);
+    } catch {
+      throw naoEncontrada();
+    }
+  }
   try {
     return await lerArquivo(chavesDaFoto(conta.fotoChave).mini);
   } catch (erro) {
@@ -613,7 +641,10 @@ export async function apagarRastrosDoVisitante(
     await tx.forumDenuncia.updateMany({ where: { mensagemUuid: { in: ids }, resolvida: false }, data: { resolvida: true } });
   }
   if (manterBloqueio && conta[0].bloqueado) {
-    await tx.visitante.update({ where: { uuid: visitanteUuid }, data: { email: "", nome: NOME_VISITANTE_REMOVIDO } });
+    await tx.visitante.update({
+      where: { uuid: visitanteUuid },
+      data: { email: "", nome: NOME_VISITANTE_REMOVIDO, fotoGoogle: null, fotoPublica: false },
+    });
   } else {
     await tx.visitante.deleteMany({ where: { uuid: visitanteUuid } });
   }

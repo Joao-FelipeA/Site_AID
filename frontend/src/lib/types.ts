@@ -37,6 +37,8 @@ export interface Visitante {
 /** `GET /visitante/me`: o e-mail so aparece para a propria pessoa. */
 export interface ContaVisitante extends Visitante {
   email: string;
+  temFotoGoogle: boolean;
+  fotoPublica: boolean;
 }
 
 export interface Usuario {

@@ -11,7 +11,7 @@ import { errosPorCampo } from "../lib/erros";
 import { mensagemDoErro } from "../lib/forum";
 import { tokenExpirado } from "../lib/token";
 import type { ContaVisitante } from "../lib/types";
-import { apagarContaVisitante, erroDoApelido, obterConta, renomearVisitante } from "../lib/visitante";
+import { apagarContaVisitante, definirFotoVisitante, erroDoApelido, obterConta, renomearVisitante } from "../lib/visitante";
 
 /** So visitante: sem a sessao dele, volta para o forum. */
 export function MinhaConta() {
@@ -88,6 +88,22 @@ function Conta() {
     }
   }
 
+  const [mudandoFoto, setMudandoFoto] = useState(false);
+
+  async function mudarFoto(mostrar: boolean) {
+    setSalvo(null);
+    setErro(null);
+    setMudandoFoto(true);
+    try {
+      setConta(await definirFotoVisitante(mostrar));
+      setSalvo(mostrar ? "Sua foto do Google vai aparecer no fórum." : "Sua foto não aparece mais no fórum.");
+    } catch (err) {
+      setErro(mensagemDoErro(err, "Não foi possível mudar a foto. Tente de novo."));
+    } finally {
+      setMudandoFoto(false);
+    }
+  }
+
   async function apagar() {
     if (apagando) return;
     setApagando(true);
@@ -146,6 +162,25 @@ function Conta() {
         </div>
       </form>
 
+      <section className="cartao p-5 flex flex-col gap-2 items-start">
+        <h2 className="font-headline text-lg text-ice">Foto no fórum</h2>
+        <label className="flex items-center gap-2 text-sm text-gray-300">
+          <input
+            type="checkbox"
+            checked={conta.fotoPublica}
+            disabled={mudandoFoto || (!conta.temFotoGoogle && !conta.fotoPublica)}
+            onChange={(e) => void mudarFoto(e.target.checked)}
+            className="h-4 w-4 accent-[#00d4ff]"
+          />
+          Mostrar minha foto do Google no fórum
+        </label>
+        <p className="text-sm text-gray-400">
+          {conta.temFotoGoogle
+            ? "Marcada, qualquer pessoa vê a miniatura ao lado das suas mensagens. Você pode mudar quando quiser; pode levar alguns minutos para atualizar."
+            : "Para usar a foto, saia e entre de novo com o Google. Se a sua conta Google não tiver foto, a opção continua desligada."}
+        </p>
+      </section>
+
       <section className="cartao p-5 flex flex-col gap-3 items-start">
         <h2 className="font-headline text-lg text-ice">Apagar conta</h2>
         <p className="text-sm text-gray-400">
@@ -170,7 +205,7 @@ function Conta() {
       <Modal aberto={confirmando} onFechar={() => !apagando && setConfirmando(false)} titulo="Apagar conta e mensagens" corTitulo="text-red-300">
         <p className="text-gray-300 mb-2">Isto não pode ser desfeito. O que acontece:</p>
         <ul className="list-disc pl-5 text-gray-300 flex flex-col gap-1.5 mb-4">
-          <li>sua conta de visitante é apagada, com o identificador do Google, o e-mail e o apelido;</li>
+          <li>sua conta de visitante é apagada, com o identificador do Google, o e-mail, o apelido e o endereço da foto;</li>
           <li>o texto das suas mensagens é apagado e o autor passa a aparecer como "Visitante removido";</li>
           <li>os tópicos que só têm a sua mensagem são excluídos;</li>
           <li>os tópicos com mensagens de outras pessoas continuam no fórum; o título dos que você criou é substituído;</li>

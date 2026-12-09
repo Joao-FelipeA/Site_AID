@@ -12,4 +12,5 @@ export const visitanteRouter = Router();
 visitanteRouter.use(autenticarForum);
 visitanteRouter.get("/me", asyncHandler(c.obter));
 visitanteRouter.put("/me", asyncHandler(c.atualizar));
+visitanteRouter.put("/me/foto-publica", asyncHandler(c.definirFoto));
 visitanteRouter.delete("/me", asyncHandler(c.apagar));
