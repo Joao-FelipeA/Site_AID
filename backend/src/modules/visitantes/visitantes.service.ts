@@ -86,6 +86,7 @@ export async function entrarComGoogle(credential: string, aceitoRegras: boolean 
             email: identidade.email,
             nome: apelidoInicial(identidade.nome),
             aceitouRegrasEm: agora,
+            fotoGoogle: identidade.foto ?? null,
             dtaUltimoAcesso: agora,
           },
         }),
@@ -102,15 +103,16 @@ export async function entrarComGoogle(credential: string, aceitoRegras: boolean 
   // Condicional: um bloqueio seguido de exclusao no meio nao pode receber o e-mail de volta.
   const { count } = await prisma.visitante.updateMany({
     where: { uuid: existente.uuid, bloqueado: false },
-    data: { dtaUltimoAcesso: new Date(), email: identidade.email },
+    data: { dtaUltimoAcesso: new Date(), email: identidade.email, fotoGoogle: identidade.foto ?? null },
   });
   if (count === 0) throw new AppError(403, "Conta de visitante bloqueada.");
   return respostaDeLogin(existente);
 }
 
 /** Formato publico da propria conta: nunca inclui google_sub. */
-function minhaConta(v: { uuid: string; nome: string; email: string }) {
-  return { uuid: v.uuid, nome: v.nome, email: v.email };
+function minhaConta(v: { uuid: string; nome: string; email: string; fotoGoogle: string | null; fotoPublica: boolean }) {
+  // O endereco da foto no Google nao sai do servidor.
+  return { uuid: v.uuid, nome: v.nome, email: v.email, temFotoGoogle: Boolean(v.fotoGoogle), fotoPublica: v.fotoPublica };
 }
 
 export async function obterConta(uuid: string) {
@@ -119,9 +121,17 @@ export async function obterConta(uuid: string) {
   return minhaConta(v);
 }
 
-export async function renomear(uuid: string, nome: string) {
+export function renomear(uuid: string, nome: string) {
+  return atualizarConta(uuid, { nome });
+}
+
+export function definirFotoPublica(uuid: string, fotoPublica: boolean) {
+  return atualizarConta(uuid, { fotoPublica });
+}
+
+async function atualizarConta(uuid: string, data: { nome?: string; fotoPublica?: boolean }) {
   try {
-    return minhaConta(await prisma.visitante.update({ where: { uuid, email: { not: "" } }, data: { nome } }));
+    return minhaConta(await prisma.visitante.update({ where: { uuid, email: { not: "" } }, data }));
   } catch (erro) {
     if (erro instanceof Prisma.PrismaClientKnownRequestError && erro.code === "P2025") {
       throw new AppError(401, "Token de autenticacao invalido ou expirado.");

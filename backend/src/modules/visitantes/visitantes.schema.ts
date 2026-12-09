@@ -16,4 +16,6 @@ export const loginGoogleSchema = z.object({
   aceitoRegras: z.boolean().optional(),
 });
 
+export const fotoVisitanteSchema = z.object({ mostrar: z.boolean() }).strict();
+
 export const atualizarVisitanteSchema = z.object({ nome: apelidoSchema });

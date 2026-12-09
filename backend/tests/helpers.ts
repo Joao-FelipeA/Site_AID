@@ -18,6 +18,9 @@ let base = "";
 // cria dados espera esta limpeza, para ela nunca apagar o que acabou de criar.
 let bancoLimpo: Promise<void> = Promise.resolve();
 
+/** Endereco do servidor de teste, para respostas que nao sao JSON. */
+export const enderecoDoServidor = () => base;
+
 export function usarServidor(): void {
   bancoLimpo = limparBanco();
   before(async () => {

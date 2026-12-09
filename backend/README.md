@@ -330,7 +330,7 @@ depois de desmarcada.
 | POST/DELETE | /forum/admin/topicos/:uuid (`/fechar`, `/abrir`) | admin | fecha, abre / exclui o topico com tudo |
 | GET/POST/DELETE | /forum/admin/bloqueios(/:rgm) | admin | lista, bloqueia (`{ rgm }`, responde `200 { contaExiste }` para a tela avisar erro de digitacao; o bloqueio e criado mesmo sem conta) e desbloqueia por RGM |
 | POST | /auth/google | publico | `{ credential, aceitoRegras? }`: valida o ID token do Google e devolve `200 { token, visitante: { uuid, nome } }` (JWT de visitante, 8 h). 1o login exige `aceitoRegras: true` (400); sem `GOOGLE_CLIENT_ID`: 503; token invalido/expirado/de outro cliente/e-mail nao verificado: 401; conta bloqueada: 403; 20 por hora por IP (so corpos validos contam) |
-| GET/PUT/DELETE | /visitante/me | so visitante | `{ uuid, nome, email }` (nunca o id do Google); `PUT { nome }` (2 a 40, aparado, sem caracteres de controle ou invisiveis); `DELETE` apaga a conta e as mensagens (204; veja "Apagar a conta") |
+| GET/PUT/DELETE | /visitante/me | so visitante | `{ uuid, nome, email, temFotoGoogle, fotoPublica }` (nunca o id do Google nem o endereco da foto); `PUT /visitante/me/foto-publica { mostrar }` liga ou desliga a foto do Google no forum (comeca desligada; o servidor baixa a miniatura, migracao `20261213000000_foto_do_visitante`); `PUT { nome }` (2 a 40, aparado, sem caracteres de controle ou invisiveis); `DELETE` apaga a conta e as mensagens (204; veja "Apagar a conta") |
 
 ## Inscricoes no frontend
 

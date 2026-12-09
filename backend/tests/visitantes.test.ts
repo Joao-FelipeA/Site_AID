@@ -209,7 +209,7 @@ describe("verificarComCliente (verificador real, cliente simulado)", () => {
       "tok",
       "meu-cliente",
     );
-    assert.deepEqual(r, { sub: "123", email: "a@b.com", nome: "Ana Souza" });
+    assert.deepEqual(r, { sub: "123", email: "a@b.com", nome: "Ana Souza", foto: null });
   });
 
   it("recusa e-mail nao verificado, sem sub, sem e-mail ou sem payload", async () => {
@@ -246,7 +246,7 @@ describe("/visitante/me", () => {
   it("GET devolve uuid, nome e email (nunca o sub)", async () => {
     const r = await chamar("GET", ME, { token });
     assert.equal(r.status, 200);
-    assert.deepEqual(r.corpo, { uuid, nome: "Ana", email: "ana@gmail.com" });
+    assert.deepEqual(r.corpo, { uuid, nome: "Ana", email: "ana@gmail.com", temFotoGoogle: false, fotoPublica: false });
   });
 
   it("sem token -> 401; token de aluno e de admin -> 401", async () => {
@@ -265,7 +265,7 @@ describe("/visitante/me", () => {
   it("PUT troca o apelido (aparado) e a resposta tem o mesmo formato", async () => {
     const r = await chamar("PUT", ME, { token, corpo: { nome: "  Zeca da Silva  " } });
     assert.equal(r.status, 200);
-    assert.deepEqual(r.corpo, { uuid, nome: "Zeca da Silva", email: "ana@gmail.com" });
+    assert.deepEqual(r.corpo, { uuid, nome: "Zeca da Silva", email: "ana@gmail.com", temFotoGoogle: false, fotoPublica: false });
     assert.equal((await prisma.visitante.findUniqueOrThrow({ where: { uuid } })).nome, "Zeca da Silva");
   });
 
