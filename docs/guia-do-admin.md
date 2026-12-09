@@ -174,6 +174,8 @@ entregar. Nada aparece sem essa marca.
   mostra 10 por página.
 - **Doações:** qualquer pessoa registra, sem conta (telefone obrigatório, e-mail
   opcional). Cada material vira um registro próprio.
+  O doador pode anexar até 3 fotos (opcional); só administradores as veem, na
+  aba Doações, onde dá para abrir ou remover cada uma.
 
 ## Fórum e visitantes
 

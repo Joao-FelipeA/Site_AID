@@ -7,6 +7,7 @@ import { acentuar } from "../../lib/erros";
 import { formatarData } from "../../lib/diasSemana";
 import type { Doacao } from "../../lib/types";
 import type { MostrarMensagem } from "./AdminDashboard";
+import { FotoDoada } from "./FotoDoada";
 
 interface Props {
   mostrarMensagem: MostrarMensagem;
@@ -51,8 +52,18 @@ export function DoacoesTab({ mostrarMensagem }: Props) {
     }
   }
 
+  async function removerFoto(doacao: Doacao, fotoUuid: string) {
+    if (!confirm("Remover esta foto?")) return;
+    try {
+      await api.delete(`/doacoes/${doacao.uuid}/fotos/${fotoUuid}`);
+      await recarregar();
+    } catch (e) {
+      mostrarMensagem(e instanceof ApiError ? acentuar(e.message) : "Falha ao remover foto.");
+    }
+  }
+
   async function removerDoacao(doacao: Doacao) {
-    if (!confirm("Remover esta doação e todos os materiais associados?")) return;
+    if (!confirm("Remover esta doação, com os materiais e as fotos?")) return;
     try {
       await api.delete(`/doacoes/${doacao.uuid}`);
       await recarregar();
@@ -134,6 +145,20 @@ export function DoacoesTab({ mostrarMensagem }: Props) {
                   ))
                 )}
               </div>
+              {doacao.fotos?.length > 0 && (
+                <div className="flex flex-wrap gap-3 pt-1">
+                  {doacao.fotos.map((foto, indice) => (
+                    <FotoDoada
+                      key={foto.uuid}
+                      doacaoUuid={doacao.uuid}
+                      fotoUuid={foto.uuid}
+                      rotulo={`foto ${indice + 1} de ${doacao.nome}`}
+                      aoRemover={() => removerFoto(doacao, foto.uuid)}
+                      aoFalhar={() => mostrarMensagem("Não foi possível abrir a foto.")}
+                    />
+                  ))}
+                </div>
+              )}
             </div>
           ))
         )}

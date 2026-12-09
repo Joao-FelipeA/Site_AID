@@ -289,6 +289,23 @@ export async function buscarFotoDeUsuario(uuid: string, versao: string): Promise
   return resposta.blob();
 }
 
+/** Anexa uma foto a doacao recem registrada, com o passe devolvido no registro. */
+export async function enviarFotoDeDoacao(doacaoUuid: string, passe: string, arquivo: Blob): Promise<void> {
+  await apiFetch<unknown>(`/doacoes/${doacaoUuid}/fotos`, {
+    method: "POST",
+    headers: { "Content-Type": "application/octet-stream", "X-Passe-De-Fotos": passe },
+    body: arquivo,
+  });
+}
+
+/** Foto de uma doacao, so para administradores (null se ja foi apagada). */
+export async function buscarFotoDeDoacao(doacaoUuid: string, fotoUuid: string): Promise<Blob | null> {
+  const resposta = await fetch(`${API_BASE_URL}/doacoes/${doacaoUuid}/fotos/${fotoUuid}`, {
+    headers: { Authorization: `Bearer ${getToken()}` },
+  });
+  return resposta.ok ? resposta.blob() : null;
+}
+
 /** Envia a foto crua (nunca como JSON). */
 export async function enviarFoto(arquivo: File): Promise<void> {
   await apiFetch<{ temFoto: boolean }>("/usuarios/me/foto", {

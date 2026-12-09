@@ -30,7 +30,6 @@ export function Header() {
   const primeiroNome = usuario ? (usuario.nome.trim().split(/\s+/)[0] ?? "") : (visitante?.nome ?? "");
 
   const inicio: ItemNav = { chave: "inicio", label: "Início", href: "/", icone: "home" };
-  const noticias: ItemNav = { chave: "noticias", label: "Notícias", href: "/#noticias", icone: "newspaper" };
   const painel: ItemNav = { chave: "painel", label: "Meu painel", href: hrefPainel, icone: "dashboard" };
   const quemSomos: ItemNav = { chave: "quem-somos", label: "Quem somos", href: "/quem-somos", icone: "group" };
   const forum: ItemNav = { chave: "forum", label: "Fórum", href: "/forum", icone: "forum" };
@@ -39,19 +38,17 @@ export function Header() {
 
   const minhaConta: ItemNav = { chave: "minha-conta", label: "Minha conta", href: "/minha-conta", icone: "person" };
 
-  const linksDesktop = logado ? (comPaineis ? [inicio, noticias, forum, painel] : [inicio, noticias, forum]) : [inicio, noticias, forum, quemSomos, fale];
+  const linksDesktop = logado ? (comPaineis ? [inicio, forum, painel] : [inicio, forum]) : [inicio, forum, quemSomos, fale];
   const linksMobile = logado
     ? comPaineis
-      ? [inicio, noticias, forum, painel, perfil, quemSomos, fale]
-      : [inicio, noticias, forum, quemSomos, fale]
+      ? [inicio, forum, painel, perfil, quemSomos, fale]
+      : [inicio, forum, quemSomos, fale]
     : visitante
-      ? [inicio, noticias, forum, minhaConta, quemSomos, fale]
-      : [inicio, noticias, forum, quemSomos, fale];
+      ? [inicio, forum, minhaConta, quemSomos, fale]
+      : [inicio, forum, quemSomos, fale];
   const itensConta = visitante ? [minhaConta, forum] : comPaineis ? [painel, perfil, quemSomos, fale] : [quemSomos, fale];
 
   function ativoItem(item: ItemNav) {
-    if (item.chave === "inicio") return location.pathname === "/" && location.hash !== "#noticias";
-    if (item.chave === "noticias") return location.pathname === "/" && location.hash === "#noticias";
     if (item.chave === "forum") return location.pathname === "/forum" || location.pathname.startsWith("/forum/");
     return location.pathname === item.href;
   }

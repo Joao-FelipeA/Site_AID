@@ -172,8 +172,21 @@ model Doacao {
   dtaCriacao DateTime @default(now()) @map("dta_criacao")
 
   materiais MaterialDoado[]
+  fotos     DoacaoFoto[]
 
   @@map("doacao")
+}
+
+// Foto opcional anexada a doacao. "chave" e o nome do arquivo no armazenamento privado.
+model DoacaoFoto {
+  uuid       String   @id @default(uuid())
+  doacaoUuid String   @map("doacao_id")
+  doacao     Doacao   @relation(fields: [doacaoUuid], references: [uuid], onDelete: Cascade)
+  chave      String
+  dtaCriacao DateTime @default(now()) @map("dta_criacao")
+
+  @@index([doacaoUuid])
+  @@map("doacao_foto")
 }
 
 // Tabela "Material_Doado" do diagrama.
