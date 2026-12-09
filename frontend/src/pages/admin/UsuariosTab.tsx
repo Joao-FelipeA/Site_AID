@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import { createPortal } from "react-dom";
 import { useAuth } from "../../lib/auth";
 import { esquecerFotoDoAutor, fotoDeUsuarioEmCache } from "../../lib/fotos";
 import { SeloFaltas, ordem } from "../../components/AvisoFaltas";
@@ -117,6 +118,93 @@ function RemoverFotoModal({ usuario, onFechar, onRemovida }: { usuario: Usuario;
         </button>
       </div>
     </Modal>
+  );
+}
+
+interface ItemMenu {
+  rotulo: string;
+  ao: () => void;
+  perigo?: boolean;
+  aviso?: boolean;
+}
+
+/** Botão "Ações" com o menu das ações menos frequentes. Posição fixa para não ser cortado pela rolagem da tabela. */
+function MenuAcoes({ nome, itens }: { nome: string; itens: ItemMenu[] }) {
+  const [posicao, setPosicao] = useState<{ top: number; direita: number } | null>(null);
+  const botao = useRef<HTMLButtonElement>(null);
+
+  useEffect(() => {
+    if (!posicao) return;
+    const fechar = () => setPosicao(null);
+    const tecla = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        setPosicao(null);
+        botao.current?.focus();
+      }
+    };
+    window.addEventListener("scroll", fechar, true);
+    window.addEventListener("resize", fechar);
+    window.addEventListener("keydown", tecla);
+    return () => {
+      window.removeEventListener("scroll", fechar, true);
+      window.removeEventListener("resize", fechar);
+      window.removeEventListener("keydown", tecla);
+    };
+  }, [posicao]);
+
+  function alternar() {
+    if (posicao) return setPosicao(null);
+    const r = botao.current?.getBoundingClientRect();
+    if (!r) return;
+    const altura = itens.length * 36 + 8;
+    const top = r.bottom + altura > window.innerHeight ? Math.max(8, r.top - altura) : r.bottom + 4;
+    setPosicao({ top, direita: window.innerWidth - r.right });
+  }
+
+  return (
+    <>
+      <button
+        ref={botao}
+        type="button"
+        aria-haspopup="menu"
+        aria-expanded={posicao !== null}
+        aria-label={`Mais ações para ${nome}`}
+        onClick={alternar}
+        className="bg-cyan/10 text-ice text-xs px-3 py-1.5 border border-cyan/40 hover:bg-cyan hover:text-black transition-colors rounded"
+      >
+        Ações ▾
+      </button>
+      {posicao &&
+        createPortal(
+        <>
+          <div className="fixed inset-0 z-40" onClick={() => setPosicao(null)} aria-hidden="true" />
+          <ul
+            role="menu"
+            style={{ top: posicao.top, right: posicao.direita }}
+            className="fixed z-50 min-w-44 rounded-lg border border-cyan/30 bg-panel py-1 text-left shadow-xl"
+          >
+            {itens.map((item) => (
+              <li key={item.rotulo} role="none">
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    setPosicao(null);
+                    item.ao();
+                  }}
+                  className={`block w-full px-4 py-2 text-left text-sm hover:bg-cyan/10 ${
+                    item.perigo ? "text-red-300" : item.aviso ? "text-yellow-300" : "text-ice"
+                  }`}
+                >
+                  {item.rotulo}
+                </button>
+              </li>
+            ))}
+          </ul>
+        </>,
+        document.body,
+      )}
+    </>
   );
 }
 
@@ -273,24 +361,24 @@ export function UsuariosTab({ usuarios, recarregar, mostrarMensagem }: Props) {
           <thead className="bg-black/25 text-cyan text-xs ">
             <tr>
               <th className="px-4 py-3">Nome</th>
-              <th className="px-4 py-3">RGM</th>
+              <th className="px-4 py-3 hidden xl:table-cell">RGM</th>
               <th
-                className="px-4 py-3 cursor-pointer select-none hover:text-white transition-colors"
+                className="px-4 py-3 cursor-pointer select-none hover:text-white transition-colors hidden xl:table-cell"
                 onClick={() => alternarOrdenacao("dia")}
                 title="Ordenar por dia da semana"
               >
                 Dia{ordenarPor === "dia" ? (ordemAscendente ? " ▲" : " ▼") : ""}
               </th>
               <th
-                className="px-4 py-3 cursor-pointer select-none hover:text-white transition-colors"
+                className="px-4 py-3 cursor-pointer select-none hover:text-white transition-colors hidden xl:table-cell"
                 onClick={() => alternarOrdenacao("robotica")}
                 title="Ordenar por horário de robótica"
               >
                 Robótica{ordenarPor === "robotica" ? (ordemAscendente ? " ▲" : " ▼") : ""}
               </th>
-              <th className="px-4 py-3">Freq.</th>
-              <th className="px-4 py-3">Faltas</th>
-              <th className="px-4 py-3">Perfil</th>
+              <th className="px-4 py-3 hidden xl:table-cell">Freq.</th>
+              <th className="px-4 py-3 hidden xl:table-cell">Faltas</th>
+              <th className="px-4 py-3 hidden xl:table-cell">Perfil</th>
               <th className="px-4 py-3 text-right">Ações</th>
             </tr>
           </thead>
@@ -328,6 +416,22 @@ export function UsuariosTab({ usuarios, recarregar, mostrarMensagem }: Props) {
                         🔔 Pediu reset
                       </span>
                     )}
+                    <div className="mt-1 text-xs font-normal text-gray-400 xl:hidden">
+                      {[
+                        usuario.eAdmin ? "Admin" : null,
+                        usuario.rgm,
+                        usuario.diaAula ? labelDiaSemana(usuario.diaAula) : null,
+                        usuario.interesseRobotica && usuario.horarioRobotica ? `Robótica ${labelHorarioRobotica(usuario.horarioRobotica)}` : null,
+                        `${usuario.frequencia} ${usuario.frequencia === 1 ? "presença" : "presenças"}`,
+                      ]
+                        .filter(Boolean)
+                        .join(" · ")}
+                    </div>
+                    {!usuario.eAdmin && usuario.faltas && usuario.faltas.nivel !== "ok" && (
+                      <div className="mt-1 xl:hidden">
+                        <SeloFaltas faltas={usuario.faltas} />
+                      </div>
+                    )}
                     {(usuario.telefone || usuario.email || usuario.curso || usuario.periodo) && (
                       <div className="mt-1 text-xs font-normal text-gray-500">
                         {[usuario.telefone, usuario.email, [usuario.curso, usuario.periodo].filter(Boolean).join(" · ")]
@@ -336,8 +440,8 @@ export function UsuariosTab({ usuarios, recarregar, mostrarMensagem }: Props) {
                       </div>
                     )}
                   </td>
-                  <td className="px-4 py-2">{usuario.rgm}</td>
-                  <td className="px-4 py-2">
+                  <td className="px-4 py-2 hidden xl:table-cell">{usuario.rgm}</td>
+                  <td className="px-4 py-2 hidden xl:table-cell">
                     {usuario.diaAula ? (
                       <span
                         className="inline-block whitespace-nowrap text-xs bg-cyan/10 border border-cyan/40 text-cyan px-1.5 py-0.5 rounded"
@@ -349,7 +453,7 @@ export function UsuariosTab({ usuarios, recarregar, mostrarMensagem }: Props) {
                       <span className="text-gray-400 text-xs">—</span>
                     )}
                   </td>
-                  <td className="px-4 py-2">
+                  <td className="px-4 py-2 hidden xl:table-cell">
                     {usuario.interesseRobotica ? (
                       usuario.horarioRobotica ? (
                         <span
@@ -365,9 +469,9 @@ export function UsuariosTab({ usuarios, recarregar, mostrarMensagem }: Props) {
                       <span className="text-gray-400 text-xs">—</span>
                     )}
                   </td>
-                  <td className="px-4 py-2">{usuario.frequencia}</td>
-                  <td className="px-4 py-2">{usuario.eAdmin ? <span className="text-gray-400 text-xs">—</span> : <SeloFaltas faltas={usuario.faltas} />}</td>
-                  <td className="px-4 py-2">
+                  <td className="px-4 py-2 hidden xl:table-cell">{usuario.frequencia}</td>
+                  <td className="px-4 py-2 hidden xl:table-cell">{usuario.eAdmin ? <span className="text-gray-400 text-xs">—</span> : <SeloFaltas faltas={usuario.faltas} />}</td>
+                  <td className="px-4 py-2 hidden xl:table-cell">
                     {usuario.eAdmin ? (
                       <span className="text-xs px-2 py-0.5 rounded-full bg-neon/20 text-neon border border-neon/50">
                         Admin
@@ -381,65 +485,31 @@ export function UsuariosTab({ usuarios, recarregar, mostrarMensagem }: Props) {
                   <td className="px-4 py-2 text-right whitespace-nowrap">
                     <button
                       onClick={() => setModal({ tipo: "editar", usuario })}
-                      className="bg-cyan/20 text-cyan text-xs px-2 py-1.5 border border-cyan hover:bg-cyan hover:text-black transition-colors rounded"
+                      className="bg-cyan/20 text-cyan text-xs px-3 py-1.5 border border-cyan hover:bg-cyan hover:text-black transition-colors rounded"
                     >
                       Editar
                     </button>{" "}
-                    {!usuario.arquivado && (
-                      <>
-                        <button
-                          onClick={() => setModal({ tipo: "trocar-dias", usuario })}
-                          className="bg-cyan/10 text-ice text-xs px-2 py-1.5 border border-cyan/40 hover:bg-cyan hover:text-black transition-colors rounded"
-                        >
-                          Dias
-                        </button>{" "}
-                        <button
-                          onClick={() => setModal({ tipo: "robotica", usuario })}
-                          className="bg-cyan/10 text-ice text-xs px-2 py-1.5 border border-cyan/40 hover:bg-cyan hover:text-black transition-colors rounded"
-                        >
-                          Robótica
-                        </button>{" "}
-                        <button
-                          onClick={() => resetarSenha(usuario)}
-                          className="bg-cyan/10 text-ice text-xs px-2 py-1.5 border border-cyan/40 hover:bg-cyan hover:text-black transition-colors rounded"
-                        >
-                          Resetar Senha
-                        </button>{" "}
-                      </>
-                    )}
-                    {usuario.arquivado ? (
-                      <button
-                        onClick={() => reativarUsuario(usuario)}
-                        className="bg-neon/10 text-neon text-xs px-2 py-1.5 border border-neon hover:bg-neon hover:text-black transition-colors rounded"
-                      >
-                        Reativar
-                      </button>
-                    ) : (
-                      !usuario.eAdmin && (
-                        <button
-                          onClick={() => arquivarUsuario(usuario)}
-                          className="bg-yellow-500/10 text-yellow-400 text-xs px-2 py-1.5 border border-yellow-500/60 hover:bg-yellow-500 hover:text-black transition-colors rounded"
-                        >
-                          Arquivar
-                        </button>
-                      )
-                    )}{" "}
-                    {usuario.temFoto && (
-                      <>
-                        <button
-                          onClick={() => setModal({ tipo: "remover-foto", usuario })}
-                          className="bg-red-900/30 text-red-400 text-xs px-2 py-1.5 border border-red-700 hover:bg-red-700 hover:text-white transition-colors rounded"
-                        >
-                          Remover foto
-                        </button>{" "}
-                      </>
-                    )}
-                    <button
-                      onClick={() => removerUsuario(usuario)}
-                      className="bg-red-900/30 text-red-400 text-xs px-2 py-1.5 border border-red-700 hover:bg-red-700 hover:text-white transition-colors rounded"
-                    >
-                      Excluir
-                    </button>
+                    <MenuAcoes
+                      nome={usuario.nome}
+                      itens={[
+                        ...(!usuario.arquivado
+                          ? [
+                              { rotulo: "Trocar dia de aula", ao: () => setModal({ tipo: "trocar-dias", usuario }) },
+                              { rotulo: "Robótica", ao: () => setModal({ tipo: "robotica", usuario }) },
+                              { rotulo: "Resetar senha", ao: () => resetarSenha(usuario) },
+                            ]
+                          : []),
+                        ...(usuario.arquivado
+                          ? [{ rotulo: "Reativar", ao: () => reativarUsuario(usuario) }]
+                          : !usuario.eAdmin
+                            ? [{ rotulo: "Arquivar", ao: () => arquivarUsuario(usuario), aviso: true }]
+                            : []),
+                        ...(usuario.temFoto
+                          ? [{ rotulo: "Remover foto", ao: () => setModal({ tipo: "remover-foto", usuario }), perigo: true }]
+                          : []),
+                        { rotulo: "Excluir", ao: () => removerUsuario(usuario), perigo: true },
+                      ]}
+                    />
                   </td>
                 </tr>
               ))

@@ -62,7 +62,7 @@ export function AdminDashboard() {
         <Banner texto={mensagem?.texto ?? null} tipo={mensagem?.tipo} />
 
         {aba === "usuarios" && (
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <div className="grid grid-cols-3 gap-2 sm:gap-3">
             <Metrica valor={ativos.length} label="Usuários ativos" icone="group" />
             <Metrica valor={totalAdmins} label="Administradores" icone="shield_person" />
             <Metrica valor={totalFrequencia} label="Presenças somadas" icone="how_to_reg" />
@@ -93,13 +93,13 @@ export function AdminDashboard() {
 
 function Metrica({ valor, label, icone }: { valor: number; label: string; icone: string }) {
   return (
-    <div className="cartao p-4 flex items-center gap-4">
-      <span className="grid place-items-center w-12 h-12 rounded-xl border border-cyan/20 bg-cyan/10 text-cyan">
+    <div className="cartao p-3 sm:p-4 flex items-center gap-4">
+      <span className="hidden sm:grid place-items-center w-12 h-12 rounded-xl border border-cyan/20 bg-cyan/10 text-cyan">
         <Icone nome={icone} className="text-[24px]" />
       </span>
       <span>
         <span className="block font-headline text-3xl font-bold leading-none">{valor}</span>
-        <span className="block mt-1 text-sm text-gray-400">{label}</span>
+        <span className="block mt-1 text-xs sm:text-sm text-gray-400">{label}</span>
       </span>
     </div>
   );
