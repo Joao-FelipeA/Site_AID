@@ -22,12 +22,14 @@ export const chavesDaFoto = (base: string) => ({ mini: `${base}-mini.webp`, perf
 
 let fila: Promise<unknown> = Promise.resolve();
 
-/** Uma foto por vez (em todos os pedidos): limita o pico de memoria do processo. */
-export function processarFoto(bytes: Buffer): Promise<{ mini: Buffer; perfil: Buffer }> {
-  const resultado = fila.then(() => processar(bytes));
+/** Uma imagem por vez (em todos os pedidos): limita o pico de memoria do processo. */
+export function emFila<T>(tarefa: () => Promise<T>): Promise<T> {
+  const resultado = fila.then(tarefa);
   fila = resultado.catch(() => undefined);
   return resultado;
 }
+
+export const processarFoto = (bytes: Buffer): Promise<{ mini: Buffer; perfil: Buffer }> => emFila(() => processar(bytes));
 
 async function processar(bytes: Buffer): Promise<{ mini: Buffer; perfil: Buffer }> {
   if (!tipoDaImagem(bytes)) throw new AppError(400, "Envie uma imagem PNG, JPG ou WebP.");

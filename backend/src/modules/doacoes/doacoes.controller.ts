@@ -1,4 +1,4 @@
-import { Request, Response } from "express";
+import { NextFunction, Request, Response } from "express";
 import { sincronizarPlanilhaDoacoes } from "../../services/doacoesSheetService";
 import {
   atualizarDoacaoSchema,
@@ -6,6 +6,7 @@ import {
   criarMaterialSchema,
 } from "./doacoes.schema";
 import * as doacoesService from "./doacoes.service";
+import { conferirPasse, criarPasse } from "./foto";
 
 async function sincronizarPlanilhaComAviso(): Promise<string | undefined> {
   try {
@@ -35,7 +36,33 @@ export async function criar(req: Request, res: Response): Promise<void> {
   // Rota publica: nao devolve telefone, e-mail nem contato (so o admin os ve).
   // O erro da planilha pode citar dados internos: fica so no log.
   if (avisoPlanilha) console.error(avisoPlanilha);
-  res.status(201).json({ doacao: { uuid: doacao.uuid, nome: doacao.nome, materiais: doacao.materiais } });
+  res.status(201).json({
+    doacao: { uuid: doacao.uuid, nome: doacao.nome, materiais: doacao.materiais },
+    passeDeFotos: criarPasse(doacao.uuid),
+  });
+}
+
+/** Roda antes de ler o corpo: sem passe valido, o arquivo nem e recebido. */
+export function exigirPasseDeFotos(req: Request, _res: Response, next: NextFunction): void {
+  conferirPasse(req.headers["x-passe-de-fotos"], req.params.uuid);
+  next();
+}
+
+export async function adicionarFoto(req: Request, res: Response): Promise<void> {
+  const bytes = Buffer.isBuffer(req.body) ? req.body : Buffer.alloc(0);
+  const foto = await doacoesService.adicionarFoto(req.params.uuid, bytes);
+  res.status(201).json({ foto });
+}
+
+export async function verFoto(req: Request, res: Response): Promise<void> {
+  const conteudo = await doacoesService.lerFoto(req.params.uuid, req.params.fotoUuid);
+  res.set({ "Content-Type": "image/webp", "Cache-Control": "no-store" });
+  res.end(conteudo);
+}
+
+export async function removerFoto(req: Request, res: Response): Promise<void> {
+  await doacoesService.removerFoto(req.params.uuid, req.params.fotoUuid);
+  res.status(204).end();
 }
 
 export async function atualizar(req: Request, res: Response): Promise<void> {

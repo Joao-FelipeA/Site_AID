@@ -3,12 +3,13 @@ import { Icone } from "../components/Icone";
 import { useState, type FormEvent } from "react";
 import { Layout } from "../components/Layout";
 import { Banner } from "../components/Banner";
-import { api, ApiError } from "../lib/api";
+import { api, ApiError, enviarFotoDeDoacao } from "../lib/api";
+import { FotosDaDoacao, type FotoEscolhida } from "../components/FotosDaDoacao";
 import { acentuar, errosPorCampo, type ErrosPorCampo } from "../lib/erros";
 
 const CAMPO = "w-full rounded-[10px] border border-cyan/30 bg-black/35 px-3.5 py-2.5 text-ice placeholder:text-gray-600 focus:border-cyan focus:outline-none";
 
-const ACEITOS = ["Computadores", "Notebooks", "Monitores", "Teclados", "Mouses", "Peças e outros eletrônicos"];
+const ACEITOS = ["Computadores", "Notebooks", "Monitores", "Teclados", "Mouses", "Placas e componentes", "Outros eletrônicos"];
 
 export function Doacao() {
   const [nome, setNome] = useState("");
@@ -16,6 +17,7 @@ export function Doacao() {
   const [email, setEmail] = useState("");
   const [erros, setErros] = useState<ErrosPorCampo>({});
   const [materiais, setMateriais] = useState<string[]>([""]);
+  const [fotos, setFotos] = useState<FotoEscolhida[]>([]);
   const [carregando, setCarregando] = useState(false);
   const [mensagem, setMensagem] = useState<{ texto: string; tipo: "erro" | "sucesso" } | null>(null);
 
@@ -40,13 +42,26 @@ export function Doacao() {
 
     setCarregando(true);
     try {
-      await api.post("/doacoes", {
+      const { doacao, passeDeFotos } = await api.post<{ doacao: { uuid: string }; passeDeFotos: string }>("/doacoes", {
         nome: nome.trim(),
         telefone: telefone.trim(),
         ...(email.trim() ? { email: email.trim() } : {}),
         materiais: materiaisPreenchidos,
       });
-      setMensagem({ texto: "Doação registrada. A equipe vai usar seu telefone para combinar a entrega. Obrigado!", tipo: "sucesso" });
+      // A doacao ja esta registrada: foto que falhar nao desfaz nem repete o registro.
+      let falharam = 0;
+      for (const foto of fotos) {
+        await enviarFotoDeDoacao(doacao.uuid, passeDeFotos, foto.arquivo).catch(() => (falharam += 1));
+      }
+      const aviso = falharam
+        ? ` ${falharam === 1 ? "Uma foto não foi enviada" : `${falharam} fotos não foram enviadas`}; você pode mostrá-las à equipe na entrega.`
+        : "";
+      setMensagem({
+        texto: `Doação registrada. A equipe vai usar seu telefone para combinar a entrega. Obrigado!${aviso}`,
+        tipo: "sucesso",
+      });
+      fotos.forEach((f) => URL.revokeObjectURL(f.previa));
+      setFotos([]);
       setNome("");
       setTelefone("");
       setEmail("");
@@ -147,6 +162,8 @@ export function Doacao() {
             Adicionar material
           </button>
         </fieldset>
+
+        <FotosDaDoacao fotos={fotos} onChange={setFotos} />
 
         <button type="submit" disabled={carregando} className="btn-neon-fill w-full rounded-[10px] py-3 font-semibold">
           <span>{carregando ? "Registrando…" : "Registrar doação"}</span>

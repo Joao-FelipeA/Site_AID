@@ -140,6 +140,7 @@ export interface Doacao {
   email: string | null;
   dtaCriacao: string;
   materiais: MaterialDoado[];
+  fotos: { uuid: string }[];
 }
 
 // ---------- Selecao de turma ----------
