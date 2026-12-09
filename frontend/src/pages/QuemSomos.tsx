@@ -1,3 +1,4 @@
+import { Link } from "react-router-dom";
 import { Layout } from "../components/Layout";
 import { CabecalhoPagina } from "../components/CabecalhoPagina";
 import { Icone } from "../components/Icone";
@@ -10,37 +11,68 @@ const ETAPAS = [
   { icone: "volunteer_activism", titulo: "Doamos", texto: "Para quem mais precisa" },
 ];
 
+const FORMAS = [
+  { titulo: "Doe um equipamento", texto: "Computadores, monitores, teclados e outros eletrônicos.", rotulo: "Quero doar", para: "/doacao" },
+  { titulo: "Entre nas aulas", texto: "Peça sua vaga. A equipe responde depois de analisar os pedidos.", rotulo: "Quero participar", para: "/quero-participar" },
+  { titulo: "Fale com a equipe", texto: "Dúvidas, sugestões ou combinar a entrega de uma doação.", rotulo: "Ver contatos", para: "/fale-conosco" },
+];
+
 export function QuemSomos() {
   return (
-    <Layout publica largura="max-w-4xl">
-      <CabecalhoPagina titulo="Quem nós somos" />
+    <Layout publica largura="max-w-5xl">
+      <CabecalhoPagina
+        titulo="Quem somos"
+        descricao="O AID (Apoio à Inclusão Digital) é um projeto de extensão universitária do UNIPÊ, em João Pessoa."
+      />
 
-      <section className="relative overflow-hidden rounded-2xl border border-cyan/35 p-7 md:p-9 bg-[radial-gradient(520px_240px_at_100%_0%,rgba(12,94,206,0.38),transparent_70%),linear-gradient(135deg,rgba(18,77,62,0.95),rgba(1,39,30,0.96))]">
-        <h2 className="font-headline text-3xl md:text-4xl font-semibold max-w-[20ch]">Tecnologia para quem mais precisa</h2>
-        <p className="mt-4 max-w-[62ch] leading-relaxed text-gray-300">
-          O <strong className="text-ice">Projeto AID</strong> é uma iniciativa de extensão que recebe doações de
-          eletrônicos, monta computadores funcionais e os doa gratuitamente para pessoas e famílias sem acesso ao
-          mundo digital.
-        </p>
-        <p className="mt-5 flex flex-wrap gap-x-6 gap-y-2 text-sm text-gray-300">
-          <span className="flex items-center gap-2"><Icone nome="schedule" className="text-[18px] text-cyan" />Segunda a sexta</span>
-          <span className="flex items-center gap-2"><Icone nome="school" className="text-[18px] text-cyan" />Extensão universitária</span>
-        </p>
-      </section>
+      <div className="grid grid-cols-1 items-center gap-6 md:grid-cols-[3fr_2fr]">
+        <img
+          src="/assets/galeria/coleta-1600.webp"
+          srcSet="/assets/galeria/coleta-800.webp 800w, /assets/galeria/coleta-1600.webp 1600w"
+          sizes="(min-width: 768px) 600px, 100vw"
+          width={1600}
+          height={900}
+          alt="Muitos gabinetes e peças no gramado, ao lado de contêineres, com integrantes organizando"
+          className="aspect-video h-auto w-full rounded-2xl border border-cyan/35 object-cover"
+        />
+        <div className="flex flex-col gap-4 leading-relaxed text-gray-300">
+          <p className="text-lg">
+            Equipamento parado em casa pode virar o primeiro computador de alguém. É esse o trabalho do projeto.
+          </p>
+          <p className="flex items-center gap-2 text-sm">
+            <Icone nome="schedule" className="text-[20px] text-neon" />
+            Atendimento de segunda a sexta, das 14h às 18h
+          </p>
+        </div>
+      </div>
 
-      <h2 className="mt-4 font-sub text-xl text-ice">Como funciona</h2>
-      <ol className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-3 mb-10">
+      <h2 className="mt-6 font-sub text-xl text-ice">O caminho de um computador doado</h2>
+      <ol className="grid grid-cols-1 gap-5 border-y border-cyan/20 py-6 sm:grid-cols-2 md:grid-cols-4">
         {ETAPAS.map((etapa, i) => (
-          <li key={etapa.titulo} className="cartao p-4 flex flex-col gap-2">
-            <span className="flex items-center justify-between">
-              <Icone nome={etapa.icone} className="text-[28px] text-cyan" />
-              <span className="font-headline text-2xl font-bold text-gray-600">{i + 1}</span>
-            </span>
-            <span className="font-headline font-semibold text-ice">{etapa.titulo}</span>
-            <span className="text-sm text-gray-400">{etapa.texto}</span>
+          <li key={etapa.titulo} className="flex flex-col gap-1.5">
+            <Icone nome={etapa.icone} className="text-[32px] text-neon" />
+            <h3 className="font-headline text-lg font-semibold text-ice">
+              {i + 1}. {etapa.titulo}
+            </h3>
+            <p className="text-sm text-gray-400">{etapa.texto}</p>
           </li>
         ))}
       </ol>
+
+      <h2 className="mt-6 font-sub text-xl text-ice">Como você pode participar</h2>
+      <ul className="cartao mb-10 divide-y divide-cyan/15">
+        {FORMAS.map((forma) => (
+          <li key={forma.para} className="flex flex-wrap items-center justify-between gap-3 p-5">
+            <div className="min-w-0">
+              <h3 className="font-headline text-lg font-semibold text-ice">{forma.titulo}</h3>
+              <p className="text-sm text-gray-400">{forma.texto}</p>
+            </div>
+            <Link to={forma.para} className="btn-outline-cyan rounded-[10px] px-4 py-2 text-sm font-semibold text-ice">
+              {forma.rotulo}
+            </Link>
+          </li>
+        ))}
+      </ul>
     </Layout>
   );
 }
