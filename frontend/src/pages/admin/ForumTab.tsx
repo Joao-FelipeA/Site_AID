@@ -4,8 +4,8 @@ import { Banner } from "../../components/Banner";
 import { Modal } from "../../components/Modal";
 import { BOTAO_CIANO, BOTAO_NEUTRO, BOTAO_PERIGO, CAMPO, NomeAutor, Paginacao } from "../../components/ForumPecas";
 import { api } from "../../lib/api";
-import { atividadeRelativa, dataHora, mensagemDeLeitura, mensagemDoErro } from "../../lib/forum";
-import type { ForumBloqueio, ForumDenuncia, ForumListaTopicos, ForumTopicoResumo, ForumVisitante } from "../../lib/types";
+import { atividadeRelativa, CATEGORIAS, LISTA_DE_CATEGORIAS, dataHora, mensagemDeLeitura, mensagemDoErro } from "../../lib/forum";
+import type { CategoriaForum, ForumBloqueio, ForumDenuncia, ForumListaTopicos, ForumTopicoResumo, ForumVisitante } from "../../lib/types";
 import type { MostrarMensagem } from "./AdminDashboard";
 import { soNumeros } from "../../lib/rgm";
 
@@ -195,6 +195,23 @@ export function ForumTab({ mostrarMensagem }: { mostrarMensagem: MostrarMensagem
     }
   }
 
+  // Fixar e mover se desfazem na hora, por isso não pedem confirmação.
+  async function organizar(acao: () => Promise<unknown>, sucesso: string) {
+    if (ocupado) return;
+    setOcupado(true);
+    try {
+      await acao();
+      mostrarMensagem(sucesso, "sucesso");
+      await carregarTopicos(paginaTopicos);
+    } catch (e) {
+      mostrarMensagem(mensagemDoErro(e, "Não foi possível concluir a ação."));
+    } finally {
+      setOcupado(false);
+    }
+  }
+
+  const rota = (t: ForumTopicoResumo) => `/forum/admin/topicos/${encodeURIComponent(t.uuid)}`;
+
   async function bloquear(e: FormEvent) {
     e.preventDefault();
     if (bloqueando || !rgm.trim()) return;
@@ -281,7 +298,7 @@ export function ForumTab({ mostrarMensagem }: { mostrarMensagem: MostrarMensagem
 
       <section aria-labelledby="forum-topicos" className="flex flex-col gap-3">
         <h2 id="forum-topicos" className="font-headline text-lg text-ice">
-          Tópicos recentes
+          Tópicos
         </h2>
         <Banner texto={erroTopicos} />
         {topicos === null && !erroTopicos && <p className="text-gray-400" role="status">Carregando...</p>}
@@ -299,11 +316,41 @@ export function ForumTab({ mostrarMensagem }: { mostrarMensagem: MostrarMensagem
                 </span>
                 <span>{atividadeRelativa(t.dtaUltimaAtividade)}</span>
                 {t.status === "FECHADO" && <span className="text-gray-300">Fechado</span>}
+                {t.fixado && <span className="text-neon">Fixado</span>}
               </div>
               <div className="flex flex-wrap gap-2">
                 <button type="button" className={BOTAO_NEUTRO} disabled={ocupado} onClick={() => (t.status === "FECHADO" ? abrirTopico(t) : pedir({ tipo: "fechar", topico: t }))}>
                   {t.status === "FECHADO" ? "Abrir" : "Fechar"}
                 </button>
+                <button
+                  type="button"
+                  className={BOTAO_NEUTRO}
+                  disabled={ocupado}
+                  onClick={() =>
+                    organizar(
+                      () => api.post(`${rota(t)}/${t.fixado ? "desafixar" : "fixar"}`),
+                      t.fixado ? "Tópico desafixado." : "Tópico fixado no topo.",
+                    )
+                  }
+                >
+                  {t.fixado ? "Desafixar" : "Fixar"}
+                </button>
+                <select
+                  aria-label={`Categoria de ${t.titulo}`}
+                  value={t.categoria}
+                  disabled={ocupado}
+                  onChange={(e) => {
+                    const categoria = e.target.value as CategoriaForum;
+                    void organizar(() => api.put(`${rota(t)}/categoria`, { categoria }), "Categoria alterada.");
+                  }}
+                  className="rounded-[9px] border border-[var(--linha-forte)] bg-black/35 px-2 py-2 text-sm text-gray-300"
+                >
+                  {LISTA_DE_CATEGORIAS.map((c) => (
+                    <option key={c} value={c}>
+                      {CATEGORIAS[c]}
+                    </option>
+                  ))}
+                </select>
                 <button type="button" className={BOTAO_PERIGO} onClick={() => pedir({ tipo: "excluir", topico: t })}>
                   Excluir
                 </button>

@@ -188,6 +188,10 @@ mensagem mostra o selo Aluno, Admin ou Visitante.
   denúncias estão abertas. Para cada uma: Ocultar, Manter ou Bloquear autor.
   Também dá para fechar, abrir e excluir tópicos, remover mensagens (apaga o
   texto para sempre) e restaurar o que foi ocultado.
+- **Organização:** na mesma aba, **Fixar** põe o tópico no topo da lista e a
+  caixa ao lado muda a categoria (Dúvidas de hardware, Programas e sistemas,
+  Robótica, Aulas e avisos do AID ou Geral). A busca do fórum procura no título
+  e nas mensagens visíveis, e diferencia acentos.
 - **Bloqueio por RGM** vale mesmo se a conta for recriada, mas não alcança a conta
   de visitante: um aluno bloqueado pode abrir uma com o Google (bloqueie-a
   também).

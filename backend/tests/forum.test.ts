@@ -122,7 +122,7 @@ describe("forum: criar e ler", () => {
     assert.equal(dele.corpo.mensagens[0].editada, false);
     assert.equal(dele.corpo.mensagens[0].estado, "VISIVEL");
     assert.equal(dele.corpo.mensagens[0].textoOriginal, undefined);
-    assert.deepEqual(Object.keys(dele.corpo.topico).sort(), ["dtaCriacao", "status", "titulo", "uuid"]);
+    assert.deepEqual(Object.keys(dele.corpo.topico).sort(), ["categoria", "dtaCriacao", "fixado", "status", "titulo", "uuid"]);
   });
 
   it("lista por atividade recente, 20 por pagina, e responder sobe o topico", async () => {

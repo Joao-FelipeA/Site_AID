@@ -1,5 +1,17 @@
 import { ApiError } from "./api";
 import { acentuar } from "./erros";
+import type { CategoriaForum } from "./types";
+
+// Mesma lista do servidor (CategoriaForum no schema do banco).
+export const CATEGORIAS: Record<CategoriaForum, string> = {
+  HARDWARE: "Dúvidas de hardware",
+  PROGRAMAS: "Programas e sistemas",
+  ROBOTICA: "Robótica",
+  AVISOS: "Aulas e avisos do AID",
+  GERAL: "Geral",
+};
+
+export const LISTA_DE_CATEGORIAS = Object.keys(CATEGORIAS) as CategoriaForum[];
 
 export const LIMITE_TITULO = 150;
 export const LIMITE_TEXTO = 5000;
