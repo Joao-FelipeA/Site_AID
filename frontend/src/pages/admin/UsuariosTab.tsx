@@ -3,6 +3,7 @@ import { useAuth } from "../../lib/auth";
 import { esquecerFotoDoAutor, fotoDeUsuarioEmCache } from "../../lib/fotos";
 import { SeloFaltas, ordem } from "../../components/AvisoFaltas";
 import type { NivelFaltas } from "../../lib/types";
+import { Icone } from "../../components/Icone";
 import { MenuAcoes } from "../../components/MenuAcoes";
 import { Modal } from "../../components/Modal";
 import { SelectDiaSemana } from "../../components/SelectDiaSemana";
@@ -121,6 +122,8 @@ function RemoverFotoModal({ usuario, onFechar, onRemovida }: { usuario: Usuario;
   );
 }
 
+const semAcento = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
+
 export function UsuariosTab({ usuarios, recarregar, mostrarMensagem }: Props) {
   const { usuario: eu, atualizarUsuario } = useAuth();
   const [modal, setModal] = useState<EstadoModal>({ tipo: "fechado" });
@@ -128,6 +131,7 @@ export function UsuariosTab({ usuarios, recarregar, mostrarMensagem }: Props) {
   const [ordemAscendente, setOrdemAscendente] = useState(true);
   const [filtroFaltas, setFiltroFaltas] = useState<NivelFaltas>("ok");
   const [filtroSituacao, setFiltroSituacao] = useState<FiltroSituacao>("ativos");
+  const [busca, setBusca] = useState("");
 
   function alternarOrdenacao(coluna: ColunaOrdenacao) {
     if (ordenarPor === coluna) {
@@ -140,7 +144,13 @@ export function UsuariosTab({ usuarios, recarregar, mostrarMensagem }: Props) {
 
   const usuariosOrdenados = useMemo(() => {
     // "ok" = sem filtro; os outros mostram quem esta naquela situacao ou pior.
+    // A busca exige que todas as palavras digitadas apareçam (nome, RGM, contato, curso), sem acento nem maiúsculas.
+    const termos = semAcento(busca).split(" ").filter(Boolean);
     const copia = usuarios.filter((u) => {
+      if (termos.length > 0) {
+        const texto = semAcento([u.nome, u.rgm, u.email, u.telefone, u.curso, u.periodo].filter(Boolean).join(" "));
+        if (!termos.every((t) => texto.includes(t))) return false;
+      }
       if (filtroSituacao === "ativos" && u.arquivado) return false;
       if (filtroSituacao === "arquivados" && !u.arquivado) return false;
       if (filtroFaltas === "ok") return true;
@@ -156,7 +166,7 @@ export function UsuariosTab({ usuarios, recarregar, mostrarMensagem }: Props) {
       return ordemAscendente ? diferenca : -diferenca;
     });
     return copia;
-  }, [usuarios, ordenarPor, ordemAscendente, filtroFaltas, filtroSituacao]);
+  }, [usuarios, ordenarPor, ordemAscendente, filtroFaltas, filtroSituacao, busca]);
 
   async function resetarSenha(usuario: Usuario) {
     if (!confirm(`Redefinir a senha de ${usuario.nome} para uma senha temporária aleatória?`)) return;
@@ -269,6 +279,23 @@ export function UsuariosTab({ usuarios, recarregar, mostrarMensagem }: Props) {
         </div>
       </div>
 
+      <div className="relative mb-3">
+        <Icone nome="search" className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[20px] text-gray-400" />
+        <input
+          type="search"
+          value={busca}
+          onChange={(e) => setBusca(e.target.value)}
+          placeholder="Buscar por nome, RGM, e-mail ou telefone"
+          aria-label="Buscar usuário"
+          className="w-full rounded-[9px] border border-cyan/30 bg-black/35 py-2.5 pl-10 pr-24 text-sm text-ice placeholder:text-gray-500 focus:border-cyan focus:outline-none"
+        />
+        {busca && (
+          <span className="absolute right-3 top-1/2 -translate-y-1/2 text-xs text-gray-400" aria-live="polite">
+            {usuariosOrdenados.length} {usuariosOrdenados.length === 1 ? "resultado" : "resultados"}
+          </span>
+        )}
+      </div>
+
       <div className="overflow-x-auto cartao">
         <table className="w-full text-left text-sm text-gray-300">
           <thead className="bg-black/25 text-cyan text-xs ">
@@ -299,7 +326,7 @@ export function UsuariosTab({ usuarios, recarregar, mostrarMensagem }: Props) {
             {usuariosOrdenados.length === 0 ? (
               <tr>
                 <td colSpan={8} className="px-4 py-6 text-center text-gray-500">
-                  {usuarios.length === 0 ? "Nenhum usuário cadastrado." : "Nenhum usuário nesta visão."}
+                  {usuarios.length === 0 ? "Nenhum usuário cadastrado." : busca ? "Ninguém encontrado. Confira a escrita ou limpe a busca." : "Nenhum usuário nesta visão."}
                 </td>
               </tr>
             ) : (
