@@ -3,7 +3,7 @@ import { prisma } from "../../lib/prisma";
 import { AppError } from "../../lib/appError";
 import { criarLimitador } from "../../lib/limitador";
 import { env } from "../../config/env";
-import { gerarSenhaTemporaria, hashSenha } from "../../lib/senha";
+import { hashSenha, senhaInicial } from "../../lib/senha";
 import { alocarDias } from "../../services/alocacaoDias";
 import { alocarHorariosRobotica } from "../../services/alocacaoRobotica";
 import { transacao } from "../planejamento/semestres.service";
@@ -208,7 +208,7 @@ export async function aprovar(uuids: string[]): Promise<ResultadoAprovacao> {
 
   const pendentes = await prisma.inscricao.findMany({
     where: { uuid: { in: unicos }, status: StatusInscricao.PENDENTE },
-    select: { uuid: true, rgm: true },
+    select: { uuid: true, rgm: true, nome: true },
   });
   const comConta = new Set(
     (await prisma.usuario.findMany({ where: { rgm: { in: pendentes.map((p) => p.rgm) } }, select: { rgm: true } })).map(
@@ -220,7 +220,7 @@ export async function aprovar(uuids: string[]): Promise<ResultadoAprovacao> {
       pendentes
         .filter((p) => !comConta.has(p.rgm))
         .map(async (p) => {
-          const senhaTemporaria = gerarSenhaTemporaria();
+          const senhaTemporaria = senhaInicial(p.nome, p.rgm);
           return [p.uuid, { senhaTemporaria, hash: await hashSenha(senhaTemporaria) }] as const;
         }),
     ),
@@ -319,7 +319,7 @@ async function aprovarNaTransacao(
     } else {
       let senha = senhas.get(l.uuid);
       if (!senha) {
-        const temporaria = gerarSenhaTemporaria();
+        const temporaria = senhaInicial(l.nome, l.rgm);
         senha = { senhaTemporaria: temporaria, hash: await hashSenha(temporaria) };
       }
       await ganchosAprovacao.antesDeCriarConta?.(l.rgm);

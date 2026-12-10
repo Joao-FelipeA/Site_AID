@@ -25,7 +25,15 @@ export function compararSenha(senhaPlana: string, hash: string): Promise<boolean
 // Sem 0 O 1 l I: a senha e lida/ditada pelo admin e digitada pela pessoa.
 const ALFABETO_TEMPORARIA = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789";
 
-/** Senha temporaria aleatoria (10 caracteres) para contas novas e redefinicoes. */
+/**
+ * Senha de conta nova ou redefinida. Aluno recebe a padrao, facil de lembrar (e,
+ * por ser previsivel, o primeiro acesso pede a confirmacao do contato: ver
+ * login). Administrador recebe uma aleatoria.
+ */
+export const senhaInicial = (nome: string, rgm: string, eAdmin = false) =>
+  eAdmin ? gerarSenhaTemporaria() : gerarSenhaPadrao(nome, rgm);
+
+/** Senha aleatoria (10 caracteres), para contas de administrador. */
 export function gerarSenhaTemporaria(): string {
   let senha = "";
   for (let i = 0; i < 10; i++) senha += ALFABETO_TEMPORARIA[randomInt(ALFABETO_TEMPORARIA.length)];

@@ -21,6 +21,9 @@ export function Login() {
   const [rgm, setRgm] = useState("");
   const [senha, setSenha] = useState("");
   const [mostrarSenha, setMostrarSenha] = useState(false);
+  // Primeiro acesso: o servidor pede tambem o telefone (ou e-mail) cadastrado.
+  const [pedir, setPedir] = useState<"telefone" | "email" | null>(null);
+  const [confirmacao, setConfirmacao] = useState("");
   const [carregando, setCarregando] = useState(false);
   const [mensagem, setMensagem] = useState<{ texto: string; tipo: "erro" | "sucesso" } | null>(null);
 
@@ -46,7 +49,7 @@ export function Login() {
     try {
       const { token, usuario: usuarioLogado } = await api.post<{ token: string; usuario: Usuario }>(
         "/auth/login",
-        { rgm, senha },
+        { rgm, senha, ...(pedir ? { confirmacao } : {}) },
       );
       login(token, usuarioLogado);
 
@@ -55,6 +58,8 @@ export function Login() {
         !usuarioLogado.senhaAlterada ? `/trocar-senha?redirect=${encodeURIComponent(destino)}` : destino,
       );
     } catch (erro) {
+      const campo = erro instanceof ApiError ? (erro.corpo as { pedirConfirmacao?: "telefone" | "email" } | null)?.pedirConfirmacao : undefined;
+      if (campo) setPedir(campo);
       setMensagem({ texto: erro instanceof ApiError ? acentuar(erro.message) : "Falha ao entrar.", tipo: "erro" });
       setCarregando(false);
     }
@@ -117,7 +122,11 @@ export function Login() {
                   required
                   value={rgm}
                   inputMode="numeric"
-                  onChange={(e) => setRgm(soNumeros(e.target.value))}
+                  onChange={(e) => {
+                    setRgm(soNumeros(e.target.value));
+                    setPedir(null);
+                    setConfirmacao("");
+                  }}
                   className="w-full bg-transparent border-none text-gray-400 text-base focus:outline-none focus:ring-0 p-0"
                 />
               </div>
@@ -128,7 +137,7 @@ export function Login() {
                 <span className="font-body text-xs text-gray-300 font-semibold">
                   Senha
                 </span>
-                <Dica rotulo="senha" texto="No primeiro acesso, use a senha temporária que a equipe enviou para você. Depois, o sistema pede que você crie uma senha nova." />
+                <Dica rotulo="senha" texto="No primeiro acesso: as 3 primeiras letras do seu nome, o símbolo @ e os 4 últimos dígitos do RGM. Depois, o sistema pede que você crie uma senha nova." />
               </div>
               <div className="relative w-full rounded-md input-glow-border bg-sunken flex items-center px-3 py-2.5">
                 <input
@@ -153,6 +162,23 @@ export function Login() {
                 </button>
               </div>
             </div>
+            {pedir && (
+              <label className="flex flex-col gap-1.5">
+                <span className="px-1 font-body text-xs text-gray-300 font-semibold">
+                  {pedir === "telefone" ? "Telefone cadastrado, com DDD" : "E-mail cadastrado"}
+                </span>
+                <input
+                  type={pedir === "telefone" ? "tel" : "email"}
+                  autoComplete={pedir === "telefone" ? "tel" : "email"}
+                  required
+                  autoFocus
+                  maxLength={120}
+                  value={confirmacao}
+                  onChange={(e) => setConfirmacao(e.target.value)}
+                  className="w-full rounded-md input-glow-border bg-sunken px-3 py-2.5 text-base text-gray-400 focus:outline-none"
+                />
+              </label>
+            )}
           </div>
         </form>
 

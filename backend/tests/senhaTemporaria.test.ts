@@ -13,7 +13,7 @@ before(async () => {
 
 const PERMITIDOS = /^[ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789]{10}$/;
 
-describe("senha temporaria aleatoria", () => {
+describe("senha inicial", () => {
   it("gerarSenhaTemporaria: 10 caracteres sem ambiguos e variada", () => {
     const valores = new Set<string>();
     for (let i = 0; i < 200; i++) {
@@ -29,7 +29,7 @@ describe("senha temporaria aleatoria", () => {
     const r = await chamar("POST", "/usuarios", { token: admin, corpo: { nome: "Maria Souza", rgm: "7770001" } });
     assert.equal(r.status, 201);
     assert.equal(r.headers.get("cache-control"), "no-store");
-    assert.match(r.corpo.senhaTemporaria, PERMITIDOS);
+    assert.equal(r.corpo.senhaTemporaria, "mar@0001");
     assert.equal(r.corpo.senhaPlana, undefined);
     assert.equal(r.corpo.senhaAlterada, false);
 
@@ -53,25 +53,26 @@ describe("senha temporaria aleatoria", () => {
     assert.equal(r.corpo.senhaAlterada, false);
   });
 
-  it("resetar devolve temporaria diferente a cada vez e zera o pedido de reset", async () => {
-    const conta = await criarConta({ senha: "antiga-senha-1" });
+  it("admin novo continua com senha sorteada", async () => {
+    const r = await chamar("POST", "/usuarios", { token: admin, corpo: { nome: "Chefe", rgm: "7770003", eAdmin: true } });
+    assert.equal(r.status, 201);
+    assert.match(r.corpo.senhaTemporaria, PERMITIDOS);
+  });
+
+  it("resetar volta para a senha padrao do aluno e zera o pedido de reset", async () => {
+    const conta = await criarConta({ nome: "Pedro Alves", senha: "antiga-senha-1" });
     await prisma.usuario.update({
       where: { uuid: conta.usuario.uuid },
       data: { resetSenhaSolicitado: true, resetSenhaSolicitadoEm: new Date() },
     });
-    const a = await chamar("POST", `/usuarios/${conta.usuario.uuid}/resetar-senha`, { token: admin });
-    const b = await chamar("POST", `/usuarios/${conta.usuario.uuid}/resetar-senha`, { token: admin });
-    assert.equal(a.status, 200);
-    assert.equal(a.headers.get("cache-control"), "no-store");
-    assert.match(a.corpo.senhaTemporaria, PERMITIDOS);
-    assert.notEqual(a.corpo.senhaTemporaria, b.corpo.senhaTemporaria);
-    assert.equal(a.corpo.senhaPlana, undefined);
+    const r = await chamar("POST", `/usuarios/${conta.usuario.uuid}/resetar-senha`, { token: admin });
+    assert.equal(r.status, 200);
+    assert.equal(r.headers.get("cache-control"), "no-store");
+    assert.equal(r.corpo.senhaTemporaria, `ped@${conta.rgm.slice(-4)}`);
     const atual = await prisma.usuario.findUniqueOrThrow({ where: { uuid: conta.usuario.uuid } });
     assert.equal(atual.resetSenhaSolicitado, false);
     assert.equal(atual.senhaAlterada, false);
     const velha = await chamar("POST", "/auth/login", { corpo: { rgm: conta.rgm, senha: "antiga-senha-1" } });
     assert.equal(velha.status, 401);
-    const nova = await chamar("POST", "/auth/login", { corpo: { rgm: conta.rgm, senha: b.corpo.senhaTemporaria } });
-    assert.equal(nova.status, 200);
   });
 });

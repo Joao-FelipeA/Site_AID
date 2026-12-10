@@ -120,6 +120,7 @@ export type SubstituirRoboticaInput = z.infer<typeof substituirRoboticaSchema>;
 export const loginSchema = z.object({
   rgm: z.string().trim().min(1, "RGM e obrigatorio.").max(40, "RGM invalido."),
   senha: z.string().min(1, "Senha e obrigatoria."),
+  confirmacao: z.string().max(120).optional(),
 });
 export type LoginInput = z.infer<typeof loginSchema>;
 

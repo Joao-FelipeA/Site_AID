@@ -163,7 +163,7 @@ export function UsuariosTab({ usuarios, recarregar, mostrarMensagem }: Props) {
   }, [usuarios, ordenarPor, ordemAscendente, filtroFaltas, filtroSituacao, busca]);
 
   async function resetarSenha(usuario: Usuario) {
-    if (!confirm(`Redefinir a senha de ${usuario.nome} para uma senha temporária aleatória?`)) return;
+    if (!confirm(`Redefinir a senha de ${usuario.nome} para a senha inicial?`)) return;
     try {
       const resultado = await api.post<{ usuario: Usuario; senhaTemporaria: string }>(
         `/usuarios/${usuario.uuid}/resetar-senha`,

@@ -20,7 +20,12 @@ tela filtra Ativos, Arquivados e Todos.
 
 - **Esqueceu a senha:** a pessoa usa "Esqueci minha senha" na tela de login; o
   pedido aparece na lista de usuários e o admin abre **Ações** na linha da pessoa e clica em **Resetar senha**. A
-  senha temporária aparece uma única vez.
+  senha inicial aparece na tela.
+- **Senha inicial:** para alunos, as 3 primeiras letras do nome (minúsculas), "@"
+  e os 4 últimos dígitos do RGM; para administradores, uma sorteada. Como a dos
+  alunos é previsível, o primeiro acesso pede também o **telefone cadastrado**
+  (ou o e-mail, se não houver telefone). Conta sem nenhum dos dois entra só com a
+  senha: preencha o telefone em **Editar**.
 - **Recuperar pelo Google:** o aluno pode vincular a conta Google em **Meu
   perfil** (pede a senha atual) e, se esquecer a senha, criar outra sozinho na
   tela de login. Só vale para quem vinculou **antes**, e não vale para

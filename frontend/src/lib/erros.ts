@@ -27,6 +27,8 @@ const ACENTOS: [string, string][] = [
   ["RGM e obrigatorio", "RGM é obrigatório"],
   ["Materiais disponiveis", "Materiais disponíveis"],
   ["Material nao encontrado", "Material não encontrado"],
+  ["O telefone nao confere", "O telefone não confere"],
+  ["O e-mail nao confere", "O e-mail não confere"],
 ];
 
 export function acentuar(mensagem: string): string {

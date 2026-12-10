@@ -2,7 +2,7 @@ import { DiaSemana, HorarioRobotica, Prisma, PrismaClient } from "@prisma/client
 import { prisma } from "../../lib/prisma";
 import { AppError } from "../../lib/appError";
 import { assinarToken } from "../../lib/jwt";
-import { compararSenha, gerarSenhaPadrao, gerarSenhaTemporaria, hashSenha } from "../../lib/senha";
+import { compararSenha, gerarSenhaPadrao, hashSenha, senhaInicial } from "../../lib/senha";
 import { parseDiaSemana } from "../../utils/diasSemana";
 import { HORARIO_ROBOTICA, parseHorarioRobotica, parseInteresseRobotica } from "../../utils/horarioRobotica";
 import { baixarPlanilhaPublicaComoCsv } from "../../lib/planilhaPublica";
@@ -100,8 +100,8 @@ export function contatosSoNoVazio(atual: Contatos, novos: Contatos): Contatos {
 export const dadosDeReativacao = () => ({ arquivado: false, arquivadoEm: null, faltasDesde: new Date() });
 
 /** Senha temporaria e o hash dela (bcrypt e lento: chame antes de abrir transacao). */
-export async function prepararSenhaTemporaria() {
-  const senhaTemporaria = gerarSenhaTemporaria();
+export async function prepararSenhaTemporaria(nome: string, rgm: string) {
+  const senhaTemporaria = senhaInicial(nome, rgm);
   return { senhaTemporaria, hash: await hashSenha(senhaTemporaria) };
 }
 
@@ -114,7 +114,7 @@ export function obterUsuarioPorId(uuid: string) {
 }
 
 export async function criarUsuario(input: CriarUsuarioInput) {
-  const senhaTemporaria = input.senha ? null : gerarSenhaTemporaria();
+  const senhaTemporaria = input.senha ? null : senhaInicial(input.nome, input.rgm, input.eAdmin);
   const senhaHash = await hashSenha(input.senha ?? (senhaTemporaria as string));
 
   return prisma.$transaction(async (tx) => {
@@ -309,10 +309,10 @@ export async function solicitarResetSenha(rgm: string): Promise<void> {
   });
 }
 
-/** Admin: redefine a senha do usuario para uma temporaria aleatoria (devolvida uma unica vez). */
+/** Admin: volta a senha do usuario para a inicial (devolvida na resposta). */
 export async function resetarSenhaParaPadrao(uuid: string) {
-  await prisma.usuario.findUniqueOrThrow({ where: { uuid } });
-  const senhaTemporaria = gerarSenhaTemporaria();
+  const conta = await prisma.usuario.findUniqueOrThrow({ where: { uuid } });
+  const senhaTemporaria = senhaInicial(conta.nome, conta.rgm, conta.eAdmin);
   const senhaHash = await hashSenha(senhaTemporaria);
 
   // Se a redefinicao e porque alguem entrou na conta, o Google vinculado nao pode continuar valendo.
@@ -471,7 +471,42 @@ export function reativarUsuario(uuid: string) {
   return prisma.usuario.update({ where: { uuid }, data: dadosDeReativacao() });
 }
 
-export async function login(rgm: string, senhaPlana: string) {
+const soDigitos = (v: string) => v.replace(/[^0-9]/g, "");
+/** Digitos finais comparados: ignora DDI, DDD e formatacao. */
+const DIGITOS_DO_TELEFONE = 8;
+
+/**
+ * No primeiro acesso a senha e previsivel (nome + RGM), entao o aluno confirma
+ * tambem o telefone cadastrado, ou o e-mail se nao houver telefone. Conta sem
+ * nenhum dos dois entra so com a senha.
+ */
+function conferirContato(
+  usuario: { eAdmin: boolean; senhaAlterada: boolean; telefone: string | null; email: string | null },
+  confirmacao: string | undefined,
+): void {
+  if (usuario.eAdmin || usuario.senhaAlterada) return;
+  const telefone = soDigitos(usuario.telefone ?? "");
+  const campo = telefone.length >= DIGITOS_DO_TELEFONE ? "telefone" : usuario.email?.trim() ? "email" : null;
+  if (!campo) return;
+
+  const nomeDoCampo = campo === "telefone" ? "telefone" : "e-mail";
+  const informado = confirmacao?.trim() ?? "";
+  if (!informado) {
+    throw new AppError(403, `Primeiro acesso: confirme o ${nomeDoCampo} cadastrado.`, { pedirConfirmacao: campo });
+  }
+  const confere =
+    campo === "telefone"
+      ? soDigitos(informado).length >= DIGITOS_DO_TELEFONE &&
+        soDigitos(informado).slice(-DIGITOS_DO_TELEFONE) === telefone.slice(-DIGITOS_DO_TELEFONE)
+      : informado.toLowerCase() === usuario.email?.trim().toLowerCase();
+  if (!confere) {
+    throw new AppError(401, `O ${nomeDoCampo} nao confere com o cadastrado. Se mudou, fale com um administrador.`, {
+      pedirConfirmacao: campo,
+    });
+  }
+}
+
+export async function login(rgm: string, senhaPlana: string, confirmacao?: string) {
   const usuario = await prisma.usuario.findUnique({ where: { rgm: rgm.trim() } });
   if (!usuario) {
     throw new AppError(401, "Credenciais invalidas.");
@@ -481,6 +516,8 @@ export async function login(rgm: string, senhaPlana: string) {
   if (!senhaValida) {
     throw new AppError(401, "Credenciais invalidas.");
   }
+
+  conferirContato(usuario, confirmacao);
 
   const token = assinarToken({ sub: usuario.uuid, eAdmin: usuario.eAdmin });
   return { token, usuario };
@@ -729,7 +766,7 @@ export async function aplicarImportacao(
   const senhas = new Map(
     await Promise.all(
       novos.map(async (a) => {
-        const senhaTemporaria = gerarSenhaTemporaria();
+        const senhaTemporaria = senhaInicial(a.nome, a.rgm);
         return [a.rgm, { senhaTemporaria, hash: await hashSenha(senhaTemporaria) }] as const;
       }),
     ),
@@ -826,7 +863,7 @@ export async function aplicarImportacao(
       } else {
         let senha = senhas.get(a.rgm);
         if (!senha) {
-          const senhaTemporaria = gerarSenhaTemporaria();
+          const senhaTemporaria = senhaInicial(a.nome, a.rgm);
           senha = { senhaTemporaria, hash: await hashSenha(senhaTemporaria) };
         }
         await tx.usuario.create({
