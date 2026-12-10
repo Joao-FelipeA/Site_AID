@@ -465,7 +465,7 @@ async function confirmarNaTransacao(tx: Tx, senhas: Senhas) {
       });
     } else {
       // Candidato que entrou depois do preparo ainda nao tem hash.
-      const senha = senhas.get(c.uuid) ?? (await prepararSenhaTemporaria());
+      const senha = senhas.get(c.uuid) ?? (await prepararSenhaTemporaria(c.nome, c.rgm));
       await ganchosConfirmacao.antesDeCriarConta?.(c.rgm);
       conta = await tx.usuario.create({
         data: { nome: c.nome, rgm: c.rgm, senha: senha.hash, senhaAlterada: false, ...contatos, ...alocacao },
@@ -501,7 +501,7 @@ export async function confirmarSelecao() {
     await Promise.all(
       presentes
         .filter((c) => !vinculos.get(c.uuid)!.usuario)
-        .map(async (c) => [c.uuid, await prepararSenhaTemporaria()] as const),
+        .map(async (c) => [c.uuid, await prepararSenhaTemporaria(c.nome, c.rgm)] as const),
     ),
   );
 

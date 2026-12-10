@@ -386,7 +386,7 @@ describe("aprovacao em lote", () => {
     assert.equal(u.diaAula, "QUARTA");
     assert.equal(u.horarioRobotica, "H15");
     assert.equal(u.interesseRobotica, true);
-    const login = await chamar("POST", "/auth/login", { corpo: { rgm, senha: a.senhaTemporaria } });
+    const login = await chamar("POST", "/auth/login", { corpo: { rgm, senha: a.senhaTemporaria, confirmacao: "83 91111-2222" } });
     assert.equal(login.status, 200);
 
     const dep = await prisma.inscricao.findUniqueOrThrow({ where: { uuid: i.uuid } });

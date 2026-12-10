@@ -925,7 +925,7 @@ describe("confirmar a turma", () => {
     const [novo, arq, ativo] = r.corpo.pessoas;
     assert.equal(r.corpo.pessoas.length, 3);
     const senha = novo.senhaTemporaria as string;
-    assert.equal(senha.length, 10);
+    assert.equal(senha, "nov@novo");
     assert.deepEqual(
       { ...novo, senhaTemporaria: undefined },
       { nome: "Nova Pessoa", rgm: "novo", telefone: "83 9999", email: "n@x.com", tipo: "criada", diaAula: "SEGUNDA", horarioRobotica: "H15", senhaTemporaria: undefined },
@@ -941,7 +941,8 @@ describe("confirmar a turma", () => {
       [u.diaPedido1, u.diaPedido2, u.diaAula, u.origemDiaAula, u.interesseRobotica, u.horarioRoboticaPedido, u.horarioRobotica, u.origemHorarioRobotica],
       ["SEGUNDA", "TERCA", "SEGUNDA", "PRIMEIRA_OPCAO", true, "H15", "H15", "PEDIDO"],
     );
-    assert.equal((await login("novo", senha)).status, 200);
+    assert.equal((await login("novo", senha)).status, 403);
+    assert.equal((await chamar("POST", "/auth/login", { corpo: { rgm: "novo", senha, confirmacao: "n@x.com" } })).status, 200);
 
     const volta = await prisma.usuario.findUniqueOrThrow({ where: { rgm: "arq" } });
     assert.deepEqual(

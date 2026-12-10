@@ -194,11 +194,11 @@ export async function substituirRobotica(req: Request, res: Response): Promise<v
 }
 
 export async function login(req: Request, res: Response): Promise<void> {
-  const { rgm, senha } = loginSchema.parse(req.body);
+  const { rgm, senha, confirmacao } = loginSchema.parse(req.body);
   const ip = req.ip ?? "";
   const conta = `${ip}|${rgm}`;
   consumirNaOrdem(loginPorConta, conta, loginPorIp, ip);
-  const { token, usuario } = await usuariosService.login(rgm, senha);
+  const { token, usuario } = await usuariosService.login(rgm, senha, confirmacao);
   loginPorConta.zerar(conta);
   loginPorIp.devolver(ip);
   res.json({ token, usuario: sanitizar(usuario) });
