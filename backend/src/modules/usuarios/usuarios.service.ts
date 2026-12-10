@@ -315,6 +315,8 @@ export async function resetarSenhaParaPadrao(uuid: string) {
   const senhaTemporaria = gerarSenhaTemporaria();
   const senhaHash = await hashSenha(senhaTemporaria);
 
+  // Se a redefinicao e porque alguem entrou na conta, o Google vinculado nao pode continuar valendo.
+  await prisma.contaGoogle.deleteMany({ where: { usuarioUuid: uuid } });
   const usuario = await prisma.usuario.update({
     where: { uuid },
     data: {

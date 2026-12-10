@@ -21,6 +21,10 @@ tela filtra Ativos, Arquivados e Todos.
 - **Esqueceu a senha:** a pessoa usa "Esqueci minha senha" na tela de login; o
   pedido aparece na lista de usuários e o admin abre **Ações** na linha da pessoa e clica em **Resetar senha**. A
   senha temporária aparece uma única vez.
+- **Recuperar pelo Google:** o aluno pode vincular a conta Google em **Meu
+  perfil** (pede a senha atual) e, se esquecer a senha, criar outra sozinho na
+  tela de login. Só vale para quem vinculou **antes**, e não vale para
+  administradores. **Resetar senha** desfaz o vínculo.
 - **Tenha pelo menos dois administradores ativos.** Se o único perder o acesso,
   ninguém consegue redefinir a senha dele pelo site (a tela avisa).
 - Contas antigas que nunca trocaram a senha continuam com a que receberam.

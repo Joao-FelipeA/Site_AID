@@ -4,6 +4,8 @@ import { Layout } from "../components/Layout";
 import { HudContainer } from "../components/HudContainer";
 import { Banner } from "../components/Banner";
 import { Dica } from "../components/Dica";
+import { RedefinirComGoogle } from "../components/RedefinirComGoogle";
+import { GOOGLE_CLIENT_ID } from "../lib/google";
 import { api, ApiError } from "../lib/api";
 import { useAuth, paginaInicialParaUsuario } from "../lib/auth";
 import { acentuar } from "../lib/erros";
@@ -24,6 +26,7 @@ export function Login() {
 
   const [rgmReset, setRgmReset] = useState("");
   const [carregandoReset, setCarregandoReset] = useState(false);
+  const [ajudaAberta, setAjudaAberta] = useState(false);
 
   useEffect(() => {
     if (usuario) {
@@ -164,7 +167,7 @@ export function Login() {
           </span>
         </button>
 
-        <details className="mt-4 w-full bg-sunken/50 border border-cyan/20 rounded-sm group overflow-hidden [&_summary::-webkit-details-marker]:hidden">
+        <details onToggle={(e) => setAjudaAberta(e.currentTarget.open)} className="mt-4 w-full bg-sunken/50 border border-cyan/20 rounded-sm group overflow-hidden [&_summary::-webkit-details-marker]:hidden">
           <summary className="flex items-center gap-2 p-2.5 cursor-pointer select-none list-none relative hover:bg-cyan/5 transition-colors">
             <span aria-hidden="true" className="material-symbols-outlined text-gray-400 text-[18px] transition-transform duration-200 group-open:rotate-90">
               expand_more
@@ -175,6 +178,18 @@ export function Login() {
             </span>
           </summary>
           <div className="p-4 pt-2 flex flex-col gap-3 border-t border-cyan/10">
+            {/* So com a ajuda aberta: a tela de entrada nao carrega o script do Google a toa. */}
+            {GOOGLE_CLIENT_ID && ajudaAberta && (
+              <div className="border-b border-cyan/10 pb-3">
+                <RedefinirComGoogle
+                  onPronto={(r) => {
+                    setRgm(r);
+                    setSenha("");
+                    setMensagem({ texto: `Senha trocada. Entre com o RGM ${r} e a senha nova.`, tipo: "sucesso" });
+                  }}
+                />
+              </div>
+            )}
             <p className="text-gray-400 text-[0.8rem] font-light leading-relaxed">
               Digite seu RGM. Um administrador vai receber sua solicitação e redefinir sua senha
               manualmente.

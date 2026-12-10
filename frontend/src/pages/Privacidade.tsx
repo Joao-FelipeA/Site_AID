@@ -22,6 +22,14 @@ export function Privacidade() {
           Texto provisório, ainda sujeito à confirmação da instituição responsável pelo Projeto AID.
         </p>
 
+        <Secao titulo="Alunos: recuperar a senha com Google">
+          <p>
+            Se você vincular uma conta Google em Meu perfil, guardamos o identificador e o e-mail dela, usados só para
+            redefinir a sua senha. Você pode desvincular quando quiser, e o vínculo é apagado se um administrador
+            redefinir a sua senha ou a sua conta for excluída.
+          </p>
+        </Secao>
+
         <Secao titulo="Alunos no fórum">
           <ul className="list-disc pl-5">
             <li>

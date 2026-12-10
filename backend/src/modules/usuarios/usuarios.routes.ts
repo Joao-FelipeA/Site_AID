@@ -3,13 +3,16 @@ import { asyncHandler } from "../../lib/asyncHandler";
 import { autenticar, exigirAdmin } from "../../middlewares/auth";
 import * as usuariosController from "./usuarios.controller";
 import { LIMITE_FOTO } from "./foto";
+import { contaGoogleRouter, redefinirComGoogle } from "./contaGoogle";
 
 export const authRouter = Router();
 authRouter.post("/login", asyncHandler(usuariosController.login));
 authRouter.post("/esqueci-senha", asyncHandler(usuariosController.esqueciSenha));
+authRouter.post("/redefinir-com-google", redefinirComGoogle);
 
 export const usuariosRouter = Router();
 usuariosRouter.use(autenticar);
+usuariosRouter.use(contaGoogleRouter);
 
 usuariosRouter.get("/me", asyncHandler(usuariosController.obterPerfil));
 usuariosRouter.put("/me", asyncHandler(usuariosController.atualizarPerfil));
