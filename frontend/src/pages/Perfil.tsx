@@ -6,6 +6,7 @@ import { CabecalhoPagina } from "../components/CabecalhoPagina";
 import { Icone } from "../components/Icone";
 import { Layout } from "../components/Layout";
 import { Modal } from "../components/Modal";
+import { RecuperacaoGoogle } from "../components/RecuperacaoGoogle";
 import { api, ApiError, atualizarPerfil, enviarFoto, removerFoto } from "../lib/api";
 import { useAuth } from "../lib/auth";
 import { acentuar } from "../lib/erros";
@@ -283,6 +284,8 @@ export function Perfil() {
           </Link>
         </div>
       </form>
+
+      {!usuario.eAdmin && <RecuperacaoGoogle />}
 
       <Modal aberto={confirmandoPublica} onFechar={() => setConfirmandoPublica(false)} titulo="Tornar a foto pública?">
         <div className="text-gray-300 flex flex-col gap-2 mb-5">

@@ -83,6 +83,7 @@ model Usuario {
   faltasDesde            DateTime?              @map("faltas_desde")
   dtaCriacao             DateTime               @default(now()) @map("dta_criacao")
   dtaAtualizacao         DateTime               @updatedAt @map("dta_atualizacao")
+  contaGoogle            ContaGoogle?
 
   presencas         Presenca[]
   presencasRobotica PresencaRobotica[]
@@ -158,6 +159,17 @@ model PresencaRobotica {
 
   @@unique([aulaRoboticaUuid, usuarioUuid])
   @@map("presenca_robotica")
+}
+
+// Conta Google vinculada pelo aluno para redefinir a senha (ver modules/usuarios/contaGoogle.ts).
+model ContaGoogle {
+  usuarioUuid String   @id @map("usuario_id")
+  usuario     Usuario  @relation(fields: [usuarioUuid], references: [uuid], onDelete: Cascade)
+  googleSub   String   @unique @map("google_sub")
+  email       String
+  dtaCriacao  DateTime @default(now()) @map("dta_criacao")
+
+  @@map("conta_google")
 }
 
 // Tabela "Doacao" do diagrama.
