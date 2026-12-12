@@ -48,7 +48,7 @@ noticiasExternasRouter.get(
       orderBy: [{ publicadaEm: "desc" }, { id: "desc" }],
       // Sobra para o filtro: o que foi guardado antes de uma regra nova nao aparece.
       take: NA_PAGINA_INICIAL * 5,
-      select: { id: true, fonte: true, titulo: true, link: true, publicadaEm: true },
+      select: { id: true, fonte: true, titulo: true, link: true, publicadaEm: true, imagem: true },
     });
     const itens = guardadas.filter((n) => conteudoAceito(n.titulo) && assuntoAceito(n.link)).slice(0, NA_PAGINA_INICIAL);
     res.set("Cache-Control", "public, max-age=300");

@@ -204,7 +204,7 @@ describe("rotas", () => {
     const r = await chamar("GET", "/noticias-externas");
     assert.equal(r.status, 200);
     assert.equal(r.corpo.itens.length, 12);
-    assert.deepEqual(Object.keys(r.corpo.itens[0]).sort(), ["fonte", "id", "link", "publicadaEm", "titulo"]);
+    assert.deepEqual(Object.keys(r.corpo.itens[0]).sort(), ["fonte", "id", "imagem", "link", "publicadaEm", "titulo"]);
     assert.equal(r.corpo.itens[0].titulo, "Noticia 14");
     assert.equal(r.corpo.itens.some((i: any) => i.titulo === "Noticia 15"), false);
   });

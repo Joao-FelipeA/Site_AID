@@ -2,6 +2,8 @@ import { Link } from "react-router-dom";
 import { Layout } from "../components/Layout";
 import { CabecalhoPagina } from "../components/CabecalhoPagina";
 import { Icone } from "../components/Icone";
+import { Etapas } from "../components/Etapas";
+import { Revelar } from "../components/Revelar";
 
 // A ordem é o caminho de um computador doado, por isso os passos são numerados.
 const ETAPAS = [
@@ -46,21 +48,12 @@ export function QuemSomos() {
         </div>
       </div>
 
-      <h2 className="mt-6 font-sub text-xl text-ice">O caminho de um computador doado</h2>
-      <ol className="grid grid-cols-1 gap-5 border-y border-cyan/20 py-6 sm:grid-cols-2 md:grid-cols-4">
-        {ETAPAS.map((etapa, i) => (
-          <li key={etapa.titulo} className="flex flex-col gap-1.5">
-            <Icone nome={etapa.icone} className="text-[32px] text-neon" />
-            <h3 className="font-headline text-lg font-semibold text-ice">
-              {i + 1}. {etapa.titulo}
-            </h3>
-            <p className="text-sm text-gray-400">{etapa.texto}</p>
-          </li>
-        ))}
-      </ol>
+      <h2 id="titulo-caminho" className="mb-2 mt-8 font-sub text-xl text-ice">O caminho de um computador doado</h2>
+      <Etapas etapas={ETAPAS} rotulo="titulo-caminho" />
 
-      <h2 className="mt-6 font-sub text-xl text-ice">Como você pode participar</h2>
-      <ul className="cartao mb-10 divide-y divide-cyan/15">
+      <h2 className="mb-2 mt-8 font-sub text-xl text-ice">Como você pode participar</h2>
+      <Revelar className="mb-10">
+      <ul className="cartao divide-y divide-cyan/15">
         {FORMAS.map((forma) => (
           <li key={forma.para} className="flex flex-wrap items-center justify-between gap-3 p-5">
             <div className="min-w-0">
@@ -73,6 +66,7 @@ export function QuemSomos() {
           </li>
         ))}
       </ul>
+      </Revelar>
     </Layout>
   );
 }

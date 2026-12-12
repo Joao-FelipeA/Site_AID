@@ -438,6 +438,7 @@ model NoticiaExterna {
   fonte       String
   titulo      String
   link        String   @unique
+  imagem      String?
   publicadaEm DateTime @map("publicada_em")
   oculta      Boolean  @default(false)
   coletadaEm  DateTime @default(now()) @map("coletada_em")

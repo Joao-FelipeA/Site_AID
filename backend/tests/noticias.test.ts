@@ -42,11 +42,11 @@ describe("noticias", () => {
     assert.equal(publica.corpo.texto, "<b>x</b>");
     assert.equal("imagemChave" in publica.corpo, false);
     assert.deepEqual(Object.keys(publica.corpo).sort(), [
-      "id", "imagemDescricao", "publicadaEm", "resumo", "temImagem", "texto", "titulo",
+      "id", "imagemDescricao", "publicadaEm", "resumo", "temImagem", "texto", "titulo", "trecho",
     ]);
     const [resumo] = (await chamar("GET", "/noticias")).corpo.itens;
     assert.deepEqual(Object.keys(resumo).sort(), [
-      "id", "imagemDescricao", "publicadaEm", "resumo", "temImagem", "titulo",
+      "id", "imagemDescricao", "publicadaEm", "resumo", "temImagem", "titulo", "trecho",
     ]);
     assert.equal(resumo.temImagem, false);
     await publicar(n.id, false);

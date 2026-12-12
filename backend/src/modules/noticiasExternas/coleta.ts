@@ -86,18 +86,32 @@ async function coletarDaFonte(fonte: Fonte, buscar: Buscador): Promise<number> {
 
   const desde = Date.now() - GUARDAR_DIAS * 86_400_000;
   const aceitas = lerFeed(resposta.texto)
-    .map((item) => ({ titulo: limparTitulo(item.titulo), link: linkDaFonte(item.link, fonte), data: item.data }))
-    .filter((item): item is { titulo: string; link: string; data: Date } => item.link !== null)
+    .map((item) => ({ titulo: limparTitulo(item.titulo), link: linkDaFonte(item.link, fonte), data: item.data, imagem: item.imagem }))
+    .filter((item): item is typeof item & { link: string } => item.link !== null)
     .filter((item) => tituloAceito(item.titulo) && assuntoAceito(item.link) && item.data.getTime() >= desde)
     .sort((a, b) => b.data.getTime() - a.data.getTime())
     .slice(0, POR_FONTE);
   if (aceitas.length === 0) return 0;
 
-  // O link e unico: o que ja existe (inclusive oculto pelo admin) nao e tocado.
+  // O link e unico: o que ja existe (inclusive oculto pelo admin) so ganha a imagem, se ainda nao tiver.
   const { count } = await prisma.noticiaExterna.createMany({
-    data: aceitas.map((item) => ({ fonte: fonte.nome, titulo: item.titulo, link: item.link, publicadaEm: item.data })),
+    data: aceitas.map((item) => ({
+      fonte: fonte.nome,
+      titulo: item.titulo,
+      link: item.link,
+      publicadaEm: item.data,
+      imagem: item.imagem,
+    })),
     skipDuplicates: true,
   });
+  const imagens = new Map(aceitas.flatMap((item) => (item.imagem ? [[item.link, item.imagem] as const] : [])));
+  const semImagem = await prisma.noticiaExterna.findMany({
+    where: { link: { in: [...imagens.keys()] }, imagem: null },
+    select: { id: true, link: true },
+  });
+  for (const n of semImagem) {
+    await prisma.noticiaExterna.update({ where: { id: n.id }, data: { imagem: imagens.get(n.link) } });
+  }
   return count;
 }
 

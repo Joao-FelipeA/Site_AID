@@ -220,6 +220,10 @@ input:-webkit-autofill:active {
 .anim-escalonado > *:nth-child(2) { animation-delay: 70ms; }
 .anim-escalonado > *:nth-child(3) { animation-delay: 140ms; }
 
+/* Surgir ao rolar a pagina (ver components/Revelar.tsx). */
+.revelar { opacity: 0; transform: translateY(24px) scale(0.97); transition: opacity 600ms var(--saida), transform 600ms var(--saida); }
+.revelar-visivel { opacity: 1; transform: none; }
+
 /* Carregando: o formato do conteudo que vai chegar, com um brilho discreto. */
 .esqueleto {
   border-radius: 12px;

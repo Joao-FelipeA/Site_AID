@@ -29,6 +29,17 @@ export async function imagemDaNoticia(id: number) {
   return lerImagem(noticia?.imagemChave);
 }
 
+const TAMANHO_DO_TRECHO = 280;
+
+/** Comeco do texto, em uma linha so, cortado no fim de uma palavra. */
+export function trechoDe(texto: string): string {
+  const corrido = texto.replace(/\s+/g, " ").trim();
+  if (corrido.length <= TAMANHO_DO_TRECHO) return corrido;
+  const corte = corrido.slice(0, TAMANHO_DO_TRECHO + 1);
+  const espaco = corte.lastIndexOf(" ");
+  return `${corte.slice(0, espaco > 0 ? espaco : TAMANHO_DO_TRECHO)}…`;
+}
+
 /** Montado campo a campo: coluna nova na tabela nao vaza para o publico. */
 function resumoPublico(n: Noticia) {
   return {
@@ -38,6 +49,7 @@ function resumoPublico(n: Noticia) {
     publicadaEm: n.publicadaEm,
     temImagem: n.imagemChave !== null,
     imagemDescricao: n.imagemDescricao,
+    trecho: trechoDe(n.texto),
   };
 }
 
