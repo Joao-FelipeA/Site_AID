@@ -13,6 +13,8 @@ export interface NoticiaExterna {
   titulo: string;
   link: string;
   publicadaEm: string;
+  /** Imagem publicada pelo site de origem (pode nao haver). */
+  imagem?: string | null;
 }
 export interface NoticiaExternaAdmin extends NoticiaExterna {
   oculta: boolean;
@@ -257,6 +259,8 @@ export interface NoticiaResumo {
   publicadaEm: string;
   temImagem: boolean;
   imagemDescricao: string;
+  /** Comeco do texto, mostrado ao passar o mouse. */
+  trecho?: string;
 }
 
 export interface NoticiaCompleta extends NoticiaResumo {

@@ -30,6 +30,13 @@ export function Privacidade() {
           </p>
         </Secao>
 
+        <Secao titulo="Manchetes de outros sites">
+          <p>
+            Na página inicial, ao passar o mouse sobre uma manchete de outro site, a imagem dela é carregada direto
+            desse site, que recebe o seu endereço de rede (IP) como em qualquer visita.
+          </p>
+        </Secao>
+
         <Secao titulo="Alunos no fórum">
           <ul className="list-disc pl-5">
             <li>

@@ -4,6 +4,7 @@ export interface ItemFeed {
   titulo: string;
   link: string;
   data: Date;
+  imagem?: string;
 }
 
 const analisador = new XMLParser({
@@ -40,6 +41,41 @@ function enderecoDoItem(link: unknown): string {
   return "";
 }
 
+const TAMANHO_MAXIMO_DO_ENDERECO = 1000;
+// Enfeites que os sites colocam no meio do texto: banners, logotipos, avatares, contadores e produtos de loja.
+const NAO_E_FOTO = /\/themes\/|gravatar|avatar|logo|pixel|emoji|media-amazon|\.gif($|\?)/i;
+
+function fotoAceita(url: unknown): string | undefined {
+  if (typeof url !== "string" || url.length > TAMANHO_MAXIMO_DO_ENDERECO) return undefined;
+  try {
+    const endereco = new URL(url.trim());
+    return endereco.protocol === "https:" && !NAO_E_FOTO.test(endereco.href) ? endereco.href : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/** Foto da materia, na ordem em que os feeds costumam informar: anexo, media:* e a primeira do texto. */
+function imagemDoItem(item: Record<string, unknown>): string | undefined {
+  const candidatas: unknown[] = [];
+  for (const chave of ["enclosure", "media:content", "media:thumbnail"]) {
+    for (const no of comoLista(item[chave] as unknown)) {
+      if (!no || typeof no !== "object") continue;
+      const atributos = no as Record<string, unknown>;
+      const tipo = String(atributos["@_type"] ?? atributos["@_medium"] ?? "image");
+      if (tipo.startsWith("image")) candidatas.push(atributos["@_url"]);
+    }
+  }
+  const html = texto(item["content:encoded"]) || texto(item.content) || texto(item.description);
+  for (const achada of html.matchAll(/<img\b[^>]*?\ssrc=["']([^"']+)["']/gi)) candidatas.push(achada[1].replace(/&amp;/g, "&"));
+
+  for (const c of candidatas) {
+    const url = fotoAceita(c);
+    if (url) return url;
+  }
+  return undefined;
+}
+
 function dataDoItem(item: Record<string, unknown>): Date {
   const bruta = texto(item.pubDate) || texto(item.published) || texto(item.updated) || texto(item["dc:date"]);
   const data = new Date(bruta);
@@ -66,7 +102,7 @@ export function lerFeed(xml: string): ItemFeed[] {
     if (!item || typeof item !== "object") continue;
     const titulo = texto(item.title).trim();
     const link = enderecoDoItem(item.link);
-    if (titulo && link) lidos.push({ titulo, link, data: dataDoItem(item) });
+    if (titulo && link) lidos.push({ titulo, link, data: dataDoItem(item), imagem: imagemDoItem(item) });
   }
   return lidos;
 }

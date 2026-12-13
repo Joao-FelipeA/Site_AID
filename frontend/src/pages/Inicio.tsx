@@ -3,6 +3,8 @@ import { Link, useLocation, useSearchParams } from "react-router-dom";
 import { Layout } from "../components/Layout";
 import { Banner } from "../components/Banner";
 import { CarrosselDeFotos } from "../components/CarrosselDeFotos";
+import { Etapas } from "../components/Etapas";
+import { Revelar } from "../components/Revelar";
 import { Icone } from "../components/Icone";
 import { NoticiasDeFora } from "../components/NoticiasDeFora";
 import { api, urlImagemNoticia } from "../lib/api";
@@ -28,19 +30,7 @@ function ComoFunciona() {
       <h2 id="titulo-como" className="mb-4 font-sub text-xl text-ice">
         Como funciona
       </h2>
-      <ol className="grid grid-cols-1 gap-5 border-y border-cyan/20 py-6 sm:grid-cols-3">
-        {PASSOS.map((passo, i) => (
-          <li key={passo.titulo} className="flex gap-3">
-            <Icone nome={passo.icone} className="text-[32px] text-neon" />
-            <div>
-              <h3 className="font-headline text-lg font-semibold text-ice">
-                {i + 1}. {passo.titulo}
-              </h3>
-              <p className="text-sm text-gray-400">{passo.texto}</p>
-            </div>
-          </li>
-        ))}
-      </ol>
+      <Etapas etapas={PASSOS} rotulo="titulo-como" />
     </section>
   );
 }
@@ -121,7 +111,9 @@ export function Inicio() {
 
       {/* A chave reinicia o carregamento ao trocar de página. */}
       <ListaDeNoticias key={pagina} pagina={pagina} aoAssentar={() => setAssentadas((n) => n + 1)} />
-      <NoticiasDeFora />
+      <Revelar>
+        <NoticiasDeFora />
+      </Revelar>
     </Layout>
   );
 }
@@ -176,28 +168,39 @@ function ListaDeNoticias({ pagina, aoAssentar }: { pagina: number; aoAssentar: (
         </p>
       ) : (
         <ul className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-          {dados.itens.map((noticia) => (
-            <li key={noticia.id} className="min-w-0">
-              <Link
-                to={`/noticias/${noticia.id}`}
-                className="group cartao flex h-full flex-col overflow-hidden transition-[transform,border-color] duration-200 hover:-translate-y-0.5 hover:!border-cyan"
-              >
-                {noticia.temImagem && (
-                  <img
-                    src={urlImagemNoticia(noticia.id)}
-                    alt={noticia.imagemDescricao}
-                    loading="lazy"
-                    className="aspect-video w-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
-                  />
-                )}
-                <div className="flex flex-col gap-2 p-4 [overflow-wrap:anywhere]">
-                  <h3 className="font-headline text-lg font-semibold leading-snug text-ice">{noticia.titulo}</h3>
-                  <time dateTime={noticia.publicadaEm} className="text-sm text-gray-500">
-                    {new Date(noticia.publicadaEm).toLocaleDateString("pt-BR")}
-                  </time>
-                  {noticia.resumo && <span className="text-sm text-gray-400">{noticia.resumo}</span>}
-                </div>
-              </Link>
+          {dados.itens.map((noticia, i) => (
+            <li key={noticia.id} className="relative min-w-0 hover:z-20 focus-within:z-20">
+              <Revelar atraso={(i % 3) * 110} className="h-full">
+                <Link
+                  to={`/noticias/${noticia.id}`}
+                  className={`group cartao relative flex h-full flex-col transition-[transform,border-color,box-shadow,border-radius] duration-300 hover:scale-[1.05] hover:!border-cyan hover:shadow-2xl focus-visible:scale-[1.05] ${noticia.trecho ? "hover:!rounded-b-none focus-visible:!rounded-b-none hover:!border-b-transparent" : ""}`}
+                >
+                  {noticia.temImagem && (
+                    <div className="overflow-hidden rounded-t-[inherit]">
+                      <img
+                        src={urlImagemNoticia(noticia.id)}
+                        alt={noticia.imagemDescricao}
+                        loading="lazy"
+                        className="aspect-video w-full object-cover transition-transform duration-500 group-hover:scale-[1.08]"
+                      />
+                    </div>
+                  )}
+                  <div className="flex flex-col gap-2 p-4 [overflow-wrap:anywhere]">
+                    <h3 className="font-headline text-lg font-semibold leading-snug text-ice">{noticia.titulo}</h3>
+                    <time dateTime={noticia.publicadaEm} className="text-sm text-gray-500">
+                      {new Date(noticia.publicadaEm).toLocaleDateString("pt-BR")}
+                    </time>
+                    {noticia.resumo && <span className="text-sm text-gray-400">{noticia.resumo}</span>}
+                  </div>
+                  {noticia.trecho && (
+                    // Por cima do que vem abaixo, para a pagina nao pular. So para quem tem mouse (ou usa o teclado).
+                    <div aria-hidden="true" className="pointer-events-none invisible absolute inset-x-[-1px] top-[calc(100%-6px)] -translate-y-2 rounded-b-2xl border border-t-0 border-cyan bg-panel px-4 pb-4 pt-2 text-sm leading-relaxed text-gray-300 opacity-0 shadow-2xl transition-all duration-300 [overflow-wrap:anywhere] group-hover:visible group-hover:translate-y-0 group-hover:opacity-100 group-focus-visible:visible group-focus-visible:translate-y-0 group-focus-visible:opacity-100">
+                      {noticia.trecho}
+                      <span className="mt-2 block font-semibold text-neon">Ler a notícia completa</span>
+                    </div>
+                  )}
+                </Link>
+              </Revelar>
             </li>
           ))}
         </ul>
