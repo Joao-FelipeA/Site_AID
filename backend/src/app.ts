@@ -13,6 +13,7 @@ import { materiaisRouter } from "./modules/materiais/materiais.routes";
 import { imersaoRouter } from "./modules/turma/imersao.routes";
 import { adminInscricoesRouter, inscricoesRouter } from "./modules/inscricoes/inscricoes.routes";
 import { adminTurmaRouter } from "./modules/turma/turma.routes";
+import { numerosRouter } from "./modules/numeros/numeros.routes";
 import { forumRouter } from "./modules/forum/forum.routes";
 import { authGoogleRouter, visitanteRouter } from "./modules/visitantes/visitantes.routes";
 import { errorHandler } from "./middlewares/errorHandler";
@@ -50,6 +51,7 @@ app.use("/admin-inscricoes", adminInscricoesRouter);
 app.use("/admin-turma", adminTurmaRouter);
 app.use("/imersao", imersaoRouter);
 app.use("/forum", forumRouter);
+app.use("/numeros", numerosRouter);
 app.use("/visitante", visitanteRouter);
 
 app.use(errorHandler);

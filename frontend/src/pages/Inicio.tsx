@@ -6,6 +6,7 @@ import { CarrosselDeFotos } from "../components/CarrosselDeFotos";
 import { Etapas } from "../components/Etapas";
 import { Revelar } from "../components/Revelar";
 import { Icone } from "../components/Icone";
+import { NumerosDoProjeto } from "../components/NumerosDoProjeto";
 import { NoticiasDeFora } from "../components/NoticiasDeFora";
 import { api, urlImagemNoticia } from "../lib/api";
 import { useAuth, paginaInicialParaUsuario } from "../lib/auth";
@@ -108,6 +109,8 @@ export function Inicio() {
       </section>
 
       <ComoFunciona />
+
+      <NumerosDoProjeto />
 
       {/* A chave reinicia o carregamento ao trocar de página. */}
       <ListaDeNoticias key={pagina} pagina={pagina} aoAssentar={() => setAssentadas((n) => n + 1)} />

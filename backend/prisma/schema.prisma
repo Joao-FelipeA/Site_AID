@@ -637,3 +637,13 @@ model TurmaCandidato {
   @@unique([selecaoId, rgm])
   @@map("turma_candidato")
 }
+
+// Numeros mostrados na pagina inicial (linha unica, preenchida pelo admin). Vazio = nao aparece.
+model NumerosDoProjeto {
+  id           Int  @id @default(1)
+  computadores Int?
+  pessoas      Int?
+  alunos       Int?
+
+  @@map("numeros_projeto")
+}
