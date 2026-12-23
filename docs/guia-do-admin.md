@@ -235,3 +235,7 @@ período (nome e RGM só aparecem).
   minutos.
 - O admin pode **Remover foto**. Ela é apagada quando a conta é arquivada ou
   excluída.
+
+## Números do projeto
+
+Em **Notícias**, no fim da tela, preencha computadores doados, pessoas atendidas e alunos participando e clique em **Salvar números**. Eles aparecem na página inicial. Campo vazio não aparece; com todos vazios, o bloco some.

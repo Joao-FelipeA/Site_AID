@@ -11,6 +11,7 @@ import { InscricoesTab } from "./InscricoesTab";
 import { TurmaTab } from "./TurmaTab";
 import { DoacoesTab } from "./DoacoesTab";
 import { NoticiasTab } from "./NoticiasTab";
+import { NumerosAdmin } from "./NumerosAdmin";
 import { ForumTab } from "./ForumTab";
 import { api, ApiError } from "../../lib/api";
 import type { Usuario } from "../../lib/types";
@@ -85,6 +86,7 @@ export function AdminDashboard() {
         {aba === "turma" && <TurmaTab recarregarUsuarios={recarregarUsuarios} />}
         {aba === "doacoes" && <DoacoesTab mostrarMensagem={mostrarMensagem} />}
         {aba === "noticias" && <NoticiasTab mostrarMensagem={mostrarMensagem} />}
+        {aba === "noticias" && <NumerosAdmin mostrarMensagem={mostrarMensagem} />}
         {aba === "forum" && <ForumTab mostrarMensagem={mostrarMensagem} />}
       </div>
     </Layout>

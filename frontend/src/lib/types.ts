@@ -447,3 +447,9 @@ export interface ForumBloqueio {
   rgm: string;
   dtaCriacao: string;
 }
+
+export interface NumerosDoProjeto {
+  computadores: number | null;
+  pessoas: number | null;
+  alunos: number | null;
+}
