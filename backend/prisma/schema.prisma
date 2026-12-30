@@ -181,6 +181,7 @@ model Doacao {
   // continua preenchido (nas novas, com o mesmo valor do telefone).
   telefone   String?
   email      String?
+  situacao   String   @default("AGUARDANDO")
   dtaCriacao DateTime @default(now()) @map("dta_criacao")
 
   materiais MaterialDoado[]
@@ -646,4 +647,15 @@ model NumerosDoProjeto {
   alunos       Int?
 
   @@map("numeros_projeto")
+}
+
+// Fotos de antes e depois mostradas na pagina inicial.
+model AntesDepois {
+  id          Int      @id @default(autoincrement())
+  legenda     String   @default("")
+  antesChave  String   @unique @map("antes_chave")
+  depoisChave String   @unique @map("depois_chave")
+  criadoEm    DateTime @default(now()) @map("criado_em")
+
+  @@map("antes_depois")
 }

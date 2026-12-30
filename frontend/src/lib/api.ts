@@ -187,6 +187,18 @@ export function urlImagemNoticia(id: number): string {
   return `${API_BASE_URL}/noticias/${id}/imagem`;
 }
 
+export function urlFotoAntesDepois(id: number, lado: "antes" | "depois"): string {
+  return `${API_BASE_URL}/antes-depois/${id}/${lado}`;
+}
+
+export function enviarFotoAntesDepois(arquivo: File): Promise<{ chave: string }> {
+  return apiFetch<{ chave: string }>("/antes-depois/imagens", {
+    method: "POST",
+    headers: { "Content-Type": "application/octet-stream" },
+    body: arquivo,
+  });
+}
+
 export interface ArquivoEnviado {
   chave: string;
   nome: string;

@@ -5,9 +5,16 @@ import { Link } from "react-router-dom";
 import { api, ApiError } from "../../lib/api";
 import { acentuar } from "../../lib/erros";
 import { formatarData } from "../../lib/diasSemana";
-import type { Doacao } from "../../lib/types";
+import type { Doacao, SituacaoDaDoacao } from "../../lib/types";
 import type { MostrarMensagem } from "./AdminDashboard";
 import { FotoDoada } from "./FotoDoada";
+
+const SITUACOES: [SituacaoDaDoacao, string][] = [
+  ["AGUARDANDO", "Aguardando entrega"],
+  ["RECEBIDA", "Recebida"],
+  ["CONSERTO", "Em conserto"],
+  ["ENTREGUE", "Entregue"],
+];
 
 interface Props {
   mostrarMensagem: MostrarMensagem;
@@ -16,8 +23,11 @@ interface Props {
 export function DoacoesTab({ mostrarMensagem }: Props) {
   const [doacoes, setDoacoes] = useState<Doacao[]>([]);
   const [busca, setBusca] = useState("");
-  const visiveis = doacoes.filter((d) =>
-    combinaBusca(busca, d.nome, d.telefone, d.contato, d.email, ...d.materiais.map((m) => m.materialDoado)),
+  const [situacao, setSituacao] = useState<SituacaoDaDoacao | "todas">("todas");
+  const visiveis = doacoes.filter(
+    (d) =>
+      (situacao === "todas" || d.situacao === situacao) &&
+      combinaBusca(busca, d.nome, d.telefone, d.contato, d.email, ...d.materiais.map((m) => m.materialDoado)),
   );
 
   async function recarregar() {
@@ -62,6 +72,15 @@ export function DoacoesTab({ mostrarMensagem }: Props) {
     }
   }
 
+  async function mudarSituacao(doacao: Doacao, nova: SituacaoDaDoacao) {
+    try {
+      await api.put(`/doacoes/${doacao.uuid}`, { situacao: nova });
+      await recarregar();
+    } catch (e) {
+      mostrarMensagem(e instanceof ApiError ? acentuar(e.message) : "Falha ao mudar a situação.");
+    }
+  }
+
   async function removerDoacao(doacao: Doacao) {
     if (!confirm("Remover esta doação, com os materiais e as fotos?")) return;
     try {
@@ -92,12 +111,27 @@ export function DoacoesTab({ mostrarMensagem }: Props) {
           rotulo="Buscar doação"
           resultados={visiveis.length}
         />
+        <label className="mt-2 flex items-center gap-2 text-sm text-gray-400">
+          Situação
+          <select
+            value={situacao}
+            onChange={(e) => setSituacao(e.target.value as SituacaoDaDoacao | "todas")}
+            className="rounded-[9px] border border-cyan/30 bg-black/35 px-2 py-1.5 text-sm text-ice"
+          >
+            <option value="todas">Todas</option>
+            {SITUACOES.map(([valor, rotulo]) => (
+              <option key={valor} value={valor}>
+                {rotulo} ({doacoes.filter((d) => d.situacao === valor).length})
+              </option>
+            ))}
+          </select>
+        </label>
       </div>
 
       <div className="flex flex-col gap-4">
         {visiveis.length === 0 ? (
           <div className="p-6 text-center text-gray-500 border border-cyan/10 bg-panel/30 rounded-md">
-            {doacoes.length === 0 ? "Nenhuma doação cadastrada." : "Ninguém encontrado. Confira a escrita ou limpe a busca."}
+            {doacoes.length === 0 ? "Nenhuma doação cadastrada." : "Nada encontrado. Confira a busca e a situação escolhida."}
           </div>
         ) : (
           visiveis.map((doacao) => (
@@ -110,7 +144,19 @@ export function DoacoesTab({ mostrarMensagem }: Props) {
                     {formatarData(doacao.dtaCriacao)}
                   </p>
                 </div>
-                <div className="flex gap-2">
+                <div className="flex flex-wrap gap-2">
+                  <select
+                    aria-label={`Situação da doação de ${doacao.nome}`}
+                    value={doacao.situacao}
+                    onChange={(e) => mudarSituacao(doacao, e.target.value as SituacaoDaDoacao)}
+                    className="rounded-[9px] border border-cyan/30 bg-black/35 px-2 py-1.5 text-xs text-ice"
+                  >
+                    {SITUACOES.map(([valor, rotulo]) => (
+                      <option key={valor} value={valor}>
+                        {rotulo}
+                      </option>
+                    ))}
+                  </select>
                   <button
                     onClick={() => adicionarMaterial(doacao)}
                     className="bg-cyan/10 text-cyan text-xs px-2 py-1.5 border border-cyan/50 hover:bg-cyan hover:text-black transition-colors rounded"
