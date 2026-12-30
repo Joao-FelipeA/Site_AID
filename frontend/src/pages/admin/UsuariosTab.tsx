@@ -43,7 +43,7 @@ type EstadoModal =
   | { tipo: "encerrar-turma" }
   | { tipo: "relatorio-importacao"; resultado: ResultadoImportacao };
 
-type FiltroSituacao = "ativos" | "arquivados" | "todos";
+type FiltroSituacao = "ativos" | "arquivados" | "todos" | "sem-contato";
 
 type ColunaOrdenacao = "dia" | "robotica";
 
@@ -147,6 +147,8 @@ export function UsuariosTab({ usuarios, recarregar, mostrarMensagem }: Props) {
       if (!combinaBusca(busca, u.nome, u.rgm, u.email, u.telefone, u.curso, u.periodo)) return false;
       if (filtroSituacao === "ativos" && u.arquivado) return false;
       if (filtroSituacao === "arquivados" && !u.arquivado) return false;
+      // Sem telefone e sem e-mail, o primeiro acesso nao tem o que conferir.
+      if (filtroSituacao === "sem-contato" && (u.arquivado || u.telefone || u.email)) return false;
       if (filtroFaltas === "ok") return true;
       const f = u.faltas;
       return !!f && Math.max(ordemFaltas(f.nivel), ordemFaltas(f.nivelRobotica)) >= ordemFaltas(filtroFaltas);
@@ -250,6 +252,7 @@ export function UsuariosTab({ usuarios, recarregar, mostrarMensagem }: Props) {
               <option value="ativos">Ativos</option>
               <option value="arquivados">Arquivados</option>
               <option value="todos">Todos</option>
+              <option value="sem-contato">Sem telefone e e-mail</option>
             </select>
           </label>
           <button

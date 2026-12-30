@@ -140,9 +140,17 @@ export interface Doacao {
   contato: string;
   telefone: string | null;
   email: string | null;
+  situacao: SituacaoDaDoacao;
   dtaCriacao: string;
   materiais: MaterialDoado[];
   fotos: { uuid: string }[];
+}
+
+export type SituacaoDaDoacao = "AGUARDANDO" | "RECEBIDA" | "CONSERTO" | "ENTREGUE";
+
+export interface ParAntesDepois {
+  id: number;
+  legenda: string;
 }
 
 // ---------- Selecao de turma ----------

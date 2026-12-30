@@ -47,6 +47,7 @@ export type CriarDoacaoInput = z.infer<typeof criarDoacaoSchema>;
 export const atualizarDoacaoSchema = z.object({
   nome: z.string().trim().min(1).optional(),
   contato: z.string().trim().min(1).optional(),
+  situacao: z.enum(["AGUARDANDO", "RECEBIDA", "CONSERTO", "ENTREGUE"]).optional(),
 });
 export type AtualizarDoacaoInput = z.infer<typeof atualizarDoacaoSchema>;
 

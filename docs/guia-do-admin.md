@@ -239,3 +239,16 @@ período (nome e RGM só aparecem).
 ## Números do projeto
 
 Em **Notícias**, no fim da tela, preencha computadores doados, pessoas atendidas e alunos participando e clique em **Salvar números**. Eles aparecem na página inicial. Campo vazio não aparece; com todos vazios, o bloco some.
+
+
+## Antes e depois
+
+Em **Notícias**, envie a foto de como o equipamento chegou e a de como foi entregue. Elas aparecem na página inicial. Não use foto com rosto de quem não autorizou.
+
+## Situação das doações
+
+Em **Doações**, escolha em cada doação: aguardando entrega, recebida, em conserto ou entregue. O filtro no alto mostra quantas há em cada uma.
+
+## Cadastros sem contato
+
+Em **Usuários**, escolha a situação **Sem telefone e e-mail** e complete esses cadastros em **Editar**.
